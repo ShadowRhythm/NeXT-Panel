@@ -33,8 +33,8 @@ final class Cookie extends Base
 
     public function login($uid, $time): void
     {
-        $user = (new User())->find($uid);
-        if ($user === null) {
+        $targetUser = (new User())->find($uid);
+        if ($targetUser === null) {
             return;
         }
         $now = time();
@@ -43,18 +43,47 @@ final class Cookie extends Base
         $tokenHash = hash('sha256', $sid);
 
         $this->recordSession((int) $uid, $tokenHash, $now, $expire_in);
+        $this->clearImpersonationState();
 
-        CookieUtils::setWithDomain([
+        $this->writeAuthCookies([
             'uid' => (string) $uid,
-            'email' => $user->email,
-            'key' => Hash::cookieHash($user->pass, $expire_in),
+            'email' => (string) $targetUser->email,
+            'key' => Hash::cookieHash((string) $targetUser->pass, $expire_in),
             'ip' => Hash::ipHash($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1', $uid, $expire_in),
             'device' => Hash::deviceHash($_SERVER['HTTP_USER_AGENT'] ?? 'Unknown', $uid, $expire_in),
             'expire_in' => (string) $expire_in,
             'sid' => $sid,
-        ], $expire_in, $_SERVER['HTTP_HOST'] ?? '');
+        ], $expire_in);
 
-        $_COOKIE['sid'] = $sid;
+        global $user;
+        $user = null;
+    }
+
+    public function refreshCurrentCredentials(User $updatedUser): void
+    {
+        $uid = CookieUtils::get('uid');
+        $expireRaw = CookieUtils::get('expire_in');
+        $expireIn = $expireRaw !== null ? (int) $expireRaw : 0;
+
+        if ($uid === null || (int) $uid !== (int) $updatedUser->id || $expireIn <= time()) {
+            return;
+        }
+
+        $this->writeAuthCookies([
+            'email' => (string) $updatedUser->email,
+            'key' => Hash::cookieHash((string) $updatedUser->pass, $expireIn),
+        ], $expireIn);
+
+        global $user;
+        $user = null;
+    }
+
+    public function clearImpersonationState(): void
+    {
+        $this->forgetImpersonationCache();
+        $this->writeAuthCookies([
+            self::IMPERSONATE_COOKIE => '',
+        ], 1);
     }
 
     public function getUser(): User

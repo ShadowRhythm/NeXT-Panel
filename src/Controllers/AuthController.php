@@ -58,6 +58,10 @@ final class AuthController extends BaseController
      */
     public function login(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        if (Cookie::get('impersonate') !== null && Cookie::get('impersonate') !== '') {
+            Auth::clearStaleImpersonation();
+        }
+
         $captcha = [];
 
         if (Config::obtain('enable_login_captcha')) {

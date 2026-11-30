@@ -68,6 +68,16 @@ final class Auth
         $user = null;
     }
 
+    public static function refreshCurrentCredentials(User $user): void
+    {
+        self::getDriver()->refreshCurrentCredentials($user);
+    }
+
+    public static function clearStaleImpersonation(): void
+    {
+        self::getDriver()->clearImpersonationState();
+    }
+
     private static function getDriver(): Auth\Cookie
     {
         return Factory::createAuth();

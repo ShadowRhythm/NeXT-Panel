@@ -120,6 +120,8 @@ final class InfoController extends BaseController
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
         }
 
+        Auth::refreshCurrentCredentials($user);
+
         return $response->withJson([
             'ret' => 1,
             'msg' => I18n::trans('user.update_success', $locale),
@@ -225,6 +227,8 @@ final class InfoController extends BaseController
         } catch (\Throwable) {
             // ignore if user_session table is not migrated yet
         }
+
+        Auth::refreshCurrentCredentials($user);
 
         return ResponseHelper::success($response, I18n::trans('user.update_success', $locale));
     }

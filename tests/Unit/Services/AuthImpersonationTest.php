@@ -110,4 +110,67 @@ describe('Auth\\Cookie impersonation guards', function () {
         expect(Auth::isImpersonating())->toBeFalse()
             ->and(Auth::leaveImpersonation()['ok'])->toBeFalse();
     });
+
+    it('refreshes current email and password cookie hash while preserving impersonation and sid', function () {
+        $auth = new CookieAuth();
+        $expireIn = time() + 3600;
+
+        $_COOKIE = [
+            'uid' => '10',
+            'email' => 'old@example.com',
+            'key' => Hash::cookieHash('old-hash', $expireIn),
+            'expire_in' => (string) $expireIn,
+            'sid' => '',
+            'impersonate' => str_repeat('a', 64),
+        ];
+
+        $updatedUser = new User();
+        $updatedUser->id = 10;
+        $updatedUser->email = 'new@example.com';
+        $updatedUser->pass = 'new-hash';
+
+        $auth->refreshCurrentCredentials($updatedUser);
+
+        expect($_COOKIE['email'])->toBe('new@example.com')
+            ->and($_COOKIE['key'])->toBe(Hash::cookieHash('new-hash', $expireIn))
+            ->and($_COOKIE['impersonate'])->toBe(str_repeat('a', 64))
+            ->and($_COOKIE['sid'])->toBe('');
+    });
+
+    it('skips refreshing credentials when cookie uid mismatches or session is expired', function () {
+        $auth = new CookieAuth();
+        $future = time() + 3600;
+        $past = time() - 10;
+
+        $_COOKIE = [
+            'uid' => '99',
+            'email' => 'keep@example.com',
+            'key' => 'keep-key',
+            'expire_in' => (string) $future,
+        ];
+
+        $user = new User();
+        $user->id = 10;
+        $user->email = 'changed@example.com';
+        $user->pass = 'changed-pass';
+
+        $auth->refreshCurrentCredentials($user);
+        expect($_COOKIE['email'])->toBe('keep@example.com')
+            ->and($_COOKIE['key'])->toBe('keep-key');
+
+        $_COOKIE['uid'] = '10';
+        $_COOKIE['expire_in'] = (string) $past;
+        $auth->refreshCurrentCredentials($user);
+        expect($_COOKIE['email'])->toBe('keep@example.com')
+            ->and($_COOKIE['key'])->toBe('keep-key');
+    });
+
+    it('clears stale impersonate cookie state', function () {
+        $auth = new CookieAuth();
+        $_COOKIE['impersonate'] = str_repeat('b', 64);
+
+        $auth->clearImpersonationState();
+
+        expect(isset($_COOKIE['impersonate']))->toBeFalse();
+    });
 });

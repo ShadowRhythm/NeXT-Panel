@@ -270,6 +270,10 @@ final class UserController extends BaseController
             ]);
         }
 
+        if ((int) $user->id === (int) $this->user->id) {
+            Auth::refreshCurrentCredentials($user);
+        }
+
         return $response->withJson([
             'ret' => 1,
             'msg' => '修改成功',
