@@ -1,5 +1,31 @@
 {include file='user/header.tpl'}
 
+{literal}
+<style>
+    .gateway-masonry {
+        padding: 2px;
+        margin: -2px;
+    }
+
+    @media (min-width: 992px) {
+        .gateway-masonry {
+            column-count: 2;
+            column-gap: var(--tblr-gutter-x, 1rem);
+        }
+    }
+
+    .gateway-masonry-item {
+        display: inline-block;
+        width: 100%;
+        vertical-align: top;
+        break-inside: avoid;
+        -webkit-column-break-inside: avoid;
+        page-break-inside: avoid;
+        margin-bottom: var(--tblr-gutter-y, 1rem);
+    }
+</style>
+{/literal}
+
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none text-white">
@@ -23,7 +49,7 @@
         <div class="container-xl">
             <div class="row row-cards">
                 {if $invoice->status === 'unpaid' || $invoice->status === 'partially_paid'}
-                <div class="col-sm-12 col-md-6 col-lg-9">
+                <div class="col-sm-12 col-md-6 col-lg-6">
                 {else}
                 <div class="col-md-12">
                 {/if}
@@ -93,60 +119,49 @@
                     </div>
                 </div>
                 {if $invoice->status === 'unpaid' || $invoice->status === 'partially_paid'}
-                <div class="col-sm-12 col-md-6 col-lg-3">
+                <div class="col-sm-12 col-md-6 col-lg-6">
+                    {if $invoice->type === 'topup' && count($payments) === 0}
                     <div class="card">
-                        <ul class="nav nav-tabs nav-fill" data-bs-toggle="tabs">
-                            {if $invoice->type !== 'topup'}
-                            <li class="nav-item">
-                                <a href="#balance" class="nav-link" data-bs-toggle="tab">
-                                    <i class="ti ti-coins icon"></i>
-                                    &nbsp;{trans key='user.balance_payment'}
-                                </a>
-                            </li>
-                            {/if}
-                            {if count($payments) > 0}
-                            <li class="nav-item">
-                                <a href="#gateway" class="nav-link active" data-bs-toggle="tab">
-                                    <i class="ti ti-coin icon"></i>
-                                    &nbsp;{trans key='user.gateway_payment'}
-                                </a>
-                            </li>
-                            {/if}
-                        </ul>
-                        <div class="card-body">
-                            <div class="tab-content">
-                                {if $invoice->type !== 'topup'}
-                                <div class="tab-pane show" id="balance">
-                                    <div class="mb-3">
-                                        {trans key='user.current_available_balance'}<code>{$user->money}</code> {trans key='user.cny'}
-                                    </div>
-                                    <div class="d-flex">
-                                        <button class="btn btn-primary" type="button"
-                                                hx-post="/user/invoice/pay_balance" hx-swap="none"
-                                                hx-vals='js:{
-                                                    invoice_id: {$invoice->id},
-                                                }'>
-                                            {trans key='user.pay'}
-                                        </button>
-                                    </div>
-                                </div>
-                                {/if}
-                                {if count($payments) > 0}
-                                <div class="tab-pane active show" id="gateway">
-                                    {foreach from=$payments item=payment}
-                                    <div class="mb-3">
-                                        {$payment_name = $payment::_name()}
-                                        {include file="../../gateway/$payment_name.tpl"}
-                                    </div>
-                                    {/foreach}
-                                </div>
-                                {/if}
-                                {if $invoice->type === 'topup' && count($payments) === 0}
-                                {trans key='user.no_payment_method'}
-                                {/if}
-                            </div>
+                        <div class="card-body text-secondary">
+                            {trans key='user.no_payment_method'}
                         </div>
                     </div>
+                    {else}
+                    <div class="gateway-masonry" id="gateway">
+                        {if $invoice->type !== 'topup'}
+                        <div class="gateway-masonry-item">
+                            <div class="card" id="balance">
+                                <div class="card-body">
+                                    <h4 class="mb-2">
+                                        <i class="ti ti-coins icon me-1"></i>
+                                        {trans key='user.balance_payment'}
+                                    </h4>
+                                    <p class="text-secondary small mb-3">
+                                        {trans key='user.current_available_balance'}<code>{$user->money}</code> {trans key='user.cny'}
+                                    </p>
+                                    <button class="btn btn-primary w-100" type="button"
+                                            hx-post="/user/invoice/pay_balance" hx-swap="none"
+                                            hx-vals='js:{
+                                                invoice_id: {$invoice->id},
+                                            }'>
+                                        <i class="icon ti ti-coin me-1"></i> {trans key='user.pay'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        {/if}
+                        {foreach from=$payments item=payment}
+                        <div class="gateway-masonry-item">
+                            <div class="card">
+                                <div class="card-body">
+                                    {$payment_name = $payment::_name()}
+                                    {include file="../../gateway/$payment_name.tpl"}
+                                </div>
+                            </div>
+                        </div>
+                        {/foreach}
+                    </div>
+                    {/if}
                 </div>
                 {/if}
             </div>
