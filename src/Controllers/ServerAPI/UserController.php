@@ -104,7 +104,7 @@ final class UserController extends BaseController
                     $user_entry = match ($node->sort) {
                         1, 4, 5 => $user_entry + ['passwd' => $user_raw->passwd],
                         2       => $user_entry + ['uuid' => $user_raw->uuid, 'passwd' => $user_raw->passwd],
-                        default => $user_entry + ['uuid' => $user_raw->uuid],  // VMess(11), Trojan(14)
+                        default => $user_entry + ['uuid' => $user_raw->uuid],  // VMess(11), Trojan(14), VLESS(15)
                     };
 
                     $users[] = $user_entry;

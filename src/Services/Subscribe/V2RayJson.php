@@ -165,6 +165,55 @@ final class V2RayJson extends Base
                     $node['streamSettings']['securitySettings'] = array_filter($node['streamSettings']['securitySettings']);
 
                     break;
+                case 15:
+                    $vless = self::parseVlessConfig($node_custom_config);
+                    $transport = $vless['network'];
+
+                    $securitySettings = [];
+                    if ($vless['security'] === 'tls') {
+                        $securitySettings['tls'] = array_filter([
+                            'allow_insecure' => $vless['allow_insecure'],
+                            'server_name' => $vless['host'],
+                        ]);
+                    } elseif ($vless['security'] === 'reality') {
+                        $securitySettings['reality'] = array_filter([
+                            'server_name' => $vless['host'],
+                            'public_key' => $vless['public_key'],
+                            'short_id' => $vless['short_id'],
+                        ]);
+                    }
+
+                    $node = [
+                        'protocol' => 'vless',
+                        'settings' => array_filter([
+                            'address' => $node_raw->server,
+                            'port' => $vless['port'],
+                            'uuid' => $user->uuid,
+                            'flow' => $vless['flow'],
+                        ]),
+                        'tag' => $node_raw->name,
+                        'streamSettings' => [
+                            'transport' => $transport,
+                            'transportSettings' => array_filter([
+                                'ws' => array_filter([
+                                    'path' => $transport === 'ws' ? $vless['path'] : '',
+                                    'header' => $transport === 'ws' ? $vless['headers'] : [],
+                                ]),
+                                'grpc' => array_filter([
+                                    'host' => $transport === 'grpc' ? $vless['host'] : '',
+                                    'service_name' => $vless['service_name'],
+                                ]),
+                                'httpupgrade' => array_filter([
+                                    'path' => $transport === 'httpupgrade' ? $vless['path'] : '',
+                                    'host' => $transport === 'httpupgrade' ? $vless['host'] : '',
+                                ]),
+                            ]),
+                            'security' => $vless['security'],
+                            'securitySettings' => array_filter($securitySettings),
+                        ],
+                    ];
+
+                    break;
                 default:
                     $node = [];
                     break;

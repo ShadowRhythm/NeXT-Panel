@@ -93,6 +93,7 @@ final class Node extends Model
             5 => 'AnyTLS',
             11 => 'Vmess',
             14 => 'Trojan',
+            15 => 'VLESS',
             default => '未知',
         };
     }

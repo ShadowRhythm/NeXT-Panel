@@ -252,6 +252,76 @@ final class Clash extends Base
                     ];
 
                     break;
+                case 15:
+                    $vless = self::parseVlessConfig($node_custom_config);
+                    $network = $vless['network'];
+                    $ws_opts = $vless['ws_opts'];
+                    $grpc_opts = $vless['grpc_opts'];
+
+                    if ($network === 'ws' || $network === 'httpupgrade') {
+                        $ws_opts += [
+                            'path' => $vless['path'] !== '' ? $vless['path'] : '/',
+                        ];
+                        if ($vless['host'] !== '') {
+                            $ws_opts['headers'] = (is_array($ws_opts['headers'] ?? null) ? $ws_opts['headers'] : []) + ['Host' => $vless['host']];
+                        }
+                    }
+                    if ($network === 'httpupgrade') {
+                        $network = 'ws';
+                        $ws_opts += ['v2ray-http-upgrade' => true];
+                    }
+                    if ($network === 'grpc' && $vless['service_name'] !== '') {
+                        $grpc_opts += [
+                            'grpc-service-name' => $vless['service_name'],
+                        ];
+                    }
+
+                    $node = [
+                        'name' => $node_raw->name,
+                        'type' => 'vless',
+                        'server' => trim((string) $node_raw->server, '[]'),
+                        'port' => $vless['port'],
+                        'uuid' => $user->uuid,
+                        'network' => $network,
+                        'udp' => $vless['udp'],
+                        'tls' => $vless['security'] === 'tls' || $vless['security'] === 'reality',
+                    ];
+
+                    if ($vless['flow'] !== '') {
+                        $node['flow'] = $vless['flow'];
+                    }
+                    if ($vless['host'] !== '') {
+                        $node['servername'] = $vless['host'];
+                    }
+                    if ($vless['fp'] !== '') {
+                        $node['client-fingerprint'] = $vless['fp'];
+                    }
+                    if ($vless['alpn'] !== []) {
+                        $node['alpn'] = $vless['alpn'];
+                    }
+                    if ($vless['security'] === 'reality') {
+                        $reality_opts = [];
+                        if ($vless['public_key'] !== '') {
+                            $reality_opts['public-key'] = $vless['public_key'];
+                        }
+                        if ($vless['short_id'] !== '') {
+                            $reality_opts['short-id'] = $vless['short_id'];
+                        }
+                        if ($reality_opts !== []) {
+                            $node['reality-opts'] = $reality_opts;
+                        }
+                    } elseif ($vless['security'] === 'tls') {
+                        $node['skip-cert-verify'] = $vless['allow_insecure'];
+                    }
+
+                    if ($ws_opts !== []) {
+                        $node['ws-opts'] = $ws_opts;
+                    }
+                    if ($grpc_opts !== []) {
+                        $node['grpc-opts'] = $grpc_opts;
+                    }
+
+                    break;
                 default:
                     $node = [];
                     break;

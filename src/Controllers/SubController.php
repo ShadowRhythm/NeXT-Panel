@@ -33,7 +33,7 @@ final class SubController extends BaseController
         $subtype = $args['subtype'];
         $subtype_list = [
             'json', 'clash', 'sip008', 'singbox', 'v2rayjson',
-            'sip002', 'ss', 'v2ray', 'trojan', 'qx',
+            'sip002', 'ss', 'v2ray', 'vless', 'trojan', 'qx',
             'hysteria2', 'hysteria', 'hy2', 'anytls',
         ];
 

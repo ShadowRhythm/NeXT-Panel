@@ -303,6 +303,63 @@ final class SingBox extends Base
                     $node['tls'] = array_filter($node['tls']);
 
                     break;
+                case 15:
+                    $vless = self::parseVlessConfig($node_custom_config);
+                    $transport = $vless['network'] === 'tcp' ? '' : $vless['network'];
+                    if ($transport === 'httpupgrade') {
+                        $transport = 'ws';
+                    }
+
+                    $node = [
+                        'type' => 'vless',
+                        'tag' => $node_raw->name,
+                        'server' => trim((string) $node_raw->server, '[]'),
+                        'server_port' => $vless['port'],
+                        'uuid' => $user->uuid,
+                        'packet_encoding' => 'xudp',
+                    ];
+
+                    if ($vless['flow'] !== '') {
+                        $node['flow'] = $vless['flow'];
+                    }
+
+                    if ($vless['security'] === 'tls' || $vless['security'] === 'reality') {
+                        $tls = [
+                            'enabled' => true,
+                            'server_name' => $vless['host'],
+                        ];
+                        if ($vless['alpn'] !== []) {
+                            $tls['alpn'] = $vless['alpn'];
+                        }
+                        if ($vless['fp'] !== '') {
+                            $tls['utls'] = [
+                                'enabled' => true,
+                                'fingerprint' => $vless['fp'],
+                            ];
+                        }
+                        if ($vless['security'] === 'reality') {
+                            $tls['reality'] = array_filter([
+                                'enabled' => true,
+                                'public_key' => $vless['public_key'],
+                                'short_id' => $vless['short_id'],
+                            ]);
+                        } else {
+                            $tls['insecure'] = $vless['allow_insecure'];
+                        }
+                        $node['tls'] = array_filter($tls);
+                    }
+
+                    if ($transport !== '' && $vless['flow'] === '') {
+                        $transport_config = [
+                            'type' => $transport,
+                            'path' => $vless['path'],
+                            'headers' => $vless['headers'],
+                            'service_name' => $vless['service_name'],
+                        ];
+                        $node['transport'] = array_filter($transport_config);
+                    }
+
+                    break;
                 default:
                     $node = [];
                     break;
