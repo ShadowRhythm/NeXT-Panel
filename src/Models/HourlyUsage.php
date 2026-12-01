@@ -10,6 +10,7 @@ use function array_fill;
 use function array_keys;
 use function count;
 use function date;
+use function implode;
 use function is_array;
 use function json_decode;
 use function json_encode;
@@ -81,6 +82,7 @@ final class HourlyUsage extends Model
             ->keyBy('user_id');
 
         $inserts = [];
+        $updates = [];
         foreach ($filteredRaw as $userId => $usage) {
             $billed = $filteredBilled[$userId] ?? $usage;
             $record = $existing->get($userId);
@@ -102,10 +104,46 @@ final class HourlyUsage extends Model
                     : $usageArray;
                 $usageArray[$hour] = (int) ($usageArray[$hour] ?? 0) + $usage;
                 $billedArray[$hour] = (int) ($billedArray[$hour] ?? 0) + $billed;
-                self::where('id', $record->id)->update([
-                    'usage' => json_encode($usageArray),
-                    'billed_usage' => json_encode($billedArray),
-                ]);
+                $updates[] = [
+                    'id' => (int) $record->id,
+                    'usage' => (string) json_encode($usageArray),
+                    'billed_usage' => (string) json_encode($billedArray),
+                ];
+            }
+        }
+
+        if ($updates !== []) {
+            $model = new self();
+            $connection = $model->getConnection();
+            $grammar = $connection->getQueryGrammar();
+            $table = $grammar->wrapTable($model->getTable());
+            $idCol = $grammar->wrap('id');
+            $usageCol = $grammar->wrap('usage');
+            $billedCol = $grammar->wrap('billed_usage');
+
+            foreach (array_chunk($updates, 150) as $chunk) {
+                $cases = [];
+                $usageBindings = [];
+                $billedBindings = [];
+                $ids = [];
+
+                foreach ($chunk as $item) {
+                    $cases[] = 'WHEN ? THEN ?';
+                    $usageBindings[] = $item['id'];
+                    $usageBindings[] = $item['usage'];
+                    $billedBindings[] = $item['id'];
+                    $billedBindings[] = $item['billed_usage'];
+                    $ids[] = $item['id'];
+                }
+
+                $caseSql = implode(' ', $cases);
+                $inPlaceholders = implode(', ', array_fill(0, count($ids), '?'));
+                $sql = "UPDATE {$table} SET "
+                    . "{$usageCol} = CASE {$idCol} {$caseSql} ELSE {$usageCol} END, "
+                    . "{$billedCol} = CASE {$idCol} {$caseSql} ELSE {$billedCol} END "
+                    . "WHERE {$idCol} IN ({$inPlaceholders})";
+
+                $connection->update($sql, [...$usageBindings, ...$billedBindings, ...$ids]);
             }
         }
 

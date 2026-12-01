@@ -11,10 +11,15 @@ use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function array_chunk;
+use function array_fill;
 use function ceil;
+use function count;
 use function date;
 use function floor;
 use function hash;
+use function implode;
+use function ksort;
 use function max;
 use function round;
 use function strtotime;
@@ -427,5 +432,102 @@ final class User extends Model
             'reg_days' => $regDays,
             'remaining_reg_days' => $remainingRegDays,
         ];
+    }
+
+    /**
+     * Batch-increment traffic counters and last_use_time for multiple users in sorted ID order.
+     *
+     * @param array<int, array{billed_u: int|float, billed_d: int|float, raw: int}> $userDeltas
+     */
+    public static function addTrafficBatch(array $userDeltas, int $now): void
+    {
+        $normalized = [];
+        foreach ($userDeltas as $userId => $delta) {
+            $uid = (int) $userId;
+            $raw = max(0, (int) ($delta['raw'] ?? 0));
+            $billedU = max(0, (int) round((float) ($delta['billed_u'] ?? 0)));
+            $billedD = max(0, (int) round((float) ($delta['billed_d'] ?? 0)));
+            if ($uid > 0 && ($raw > 0 || $billedU > 0 || $billedD > 0)) {
+                $normalized[$uid] = [
+                    'u' => $billedU,
+                    'd' => $billedD,
+                    'raw' => $raw,
+                    'today' => $billedU + $billedD,
+                ];
+            }
+        }
+
+        if ($normalized === []) {
+            return;
+        }
+
+        if (count($normalized) === 1) {
+            foreach ($normalized as $uid => $d) {
+                self::where('id', $uid)->incrementEach([
+                    'u' => $d['u'],
+                    'd' => $d['d'],
+                    'transfer_total' => $d['raw'],
+                    'transfer_today' => $d['today'],
+                ], ['last_use_time' => $now, 'is_inactive' => 0]);
+            }
+
+            return;
+        }
+
+        ksort($normalized);
+
+        $model = new self();
+        $connection = $model->getConnection();
+        $grammar = $connection->getQueryGrammar();
+        $table = $grammar->wrapTable($model->getTable());
+        $idCol = $grammar->wrap('id');
+        $uCol = $grammar->wrap('u');
+        $dCol = $grammar->wrap('d');
+        $totalCol = $grammar->wrap('transfer_total');
+        $todayCol = $grammar->wrap('transfer_today');
+        $lastUseCol = $grammar->wrap('last_use_time');
+        $inactiveCol = $grammar->wrap('is_inactive');
+
+        foreach (array_chunk($normalized, 80, true) as $chunk) {
+            $cases = [];
+            $uBindings = [];
+            $dBindings = [];
+            $totalBindings = [];
+            $todayBindings = [];
+            $ids = [];
+
+            foreach ($chunk as $uid => $d) {
+                $cases[] = 'WHEN ? THEN ?';
+                $uBindings[] = $uid;
+                $uBindings[] = $d['u'];
+                $dBindings[] = $uid;
+                $dBindings[] = $d['d'];
+                $totalBindings[] = $uid;
+                $totalBindings[] = $d['raw'];
+                $todayBindings[] = $uid;
+                $todayBindings[] = $d['today'];
+                $ids[] = $uid;
+            }
+
+            $caseSql = implode(' ', $cases);
+            $inPlaceholders = implode(', ', array_fill(0, count($ids), '?'));
+            $sql = "UPDATE {$table} SET "
+                . "{$uCol} = {$uCol} + (CASE {$idCol} {$caseSql} ELSE 0 END), "
+                . "{$dCol} = {$dCol} + (CASE {$idCol} {$caseSql} ELSE 0 END), "
+                . "{$totalCol} = {$totalCol} + (CASE {$idCol} {$caseSql} ELSE 0 END), "
+                . "{$todayCol} = {$todayCol} + (CASE {$idCol} {$caseSql} ELSE 0 END), "
+                . "{$lastUseCol} = ?, "
+                . "{$inactiveCol} = 0 "
+                . "WHERE {$idCol} IN ({$inPlaceholders})";
+
+            $connection->update($sql, [
+                ...$uBindings,
+                ...$dBindings,
+                ...$totalBindings,
+                ...$todayBindings,
+                $now,
+                ...$ids,
+            ]);
+        }
     }
 }

@@ -17,6 +17,7 @@ use App\Services\Auth\Cookie as AuthCookie;
 use App\Services\ClientDetector;
 use App\Services\GlobalIpLimit;
 use App\Services\I18n;
+use App\Services\NodeTrafficService;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Psr\Http\Message\ResponseInterface;
@@ -252,6 +253,7 @@ final class ProfileController extends BaseController
         }
 
         $user->removeLink();
+        NodeTrafficService::invalidateNodeUsersCache();
 
         $now = time();
         $activeLogs = OnlineLog::where('user_id', $user->id)

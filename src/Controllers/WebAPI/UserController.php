@@ -7,11 +7,9 @@ namespace App\Controllers\WebAPI;
 use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\DetectLog;
-use App\Models\HourlyUsage;
 use App\Models\Node;
 use App\Models\OnlineLog;
-use App\Models\User;
-use App\Services\DynamicRate;
+use App\Services\NodeTrafficService;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Psr\Http\Message\ResponseInterface;
@@ -19,12 +17,10 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_chunk;
 use function count;
-use function date;
 use function is_array;
 use function is_numeric;
 use function json_decode;
 use function max;
-use function round;
 use function time;
 
 final class UserController extends BaseController
@@ -51,31 +47,12 @@ final class UserController extends BaseController
             return ResponseHelper::error($response, 'Node out of bandwidth.');
         }
 
-        $users_raw = (new User())->where(static function ($query) use ($node): void {
-            $query->where('is_banned', 0)
-                ->where(static function ($query) use ($node): void {
-                    $query->where('class', '>=', $node->node_class)
-                        ->where(static function ($query) use ($node): void {
-                            if ($node->node_group !== 0) {
-                                $query->where('node_group', $node->node_group);
-                            }
-                        });
-                })
-                ->orWhere(static function ($query): void {
-                    $query->where('is_admin', 1)->where('is_banned', 0);
-                });
-        })->get([
-            'id',
-            'u',
-            'd',
-            'transfer_enable',
-            'node_speedlimit',
-            'node_iplimit',
-            'method',
-            'port',
-            'passwd',
-            'uuid',
-        ]);
+        $keepConnect = (bool) Config::obtain('keep_connect');
+        $method = (int) $node->sort === 1
+            ? (string) (Tools::decodeCustomConfig($node->custom_config)['method'] ?? '2022-blake3-aes-128-gcm')
+            : '';
+
+        $users_raw = NodeTrafficService::getCachedEligibleUsersForWebApi($node, $keepConnect, $method);
 
         $keys_unset = match ($node->sort) {
             14, 11 => ['u', 'd', 'transfer_enable', 'method', 'port', 'passwd', 'node_iplimit'],
@@ -84,39 +61,25 @@ final class UserController extends BaseController
             default => ['u', 'd', 'transfer_enable', 'uuid', 'node_iplimit']
         };
 
-        $users = [];
-        $hasIpLimit = $users_raw->contains(static fn (User $u): bool => (int) $u->node_iplimit !== 0);
+        $hasIpLimit = false;
+        foreach ($users_raw as $entry) {
+            if ((int) ($entry['node_iplimit'] ?? 0) !== 0) {
+                $hasIpLimit = true;
+                break;
+            }
+        }
         $onlineIpCounts = $hasIpLimit ? OnlineLog::getActiveIpCounts() : [];
 
+        $users = [];
         foreach ($users_raw as $user_raw) {
-            if ($user_raw->transfer_enable <= $user_raw->u + $user_raw->d) {
-                if (Config::obtain('keep_connect')) {
-                    // 流量耗尽用户限速至 1Mbps
-                    $user_raw->node_speedlimit = 1;
-                } else {
-                    continue;
-                }
-            }
-
-            if ((int) $user_raw->node_iplimit !== 0 &&
-                (int) $user_raw->node_iplimit < ($onlineIpCounts[$user_raw->id] ?? 0)
-            ) {
+            $uid = (int) $user_raw['id'];
+            $ipLimit = (int) $user_raw['node_iplimit'];
+            if ($ipLimit !== 0 && $ipLimit < ($onlineIpCounts[$uid] ?? 0)) {
                 continue;
             }
 
-            if ($node->sort === 1) {
-                $method = Tools::decodeCustomConfig($node->custom_config)['method'] ?? '2022-blake3-aes-128-gcm';
-                $user_pk = Tools::genSs2022UserPk($user_raw->passwd, $method);
-
-                if (! $user_pk) {
-                    continue;
-                }
-
-                $user_raw->passwd = $user_pk;
-            }
-
             foreach ($keys_unset as $key) {
-                unset($user_raw->$key);
+                unset($user_raw[$key]);
             }
 
             $users[] = $user_raw;
@@ -158,68 +121,16 @@ final class UserController extends BaseController
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 
-        $rate = 1;
-
-        if ($node->is_dynamic_rate) {
-            $dynamic_rate_config = json_decode($node->dynamic_rate_config);
-
-            $dynamic_rate_type = match ($node->dynamic_rate_type) {
-                1 => 'linear',
-                default => 'logistic',
-            };
-
-            $rate = DynamicRate::getRateByTime(
-                (float) $dynamic_rate_config?->max_rate,
-                (int) $dynamic_rate_config?->max_rate_time,
-                (float) $dynamic_rate_config?->min_rate,
-                (int) $dynamic_rate_config?->min_rate_time,
-                (int) date('H'),
-                $dynamic_rate_type
-            );
-        } else {
-            $rate = $node->traffic_rate;
-        }
-
-        $sum = 0;
-        $is_traffic_log = Config::obtain('traffic_log');
-        $hourlyUsages = [];
-        $hourlyBilledUsages = [];
-        $now = time();
-
-        foreach ($data as $log) {
-            $u = $log?->u ?? 0;
-            $d = $log?->d ?? 0;
-            $user_id = (int) ($log?->user_id ?? 0);
-            $bytes = (int) ($u + $d);
-
-            if ($user_id > 0 && $bytes > 0) {
-                $billed_u = $u * $rate;
-                $billed_d = $d * $rate;
-                $billed_bytes = (int) round($billed_u + $billed_d);
-
-                User::where('id', $user_id)->incrementEach([
-                    'u' => $billed_u,
-                    'd' => $billed_d,
-                    'transfer_total' => $bytes,
-                    'transfer_today' => $billed_u + $billed_d,
-                ], ['last_use_time' => $now, 'is_inactive' => 0]);
-
-                if ($is_traffic_log) {
-                    $hourlyUsages[$user_id] = ($hourlyUsages[$user_id] ?? 0) + $bytes;
-                    $hourlyBilledUsages[$user_id] = ($hourlyBilledUsages[$user_id] ?? 0) + $billed_bytes;
-                }
+        $onlineUsers = max(0, count($data) - 1);
+        NodeTrafficService::recordNodeTraffic(
+            $node,
+            $data,
+            static function (int $sum) use ($node, $onlineUsers): void {
+                Node::where('id', $node->id)->increment('node_bandwidth', $sum, [
+                    'online_user' => $onlineUsers,
+                ]);
             }
-
-            $sum += $bytes;
-        }
-
-        if ($is_traffic_log && $hourlyUsages !== []) {
-            HourlyUsage::addBatch($hourlyUsages, $hourlyBilledUsages);
-        }
-
-        Node::where('id', $node->id)->increment('node_bandwidth', $sum, [
-            'online_user' => max(0, count($data) - 1),
-        ]);
+        );
 
         return ResponseHelper::success($response, 'ok');
     }

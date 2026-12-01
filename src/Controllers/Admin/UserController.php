@@ -13,6 +13,7 @@ use App\Services\Auth;
 use App\Services\DataTable;
 use App\Models\UserMoneyLog;
 use App\Services\I18n;
+use App\Services\NodeTrafficService;
 use App\Utils\Hash;
 use App\Utils\Tools;
 use Exception;
@@ -157,6 +158,8 @@ final class UserController extends BaseController
             $user->save();
         }
 
+        NodeTrafficService::invalidateNodeUsersCache();
+
         return $response->withJson([
             'ret' => 1,
             'msg' => '添加成功，用户邮箱：' . $email . ' 密码：'.$password,
@@ -274,6 +277,8 @@ final class UserController extends BaseController
             Auth::refreshCurrentCredentials($user);
         }
 
+        NodeTrafficService::invalidateNodeUsersCache();
+
         return $response->withJson([
             'ret' => 1,
             'msg' => '修改成功',
@@ -298,6 +303,8 @@ final class UserController extends BaseController
                 'msg' => '删除失败',
             ]);
         }
+
+        NodeTrafficService::invalidateNodeUsersCache();
 
         return $response->withJson([
             'ret' => 1,

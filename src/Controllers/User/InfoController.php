@@ -13,6 +13,7 @@ use App\Services\Auth\Cookie as AuthCookie;
 use App\Services\Cache;
 use App\Services\Filter;
 use App\Services\I18n;
+use App\Services\NodeTrafficService;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
@@ -243,6 +244,8 @@ final class InfoController extends BaseController
         if (! $user->save()) {
             return ResponseHelper::error($response, I18n::trans('user.reset_failed', $locale));
         }
+
+        NodeTrafficService::invalidateNodeUsersCache();
 
         return $response->withJson([
             'ret' => 1,
