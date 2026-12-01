@@ -6,7 +6,10 @@ namespace App\Services\Gateway\Epay;
 
 use App\Models\Config;
 use function hash;
+use function hash_equals;
 use function strlen;
+use function strtolower;
+use function trim;
 
 final class EpayTool
 {
@@ -14,15 +17,15 @@ final class EpayTool
     {
         $prestr .= $key;
 
-        return hash(Config::obtain('epay_sign_type'), $prestr);
+        return hash(strtolower(trim((string) Config::obtain('epay_sign_type'))), $prestr);
     }
 
     public static function verify($prestr, $sign, $key): bool
     {
         $prestr .= $key;
-        $correct_sign = hash(Config::obtain('epay_sign_type'), $prestr);
+        $correct_sign = hash(strtolower(trim((string) Config::obtain('epay_sign_type'))), $prestr);
 
-        return $correct_sign === $sign;
+        return hash_equals($correct_sign, strtolower(trim((string) $sign)));
     }
 
     public static function createLinkstring($para): string

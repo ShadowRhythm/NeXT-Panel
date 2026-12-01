@@ -22,12 +22,25 @@ use App\Services\View;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
+use function filter_var;
+use function in_array;
+use function is_array;
+use function is_string;
 use function json_decode;
+use function number_format;
+use function parse_url;
+use function round;
+use function rtrim;
+use function strtolower;
+use function strtoupper;
 use function trim;
+use const FILTER_VALIDATE_IP;
+use const PHP_URL_SCHEME;
 
 final class Epay extends Base
 {
@@ -36,12 +49,13 @@ final class Epay extends Base
     public function __construct()
     {
         $this->antiXss = new AntiXSS();
-        $this->epay['apiurl'] = Config::obtain('epay_url');//易支付API地址
-        $this->epay['partner'] = Config::obtain('epay_pid');//易支付商户pid
-        $this->epay['key'] = Config::obtain('epay_key');//易支付商户Key
-        $this->epay['sign_type'] = strtoupper(Config::obtain('epay_sign_type')); //签名方式
-        $this->epay['input_charset'] = strtolower('utf-8');//字符编码
-        $this->epay['transport'] = 'https';//协议 http 或者https
+        $apiurl = trim((string) Config::obtain('epay_url'));
+        $this->epay['apiurl'] = $apiurl !== '' ? rtrim($apiurl, '/') . '/' : ''; //易支付API地址
+        $this->epay['partner'] = trim((string) Config::obtain('epay_pid')); //易支付商户pid
+        $this->epay['key'] = trim((string) Config::obtain('epay_key')); //易支付商户Key
+        $this->epay['sign_type'] = strtoupper(trim((string) Config::obtain('epay_sign_type'))); //签名方式
+        $this->epay['input_charset'] = strtolower('utf-8'); //字符编码
+        $this->epay['transport'] = 'https'; //协议 http 或者https
     }
 
     public static function _name(): string
@@ -72,7 +86,7 @@ final class Epay extends Base
 
         $invoice_id = $this->antiXss->xss_clean($request->getParam('invoice_id'));
         // EPay 特定参数
-        $type = $this->antiXss->xss_clean($request->getParam('type'));
+        $type = trim((string) $this->antiXss->xss_clean($request->getParam('type')));
         $redir = self::sanitizeReturnUrl($this->antiXss->xss_clean($request->getParam('redir')));
         $invoice = (new Invoice())->find($invoice_id);
 
@@ -90,6 +104,13 @@ final class Epay extends Base
             ]);
         }
 
+        if ($this->epay['apiurl'] === '' || $this->epay['partner'] === '' || $this->epay['key'] === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.gateway_epay_error', $locale),
+            ]);
+        }
+
         $price = $invoice->price;
 
         if ($price <= 0) {
@@ -99,42 +120,55 @@ final class Epay extends Base
             ]);
         }
 
-        $pl = (new Paylist())->where('invoice_id', $invoice_id)->first();
+        $type_text = match ($type) {
+            'qqpay' => 'QQ',
+            'wxpay' => 'WeChat',
+            'epusdt', 'usdt' => 'USDT',
+            default => 'Alipay',
+        };
+
+        $gatewayName = self::_readableName() . ' ' . $type_text;
+
+        // Keep one unpaid Paylist (tradeno) per invoice and payment channel
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoice_id)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
 
         if ($pl === null) {
             $pl = new Paylist();
             $pl->userid = $user->id;
-            $pl->total = $price;
             $pl->invoice_id = $invoice_id;
             $pl->tradeno = self::generateGuid();
+            $pl->gateway = $gatewayName;
         }
 
-        $type_text = match ($type) {
-            'qqpay' => 'QQ',
-            'wxpay' => 'WeChat',
-            'epusdt' => 'USDT',
-            default => 'Alipay',
-        };
-
-        $pl->gateway = self::_readableName() . ' ' . $type_text;
-
+        $pl->total = $price;
         $pl->save();
-        //请求参数
+
+        $clientIp = trim((string) ($request->getServerParam('REMOTE_ADDR') ?? $_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($clientIp === '' || ! filter_var($clientIp, FILTER_VALIDATE_IP)) {
+            $clientIp = '127.0.0.1';
+        }
+
+        $chargeAmount = round((float) $price * 1.05, 2);
+
+        // 请求参数
         $data = [
-            'pid' => trim($this->epay['partner']),
+            'pid' => $this->epay['partner'],
             'type' => $type,
             'out_trade_no' => $pl->tradeno,
             'notify_url' => self::getCallbackUrl(),
             'return_url' => $redir,
             'name' => $pl->tradeno,
-            'money' => $price,
-            'sitename' => $_ENV['appName'],
-            'clientip' => $_SERVER['REMOTE_ADDR'],
+            'money' => number_format($chargeAmount, 2, '.', ''),
+            'clientip' => $clientIp,
+            'device' => 'jump',
         ];
 
         $epaySubmit = new EpaySubmit($this->epay);
-        $data['sign'] = $epaySubmit->buildRequestMysign(EpayTool::argSort($data));
-        $data['sign_type'] = $this->epay['sign_type'];
+        $payload = $epaySubmit->buildRequestPara($data);
         $client = new Client();
 
         try {
@@ -142,24 +176,70 @@ final class Epay extends Base
                 $client->request(
                     'POST',
                     $this->epay['apiurl'] . 'mapi.php',
-                    ['form_params' => $data]
+                    ['form_params' => $payload]
                 )->getBody()->__toString(),
                 true
             );
 
-            if (! is_array($res) || ($res['code'] ?? null) !== 1 || ! self::isValidExternalRedirectUrl($res['payurl'] ?? null)) {
+            if (! is_array($res) || ! in_array($res['code'] ?? null, [1, '1'], true)) {
+                $upstreamMsg = is_array($res) ? trim((string) ($res['msg'] ?? '')) : '';
+
                 return $response->withJson([
                     'ret' => 0,
-                    'msg' => I18n::trans('user.gateway_epay_error', $locale),
-                    //TODO: use syslog to log this error
+                    'msg' => $upstreamMsg !== '' ? $upstreamMsg : I18n::trans('user.gateway_epay_error', $locale),
                 ]);
             }
 
-            return $response->withHeader('HX-Redirect', $res['payurl']);
-        } catch (GuzzleException) {
+            $payurl = trim((string) ($res['payurl'] ?? ''));
+            if (self::isValidExternalRedirectUrl($payurl)) {
+                if ($request->getHeaderLine('HX-Request') === 'true') {
+                    return $response->withHeader('HX-Redirect', $payurl);
+                }
+
+                return $response->withJson([
+                    'ret' => 1,
+                    'type' => 'payurl',
+                    'url' => $payurl,
+                ]);
+            }
+
+            $qrcode = trim((string) ($res['qrcode'] ?? ''));
+            if ($qrcode !== '') {
+                return $response->withJson([
+                    'ret' => 1,
+                    'type' => 'qrcode',
+                    'qrcode' => $qrcode,
+                ]);
+            }
+
+            $urlscheme = trim((string) ($res['urlscheme'] ?? ''));
+            if ($urlscheme !== '') {
+                $scheme = strtolower((string) parse_url($urlscheme, PHP_URL_SCHEME));
+                if ($scheme !== '' && ! in_array($scheme, ['javascript', 'data', 'vbscript'], true)) {
+                    return $response->withJson([
+                        'ret' => 1,
+                        'type' => 'urlscheme',
+                        'url' => $urlscheme,
+                    ]);
+                }
+            }
+
             return $response->withJson([
                 'ret' => 0,
                 'msg' => I18n::trans('user.gateway_epay_error', $locale),
+            ]);
+        } catch (GuzzleException $e) {
+            $upstreamMsg = '';
+            if ($e instanceof RequestException && $e->hasResponse()) {
+                $errRes = json_decode((string) $e->getResponse()?->getBody(), true);
+                if (is_array($errRes)) {
+                    $upstreamMsg = trim((string) ($errRes['msg'] ?? ''));
+                }
+            }
+
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $upstreamMsg !== '' ? $upstreamMsg : I18n::trans('user.gateway_epay_error', $locale),
             ]);
         }
     }
@@ -185,7 +265,15 @@ final class Epay extends Base
             $money = isset($params['money']) && is_numeric($params['money']) ? (float) $params['money'] : null;
 
             if ($trade_status === 'TRADE_SUCCESS' && $out_trade_no !== '') {
-                $this->postPayment($out_trade_no, $money);
+                $paylist = (new Paylist())->where('tradeno', $out_trade_no)->first();
+                if ($paylist !== null && $money !== null) {
+                    $expectedAmount = round((float) $paylist->total * 1.05, 2);
+                    if ($money < $expectedAmount - 0.01) {
+                        return $response->write('failed');
+                    }
+                }
+
+                $this->postPayment($out_trade_no);
                 return $response->write('success');
             }
         }
