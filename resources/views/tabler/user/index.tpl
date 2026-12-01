@@ -143,6 +143,30 @@
 
 #traffic-log {
     position: relative;
+    touch-action: pan-y;
+    cursor: crosshair;
+}
+
+#traffic-log.zoom-single {
+    cursor: default;
+}
+
+#traffic-log.is-selecting .apexcharts-tooltip {
+    display: none !important;
+}
+
+.traffic-zoom-box {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(32, 107, 196, 0.16);
+    border: 1px solid rgba(32, 107, 196, 0.7);
+    border-radius: 2px;
+    z-index: 5;
+}
+
+[data-bs-theme="dark"] .traffic-zoom-box {
+    background: rgba(96, 165, 250, 0.2);
+    border-color: rgba(96, 165, 250, 0.8);
 }
 
 #traffic-log .apexcharts-canvas,
@@ -170,8 +194,6 @@
     padding: 0 !important;
 }
 
-#traffic-log .apexcharts-zoom-rect,
-#traffic-log .apexcharts-selection-rect,
 #traffic-log .apexcharts-tooltip::before,
 #traffic-log .apexcharts-tooltip::after,
 #traffic-log .apexcharts-tooltip .apexcharts-tooltip-arrow,
@@ -443,7 +465,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title" id="traffic-chart-title">{trans key='user.hourly_usage'}</h3>
-                                    <div class="card-actions">
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-traffic-reset">
+                                            <i class="ti ti-zoom-reset me-1"></i>{trans key='common.reset'}
+                                        </button>
                                         <div class="btn-group btn-group-sm" role="group">
                                             <button type="button" class="btn btn-primary active" id="btn-traffic-24h">{trans key='user.24_hours'}</button>
                                             <button type="button" class="btn btn-outline-primary" id="btn-traffic-30d">{trans key='user.30_days'}</button>
@@ -540,6 +565,8 @@
                 title: "{trans key='user.hourly_usage' escape='js'}",
                 billed: {$traffic_logs},
                 raw: {$raw_traffic_logs},
+                billedBytes: {$traffic_billed_bytes|default:'[]'},
+                rawBytes: {$traffic_raw_bytes|default:'[]'},
                 categories: {$traffic_logs_labels},
                 unit: "{$traffic_unit|default:'MB'|escape:'js'}",
                 xTitle: "{trans key='user.hour' escape='js'}"
@@ -548,6 +575,8 @@
                 title: "{trans key='user.daily_usage' escape='js'}",
                 billed: {$daily_traffic_logs},
                 raw: {$raw_daily_traffic_logs},
+                billedBytes: {$daily_billed_bytes|default:'[]'},
+                rawBytes: {$daily_raw_bytes|default:'[]'},
                 categories: {$daily_traffic_labels},
                 unit: "{$daily_traffic_unit|default:'MB'|escape:'js'}",
                 xTitle: "{trans key='user.day' escape='js'}"
@@ -556,6 +585,8 @@
                 title: "{trans key='user.monthly_usage' escape='js'}",
                 billed: {$monthly_traffic_logs},
                 raw: {$raw_monthly_traffic_logs},
+                billedBytes: {$monthly_billed_bytes|default:'[]'},
+                rawBytes: {$monthly_raw_bytes|default:'[]'},
                 categories: {$monthly_traffic_labels},
                 unit: "{$monthly_traffic_unit|default:'GB'|escape:'js'}",
                 xTitle: "{trans key='user.month' escape='js'}"
@@ -569,6 +600,8 @@
         };
 
         let currentTrafficRange = '24h';
+        let currentZoomSlice = null; // null or { start: int, end: int } inclusive indices
+        let currentSliceDivisor = 1048576; // bytes per series unit for active slice
 
         function isDarkTheme() {
             return document.documentElement.getAttribute('data-bs-theme') === 'dark' ||
@@ -599,10 +632,6 @@
             };
         }
 
-        function roundTrafficValue(val) {
-            return Math.round((Number(val) || 0) * 100) / 100;
-        }
-
         function escapeTrafficHtml(str) {
             return String(str)
                 .replace(/&/g, '&amp;')
@@ -611,23 +640,107 @@
                 .replace(/"/g, '&quot;');
         }
 
-        function formatYAxisValue(val) {
-            const activeConf = trafficRanges[currentTrafficRange] || trafficRanges['24h'];
-            const unit = activeConf.unit || 'MB';
-            return Number(val || 0).toFixed(2) + ' ' + unit;
+        function unitToBytes(val, unit) {
+            const num = Math.max(0, Number(val) || 0);
+            if (unit === 'GB') return num * 1073741824;
+            if (unit === 'TB') return num * 1099511627776;
+            if (unit === 'KB') return num * 1024;
+            return num * 1048576;
         }
 
-        function formatTooltipTraffic(val, unit) {
-            const num = Number(val || 0);
-            if (unit === 'MB' && num >= 1024) {
-                return (num / 1024).toFixed(2) + ' GB';
+        function formatBytesAuto(bytes) {
+            const b = Math.max(0, Number(bytes) || 0);
+            if (b === 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let val = b;
+            let idx = 0;
+            while (val >= 1024 && idx < units.length - 1) {
+                val /= 1024;
+                idx++;
             }
-            return num.toFixed(2) + ' ' + unit;
+            return (idx === 0 ? Math.round(val) : val.toFixed(2)) + ' ' + units[idx];
         }
 
-        function getBilledSeriesData(conf) {
-            const billedArr = Array.isArray(conf.billed) ? conf.billed : [];
-            return billedArr.map(v => Math.max(0, roundTrafficValue(v)));
+        function formatYAxisValue(val) {
+            const num = Number(val || 0);
+            if (num <= 0) return '0';
+            return formatBytesAuto(num * currentSliceDivisor);
+        }
+
+        function getEffectiveSlice(conf) {
+            const total = Array.isArray(conf && conf.categories) ? conf.categories.length : 0;
+            if (total === 0) {
+                return { start: 0, end: -1, zoomed: false };
+            }
+            if (currentZoomSlice && Number.isInteger(currentZoomSlice.start) && Number.isInteger(currentZoomSlice.end)) {
+                const start = Math.max(0, Math.min(total - 1, currentZoomSlice.start));
+                const end = Math.max(start, Math.min(total - 1, currentZoomSlice.end));
+                if (start > 0 || end < total - 1) {
+                    return { start: start, end: end, zoomed: true };
+                }
+            }
+            return { start: 0, end: total - 1, zoomed: false };
+        }
+
+        function getSliceBilledBytes(conf, slice) {
+            const activeSlice = slice || getEffectiveSlice(conf);
+            if (activeSlice.end < activeSlice.start) return [];
+            const unit = (conf && conf.unit) || 'MB';
+            const billedBytesArr = Array.isArray(conf && conf.billedBytes) ? conf.billedBytes : null;
+            const billedArr = Array.isArray(conf && conf.billed) ? conf.billed : [];
+            const bytesList = [];
+            for (let i = activeSlice.start; i <= activeSlice.end; i++) {
+                if (billedBytesArr && billedBytesArr[i] !== undefined) {
+                    bytesList.push(Math.max(0, Number(billedBytesArr[i]) || 0));
+                } else {
+                    bytesList.push(unitToBytes(billedArr[i], unit));
+                }
+            }
+            return bytesList;
+        }
+
+        function getSliceDivisor(bytesList) {
+            let maxBytes = 0;
+            for (let i = 0; i < bytesList.length; i++) {
+                if (bytesList[i] > maxBytes) maxBytes = bytesList[i];
+            }
+            if (maxBytes === 0) return { divisor: 1048576, maxBytes: 0 };
+            if (maxBytes >= 1099511627776) return { divisor: 1099511627776, maxBytes: maxBytes };
+            if (maxBytes >= 1073741824) return { divisor: 1073741824, maxBytes: maxBytes };
+            if (maxBytes >= 1048576) return { divisor: 1048576, maxBytes: maxBytes };
+            if (maxBytes >= 1024) return { divisor: 1024, maxBytes: maxBytes };
+            return { divisor: 1, maxBytes: maxBytes };
+        }
+
+        function buildYAxisConfig(palette, maxBytes) {
+            const isEmpty = maxBytes <= 0;
+            return {
+                min: isEmpty ? 0 : undefined,
+                max: isEmpty ? 1 : undefined,
+                tickAmount: isEmpty ? 1 : undefined,
+                tooltip: {
+                    enabled: false
+                },
+                labels: {
+                    padding: 8,
+                    style: {
+                        colors: palette.fore
+                    },
+                    formatter: formatYAxisValue
+                }
+            };
+        }
+
+        function updateZoomUiState(conf, slice) {
+            const activeSlice = slice || getEffectiveSlice(conf);
+            const btnReset = document.getElementById('btn-traffic-reset');
+            if (btnReset) {
+                btnReset.classList.toggle('d-none', !activeSlice.zoomed);
+            }
+            const chartElement = document.getElementById('traffic-log');
+            if (chartElement) {
+                chartElement.classList.toggle('zoom-single', activeSlice.end <= activeSlice.start);
+            }
         }
 
         function stripYAxisSvgTitles(chartContext) {
@@ -638,6 +751,14 @@
         function getTrafficChartConfig(rangeKey) {
             const conf = trafficRanges[rangeKey] || trafficRanges['24h'];
             const palette = getChartPalette();
+            const slice = getEffectiveSlice(conf);
+            const bytesList = getSliceBilledBytes(conf, slice);
+            const scale = getSliceDivisor(bytesList);
+            currentSliceDivisor = scale.divisor;
+            const seriesData = bytesList.map(b => Number((b / scale.divisor).toFixed(4)));
+            const categories = Array.isArray(conf.categories)
+                ? conf.categories.slice(slice.start, slice.end + 1)
+                : [];
             return {
                 chart: {
                     type: "bar",
@@ -647,16 +768,7 @@
                     height: '100%',
                     parentHeightOffset: 0,
                     toolbar: {
-                        show: false,
-                        tools: {
-                            download: false,
-                            selection: false,
-                            zoom: false,
-                            zoomin: false,
-                            zoomout: false,
-                            pan: false,
-                            reset: false
-                        }
+                        show: false
                     },
                     zoom: {
                         enabled: false
@@ -693,7 +805,7 @@
                 series: [
                     {
                         name: trafficLabels.billed,
-                        data: getBilledSeriesData(conf)
+                        data: seriesData
                     }
                 ],
                 tooltip: {
@@ -710,16 +822,24 @@
                         }
                         if (tooltipEl) tooltipEl.style.display = '';
                         const activeConf = trafficRanges[currentTrafficRange] || trafficRanges['24h'];
+                        const activeSlice = getEffectiveSlice(activeConf);
+                        const realIndex = activeSlice.start + dataPointIndex;
                         const activePalette = getChartPalette();
                         const categories = Array.isArray(activeConf.categories) ? activeConf.categories : [];
-                        const category = categories[dataPointIndex] ?? '';
-                        const billed = roundTrafficValue((activeConf.billed || [])[dataPointIndex]);
-                        const raw = roundTrafficValue((activeConf.raw || [])[dataPointIndex]);
+                        const category = categories[realIndex] ?? '';
                         const unit = activeConf.unit || 'MB';
-                        const rateRow = raw > 0
+                        const billedBytesArr = Array.isArray(activeConf.billedBytes) ? activeConf.billedBytes : [];
+                        const rawBytesArr = Array.isArray(activeConf.rawBytes) ? activeConf.rawBytes : [];
+                        const billedBytes = billedBytesArr[realIndex] !== undefined
+                            ? Math.max(0, Number(billedBytesArr[realIndex]) || 0)
+                            : unitToBytes((activeConf.billed || [])[realIndex], unit);
+                        const rawBytes = rawBytesArr[realIndex] !== undefined
+                            ? Math.max(0, Number(rawBytesArr[realIndex]) || 0)
+                            : unitToBytes((activeConf.raw || [])[realIndex], unit);
+                        const rateRow = rawBytes > 0
                             ? '<div class="apexcharts-tooltip-y-group" style="color:#cbd5e1;padding-left:16px;"><span class="apexcharts-tooltip-text-y-label">' +
                               escapeTrafficHtml(trafficLabels.rate) + ': </span><span class="apexcharts-tooltip-text-y-value" style="color:#f8fafc;">' +
-                              (billed / raw).toFixed(2) + 'x</span></div>'
+                              (billedBytes / rawBytes).toFixed(2) + 'x</span></div>'
                             : '';
 
                         return '<div class="traffic-tooltip-card" style="background:#1e293b;color:#f8fafc;border:1px solid rgba(255,255,255,0.12);border-radius:6px;box-shadow:0 6px 16px rgba(0,0,0,0.28);overflow:hidden;">' +
@@ -731,11 +851,11 @@
                             '<div class="apexcharts-tooltip-y-group" style="display:flex;align-items:center;color:#cbd5e1;">' +
                             '<span class="apexcharts-tooltip-marker" style="background:' + activePalette.primary + ';width:10px;height:10px;margin-right:6px;flex-shrink:0;"></span>' +
                             '<span class="apexcharts-tooltip-text-y-label">' + escapeTrafficHtml(trafficLabels.billed) + ': </span>' +
-                            '<span class="apexcharts-tooltip-text-y-value" style="color:#f8fafc;">' + escapeTrafficHtml(formatTooltipTraffic(billed, unit)) + '</span>' +
+                            '<span class="apexcharts-tooltip-text-y-value" style="color:#f8fafc;">' + escapeTrafficHtml(formatBytesAuto(billedBytes)) + '</span>' +
                             '</div>' +
                             '<div class="apexcharts-tooltip-y-group" style="color:#cbd5e1;padding-left:16px;">' +
                             '<span class="apexcharts-tooltip-text-y-label">' + escapeTrafficHtml(trafficLabels.raw) + ': </span>' +
-                            '<span class="apexcharts-tooltip-text-y-value" style="color:#f8fafc;">' + escapeTrafficHtml(formatTooltipTraffic(raw, unit)) + '</span>' +
+                            '<span class="apexcharts-tooltip-text-y-value" style="color:#f8fafc;">' + escapeTrafficHtml(formatBytesAuto(rawBytes)) + '</span>' +
                             '</div>' +
                             rateRow +
                             '</div></div></div>';
@@ -752,6 +872,8 @@
                     strokeDashArray: 4
                 },
                 xaxis: {
+                    min: undefined,
+                    max: undefined,
                     title: {
                         text: conf.xTitle,
                         style: {
@@ -774,20 +896,9 @@
                         show: true,
                         color: palette.ticks
                     },
-                    categories: (conf.categories && conf.categories.length > 0) ? conf.categories : []
+                    categories: categories
                 },
-                yaxis: {
-                    tooltip: {
-                        enabled: false
-                    },
-                    labels: {
-                        padding: 8,
-                        style: {
-                            colors: palette.fore
-                        },
-                        formatter: formatYAxisValue
-                    }
-                },
+                yaxis: buildYAxisConfig(palette, scale.maxBytes),
                 colors: [palette.primary],
                 legend: {
                     show: false
@@ -797,11 +908,22 @@
 
         let trafficChart = null;
 
-        function switchTrafficRange(rangeKey) {
+        function switchTrafficRange(rangeKey, preserveZoom = false) {
             if (!trafficChart || !trafficRanges[rangeKey]) return;
+            if (!preserveZoom) {
+                currentZoomSlice = null;
+            }
             currentTrafficRange = rangeKey;
             const conf = trafficRanges[rangeKey];
             const palette = getChartPalette();
+            const slice = getEffectiveSlice(conf);
+            const bytesList = getSliceBilledBytes(conf, slice);
+            const scale = getSliceDivisor(bytesList);
+            currentSliceDivisor = scale.divisor;
+            const seriesData = bytesList.map(b => Number((b / scale.divisor).toFixed(4)));
+            const slicedCategories = Array.isArray(conf.categories)
+                ? conf.categories.slice(slice.start, slice.end + 1)
+                : [];
 
             trafficChart.updateOptions({
                 chart: {
@@ -815,13 +937,15 @@
                 series: [
                     {
                         name: trafficLabels.billed,
-                        data: getBilledSeriesData(conf)
+                        data: seriesData
                     }
                 ],
                 grid: {
                     borderColor: palette.grid
                 },
                 xaxis: {
+                    min: undefined,
+                    max: undefined,
                     title: {
                         text: conf.xTitle,
                         style: {
@@ -838,25 +962,20 @@
                         show: true,
                         color: palette.ticks
                     },
-                    categories: conf.categories
+                    categories: slicedCategories
                 },
-                yaxis: {
-                    tooltip: {
-                        enabled: false
-                    },
-                    labels: {
-                        padding: 8,
-                        style: {
-                            colors: palette.fore
-                        },
-                        formatter: formatYAxisValue
-                    }
-                }
+                yaxis: buildYAxisConfig(palette, scale.maxBytes)
             });
 
             const titleEl = document.getElementById('traffic-chart-title');
             if (titleEl) {
                 titleEl.textContent = conf.title;
+            }
+
+            updateZoomUiState(conf, slice);
+            const chartElement = document.getElementById('traffic-log');
+            if (chartElement) {
+                ensureTrafficZoomBox(chartElement);
             }
 
             const buttons = {
@@ -879,6 +998,168 @@
             }
         }
 
+        function ensureTrafficZoomBox(chartElement) {
+            let zoomBox = chartElement.querySelector('.traffic-zoom-box');
+            if (!zoomBox) {
+                zoomBox = document.createElement('div');
+                zoomBox.className = 'traffic-zoom-box d-none';
+                chartElement.appendChild(zoomBox);
+            }
+            return zoomBox;
+        }
+
+        function bindDragZoomSelection(chartElement) {
+            if (!chartElement) return;
+            if (getComputedStyle(chartElement).position === 'static') {
+                chartElement.style.position = 'relative';
+            }
+
+            ensureTrafficZoomBox(chartElement);
+            if (chartElement.dataset.zoomBound === '1') return;
+            chartElement.dataset.zoomBound = '1';
+
+            const drag = {
+                active: false,
+                moved: false,
+                pointerId: null,
+                startX: 0,
+                startY: 0,
+                currentX: 0,
+                gridRect: null,
+                chartRect: null
+            };
+
+            function clearSelectionVisual() {
+                chartElement.classList.remove('is-selecting');
+                const zoomBox = chartElement.querySelector('.traffic-zoom-box');
+                if (zoomBox) {
+                    zoomBox.classList.add('d-none');
+                    zoomBox.style.width = '0px';
+                }
+            }
+
+            chartElement.addEventListener('pointerdown', function (e) {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                const conf = trafficRanges[currentTrafficRange] || trafficRanges['24h'];
+                const activeSlice = getEffectiveSlice(conf);
+                if (activeSlice.end <= activeSlice.start) return;
+
+                const gridEl = chartElement.querySelector('.apexcharts-grid');
+                if (!gridEl) return;
+                const gridRect = gridEl.getBoundingClientRect();
+                if (
+                    e.clientX < gridRect.left || e.clientX > gridRect.right ||
+                    e.clientY < gridRect.top || e.clientY > gridRect.bottom
+                ) {
+                    return;
+                }
+
+                drag.active = true;
+                drag.moved = false;
+                drag.pointerId = e.pointerId;
+                drag.startX = e.clientX;
+                drag.startY = e.clientY;
+                drag.currentX = e.clientX;
+                drag.gridRect = gridRect;
+                drag.chartRect = chartElement.getBoundingClientRect();
+            });
+
+            chartElement.addEventListener('pointermove', function (e) {
+                if (!drag.active || e.pointerId !== drag.pointerId) return;
+                const clampedX = Math.max(drag.gridRect.left, Math.min(drag.gridRect.right, e.clientX));
+
+                if (!drag.moved) {
+                    const dx = Math.abs(e.clientX - drag.startX);
+                    const dy = Math.abs(e.clientY - drag.startY);
+                    if (dy >= 6 && dy > dx) {
+                        drag.active = false;
+                        drag.pointerId = null;
+                        return;
+                    }
+                    if (dx < 6) return;
+
+                    drag.moved = true;
+                    if (typeof chartElement.setPointerCapture === 'function') {
+                        try {
+                            chartElement.setPointerCapture(e.pointerId);
+                        } catch (_) {}
+                    }
+                }
+
+                drag.currentX = clampedX;
+                const width = Math.abs(clampedX - drag.startX);
+                const zoomBox = ensureTrafficZoomBox(chartElement);
+
+                chartElement.classList.add('is-selecting');
+                zoomBox.classList.remove('d-none');
+                const left = Math.min(drag.startX, clampedX) - drag.chartRect.left;
+                const top = drag.gridRect.top - drag.chartRect.top;
+                zoomBox.style.left = left + 'px';
+                zoomBox.style.top = top + 'px';
+                zoomBox.style.width = width + 'px';
+                zoomBox.style.height = drag.gridRect.height + 'px';
+            });
+
+            function finishDrag(e, commit) {
+                if (!drag.active || e.pointerId !== drag.pointerId) return;
+                const { moved, startX, currentX, gridRect } = drag;
+                drag.active = false;
+                drag.moved = false;
+                drag.pointerId = null;
+
+                if (typeof chartElement.releasePointerCapture === 'function') {
+                    try {
+                        if (chartElement.hasPointerCapture(e.pointerId)) {
+                            chartElement.releasePointerCapture(e.pointerId);
+                        }
+                    } catch (_) {}
+                }
+
+                clearSelectionVisual();
+                if (!commit || !moved || !gridRect || gridRect.width <= 0) return;
+
+                const minX = Math.max(gridRect.left, Math.min(startX, currentX));
+                const maxX = Math.min(gridRect.right, Math.max(startX, currentX));
+                if (maxX - minX < 8) return;
+
+                const conf = trafficRanges[currentTrafficRange] || trafficRanges['24h'];
+                const activeSlice = getEffectiveSlice(conf);
+                const len = activeSlice.end - activeSlice.start + 1;
+                if (len <= 1) return;
+
+                const slotWidth = gridRect.width / len;
+                const relStart = Math.max(0, Math.min(len - 1, Math.floor((minX - gridRect.left) / slotWidth)));
+                const relEnd = Math.max(relStart, Math.min(len - 1, Math.floor((maxX - gridRect.left - 0.001) / slotWidth)));
+                const nextStart = activeSlice.start + relStart;
+                const nextEnd = activeSlice.start + relEnd;
+
+                if (nextStart === activeSlice.start && nextEnd === activeSlice.end) return;
+
+                currentZoomSlice = { start: nextStart, end: nextEnd };
+                switchTrafficRange(currentTrafficRange, true);
+            }
+
+            chartElement.addEventListener('pointerup', function (e) {
+                finishDrag(e, true);
+            });
+
+            chartElement.addEventListener('pointercancel', function (e) {
+                finishDrag(e, false);
+            });
+
+            chartElement.addEventListener('dblclick', function (e) {
+                const gridEl = chartElement.querySelector('.apexcharts-grid');
+                if (!gridEl) return;
+                const rect = gridEl.getBoundingClientRect();
+                if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
+                    return;
+                }
+                if (currentZoomSlice !== null) {
+                    switchTrafficRange(currentTrafficRange, false);
+                }
+            });
+        }
+
         function initTrafficChart() {
             const chartElement = document.getElementById('traffic-log');
             if (!chartElement || !window.ApexCharts) return;
@@ -886,10 +1167,13 @@
             try {
                 trafficChart = new ApexCharts(chartElement, getTrafficChartConfig('24h'));
                 trafficChart.render();
+                bindDragZoomSelection(chartElement);
+                updateZoomUiState(trafficRanges['24h']);
 
                 const btn24h = document.getElementById('btn-traffic-24h');
                 const btn30d = document.getElementById('btn-traffic-30d');
                 const btn12m = document.getElementById('btn-traffic-12m');
+                const btnReset = document.getElementById('btn-traffic-reset');
 
                 if (btn24h) {
                     btn24h.addEventListener('click', function () {
@@ -906,10 +1190,15 @@
                         switchTrafficRange('12m');
                     });
                 }
+                if (btnReset) {
+                    btnReset.addEventListener('click', function () {
+                        switchTrafficRange(currentTrafficRange, false);
+                    });
+                }
 
                 if (typeof MutationObserver === 'function') {
                     const themeObserver = new MutationObserver(function () {
-                        switchTrafficRange(currentTrafficRange);
+                        switchTrafficRange(currentTrafficRange, true);
                     });
                     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
                     if (document.body) {

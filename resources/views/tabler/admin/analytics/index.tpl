@@ -43,8 +43,34 @@
         -webkit-user-select: none !important;
     }
 
-    .tab-content .apexcharts-zoom-rect,
-    .tab-content .apexcharts-selection-rect,
+    .analytics-zoom-chart {
+        position: relative;
+        touch-action: pan-y;
+        cursor: crosshair;
+    }
+
+    .analytics-zoom-chart.zoom-single {
+        cursor: default;
+    }
+
+    .analytics-zoom-chart.is-selecting .apexcharts-tooltip {
+        display: none !important;
+    }
+
+    .analytics-zoom-box {
+        position: absolute;
+        pointer-events: none;
+        background: rgba(32, 107, 196, 0.16);
+        border: 1px solid rgba(32, 107, 196, 0.7);
+        border-radius: 2px;
+        z-index: 5;
+    }
+
+    [data-bs-theme="dark"] .analytics-zoom-box {
+        background: rgba(96, 165, 250, 0.2);
+        border-color: rgba(96, 165, 250, 0.8);
+    }
+
     .tab-content .apexcharts-yaxis-label title,
     .tab-content .apexcharts-xaxis-label title,
     .tab-content .apexcharts-tooltip:empty,
@@ -326,7 +352,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">收入趋势</h3>
-                                    <div class="card-actions text-secondary small" id="income-card-note"></div>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-income"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="income-card-note"></span>
+                                    </div>
                                 </div>
                                 <div class="card-body">
                                     <div id="chart-income" style="min-height: 300px;"></div>
@@ -337,7 +366,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">新增用户</h3>
-                                    <div class="card-actions text-secondary small" id="users-card-note"></div>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-users"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="users-card-note"></span>
+                                    </div>
                                 </div>
                                 <div class="card-body">
                                     <div id="chart-users" style="min-height: 300px;"></div>
@@ -351,7 +383,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">用户等级分布</h3>
-                                    <div class="card-actions text-secondary small" id="class-card-note"></div>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-class"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="class-card-note"></span>
+                                    </div>
                                 </div>
                                 <div class="card-body">
                                     <div id="chart-class" style="min-height: 350px;"></div>
@@ -365,7 +400,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">活跃与签到趋势</h3>
-                                    <div class="card-actions text-secondary small" id="activity-card-note">每日凌晨快照汇总</div>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-activity"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="activity-card-note">每日凌晨快照汇总</span>
+                                    </div>
                                 </div>
                                 <div class="card-body">
                                     <div id="chart-activity" style="min-height: 300px;"></div>
@@ -379,7 +417,10 @@
                             <div class="card">
                                 <div class="card-header">
                                     <h3 class="card-title">流量趋势</h3>
-                                    <div class="card-actions text-secondary small" id="traffic-card-note"></div>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-traffic"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="traffic-card-note"></span>
+                                    </div>
                                 </div>
                                 <div class="card-body">
                                     <div id="chart-traffic" style="min-height: 300px;"></div>
@@ -522,6 +563,7 @@
                                 <div class="card-header">
                                     <h3 class="card-title">全站 24 小时分时流量分布</h3>
                                     <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-hourly"><i class="ti ti-zoom-reset me-1"></i>重置</button>
                                         <div class="btn-group btn-group-sm" role="group">
                                             <button type="button" class="btn btn-primary active" id="btn-hourly-avg">日均</button>
                                             <button type="button" class="btn btn-outline-primary" id="btn-hourly-total">累计</button>
@@ -678,6 +720,10 @@
         const chartInstances = {};
         const chartConfigs = {};
         const chartThemeModes = {};
+        const chartMobileModes = {};
+        const chartZoomSlices = {};
+        const zoomRenderers = {};
+        const chartRenderers = {};
         let currentMode  = 'month';
         let currentDate  = TODAY_DATE;
         let currentMonth = THIS_MONTH;
@@ -1077,6 +1123,10 @@
                 return normalized;
             }
 
+            if (!rawOptions.dataLabels) {
+                normalized.dataLabels = { enabled: false };
+            }
+
             const srcGrid = rawOptions.grid || {};
             const srcPad = srcGrid.padding || {};
             normalized.grid = Object.assign({}, srcGrid, {
@@ -1107,21 +1157,326 @@
             return normalized;
         }
 
-        function destroyAndRender(id, options) {
+        function formatAnalyticsBytesAuto(bytes) {
+            const b = Math.max(0, Number(bytes) || 0);
+            if (b === 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let val = b;
+            let idx = 0;
+            while (val >= 1024 && idx < units.length - 1) {
+                val /= 1024;
+                idx++;
+            }
+            return (idx === 0 ? Math.round(val) : val.toFixed(2)) + ' ' + units[idx];
+        }
+
+        function getAnalyticsSliceScale(bytesList) {
+            let maxBytes = 0;
+            for (let i = 0; i < bytesList.length; i++) {
+                if (bytesList[i] > maxBytes) maxBytes = bytesList[i];
+            }
+            if (maxBytes === 0) return { divisor: 1048576, maxBytes: 0 };
+            if (maxBytes >= 1099511627776) return { divisor: 1099511627776, maxBytes };
+            if (maxBytes >= 1073741824) return { divisor: 1073741824, maxBytes };
+            if (maxBytes >= 1048576) return { divisor: 1048576, maxBytes };
+            if (maxBytes >= 1024) return { divisor: 1024, maxBytes };
+            return { divisor: 1, maxBytes };
+        }
+
+        function buildIntAxisConfig(values, mobile, labelFormatter = v => Math.round(v), extraLabelStyle = {}) {
+            let maxVal = 0;
+            for (let i = 0; i < values.length; i++) {
+                const n = Number(values[i] || 0);
+                if (n > maxVal) maxVal = n;
+            }
+            const axisMax = maxVal <= 0 ? 1 : (maxVal <= 5 ? Math.ceil(maxVal) : undefined);
+            const tickAmount = maxVal <= 0 ? 1 : (maxVal <= 5 ? Math.ceil(maxVal) : undefined);
+            return {
+                min: 0,
+                max: axisMax,
+                tickAmount,
+                labels: {
+                    style: Object.assign({ fontSize: mobile ? '10px' : '12px' }, extraLabelStyle),
+                    formatter: labelFormatter
+                }
+            };
+        }
+
+        function buildCurrencyAxisConfig(values, mobile, formatter) {
+            let maxVal = 0;
+            for (let i = 0; i < values.length; i++) {
+                const n = Number(values[i] || 0);
+                if (n > maxVal) maxVal = n;
+            }
+            return {
+                min: 0,
+                max: maxVal <= 0 ? 1 : undefined,
+                tickAmount: maxVal <= 0 ? 1 : undefined,
+                labels: {
+                    style: { fontSize: mobile ? '10px' : '12px' },
+                    formatter
+                }
+            };
+        }
+
+        function buildTrafficAxisConfig(scale, mobile) {
+            const isEmpty = scale.maxBytes <= 0;
+            return {
+                min: 0,
+                max: isEmpty ? 1 : undefined,
+                tickAmount: isEmpty ? 1 : undefined,
+                labels: {
+                    style: { fontSize: mobile ? '10px' : '12px' },
+                    formatter: val => {
+                        const num = Number(val || 0);
+                        if (num <= 0) return '0';
+                        return formatAnalyticsBytesAuto(num * scale.divisor);
+                    }
+                }
+            };
+        }
+
+        function getEffectiveChartSlice(id, totalLength) {
+            const total = Math.max(0, Number(totalLength) || 0);
+            if (total === 0) return { start: 0, end: -1, zoomed: false };
+            const raw = chartZoomSlices[id];
+            if (raw && Number.isInteger(raw.start) && Number.isInteger(raw.end)) {
+                const start = Math.max(0, Math.min(total - 1, raw.start));
+                const end = Math.max(start, Math.min(total - 1, raw.end));
+                if (start > 0 || end < total - 1) {
+                    return { start, end, zoomed: true };
+                }
+            }
+            return { start: 0, end: total - 1, zoomed: false };
+        }
+
+        function updateChartZoomUi(id, slice, zoomable = true) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.toggle('analytics-zoom-chart', zoomable);
+                el.classList.toggle('zoom-single', !zoomable || !slice || slice.end <= slice.start);
+            }
+            const btn = document.querySelector(`[data-zoom-reset="${id}"]`);
+            if (btn) {
+                btn.classList.toggle('d-none', !zoomable || !slice || !slice.zoomed);
+            }
+        }
+
+        function ensureZoomBox(el) {
+            let zoomBox = el.querySelector('.analytics-zoom-box');
+            if (!zoomBox) {
+                zoomBox = document.createElement('div');
+                zoomBox.className = 'analytics-zoom-box d-none';
+                el.appendChild(zoomBox);
+            }
+            return zoomBox;
+        }
+
+        function bindAnalyticsDragZoom(id, el) {
+            if (!el) return;
+            ensureZoomBox(el);
+            if (el.dataset.zoomBound === '1') return;
+            el.dataset.zoomBound = '1';
+
+            const drag = {
+                active: false,
+                moved: false,
+                pointerId: null,
+                startX: 0,
+                startY: 0,
+                currentX: 0,
+                gridRect: null,
+                chartRect: null
+            };
+
+            function clearSelectionVisual() {
+                el.classList.remove('is-selecting');
+                const zoomBox = el.querySelector('.analytics-zoom-box');
+                if (zoomBox) {
+                    zoomBox.classList.add('d-none');
+                    zoomBox.style.width = '0px';
+                }
+            }
+
+            el.addEventListener('pointerdown', function (e) {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                const entry = zoomRenderers[id];
+                if (!entry) return;
+                const activeSlice = getEffectiveChartSlice(id, entry.totalLength);
+                const minSpan = entry.minSpan || 1;
+                if ((activeSlice.end - activeSlice.start + 1) <= minSpan) return;
+
+                const gridEl = el.querySelector('.apexcharts-grid');
+                if (!gridEl) return;
+                const gridRect = gridEl.getBoundingClientRect();
+                if (
+                    e.clientX < gridRect.left || e.clientX > gridRect.right ||
+                    e.clientY < gridRect.top || e.clientY > gridRect.bottom
+                ) {
+                    return;
+                }
+
+                drag.active = true;
+                drag.moved = false;
+                drag.pointerId = e.pointerId;
+                drag.startX = e.clientX;
+                drag.startY = e.clientY;
+                drag.currentX = e.clientX;
+                drag.gridRect = gridRect;
+                drag.chartRect = el.getBoundingClientRect();
+            });
+
+            el.addEventListener('pointermove', function (e) {
+                if (!drag.active || e.pointerId !== drag.pointerId) return;
+                const clampedX = Math.max(drag.gridRect.left, Math.min(drag.gridRect.right, e.clientX));
+
+                if (!drag.moved) {
+                    const dx = Math.abs(e.clientX - drag.startX);
+                    const dy = Math.abs(e.clientY - drag.startY);
+                    if (dy >= 6 && dy > dx) {
+                        drag.active = false;
+                        drag.pointerId = null;
+                        return;
+                    }
+                    if (dx < 6) return;
+
+                    drag.moved = true;
+                    if (typeof el.setPointerCapture === 'function') {
+                        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+                    }
+                }
+
+                drag.currentX = clampedX;
+                const width = Math.abs(clampedX - drag.startX);
+                const zoomBox = ensureZoomBox(el);
+                el.classList.add('is-selecting');
+                zoomBox.classList.remove('d-none');
+                zoomBox.style.left = (Math.min(drag.startX, clampedX) - drag.chartRect.left) + 'px';
+                zoomBox.style.top = (drag.gridRect.top - drag.chartRect.top) + 'px';
+                zoomBox.style.width = width + 'px';
+                zoomBox.style.height = drag.gridRect.height + 'px';
+            });
+
+            function finishDrag(e, commit) {
+                if (!drag.active || e.pointerId !== drag.pointerId) return;
+                const { moved, startX, currentX, gridRect } = drag;
+                drag.active = false;
+                drag.moved = false;
+                drag.pointerId = null;
+
+                if (typeof el.releasePointerCapture === 'function') {
+                    try {
+                        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+                    } catch (_) {}
+                }
+
+                clearSelectionVisual();
+                if (!commit || !moved || !gridRect || gridRect.width <= 0) return;
+
+                const minX = Math.max(gridRect.left, Math.min(startX, currentX));
+                const maxX = Math.min(gridRect.right, Math.max(startX, currentX));
+                if (maxX - minX < 8) return;
+
+                const entry = zoomRenderers[id];
+                if (!entry) return;
+                const minSpan = entry.minSpan || 1;
+                const activeSlice = getEffectiveChartSlice(id, entry.totalLength);
+                const len = activeSlice.end - activeSlice.start + 1;
+                if (len <= minSpan) return;
+
+                const slotWidth = gridRect.width / len;
+                let relStart = Math.max(0, Math.min(len - 1, Math.floor((minX - gridRect.left) / slotWidth)));
+                let relEnd = Math.max(relStart, Math.min(len - 1, Math.floor((maxX - gridRect.left - 0.001) / slotWidth)));
+                if ((relEnd - relStart + 1) < minSpan) {
+                    relEnd = Math.min(len - 1, relStart + minSpan - 1);
+                    if ((relEnd - relStart + 1) < minSpan) {
+                        relStart = Math.max(0, relEnd - minSpan + 1);
+                    }
+                }
+                const nextStart = activeSlice.start + relStart;
+                const nextEnd = activeSlice.start + relEnd;
+
+                if (nextStart === activeSlice.start && nextEnd === activeSlice.end) return;
+
+                chartZoomSlices[id] = { start: nextStart, end: nextEnd };
+                entry.render();
+            }
+
+            el.addEventListener('pointerup', e => finishDrag(e, true));
+            el.addEventListener('pointercancel', e => finishDrag(e, false));
+
+            el.addEventListener('dblclick', function (e) {
+                const entry = zoomRenderers[id];
+                if (!entry || !chartZoomSlices[id]) return;
+                const gridEl = el.querySelector('.apexcharts-grid');
+                if (!gridEl) return;
+                const rect = gridEl.getBoundingClientRect();
+                if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+                chartZoomSlices[id] = null;
+                entry.render();
+            });
+        }
+
+        function renderZoomableChart(id, totalLength, buildOptionsForSlice, minSpan = 1) {
+            const renderFn = () => {
+                const slice = getEffectiveChartSlice(id, totalLength);
+                const options = buildOptionsForSlice(slice);
+                destroyAndRender(id, options, true);
+                const el = document.getElementById(id);
+                if (el) bindAnalyticsDragZoom(id, el);
+                const canZoom = totalLength > minSpan;
+                updateChartZoomUi(id, slice, canZoom);
+                if (el && canZoom) {
+                    el.classList.toggle('zoom-single', (slice.end - slice.start + 1) <= minSpan);
+                }
+            };
+            zoomRenderers[id] = { totalLength, minSpan, render: renderFn };
+            renderFn();
+        }
+
+        function clearAllZoomSlices() {
+            Object.keys(chartZoomSlices).forEach(id => { chartZoomSlices[id] = null; });
+        }
+
+        document.querySelectorAll('[data-zoom-reset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.zoomReset;
+                if (!id) return;
+                chartZoomSlices[id] = null;
+                zoomRenderers[id]?.render();
+            });
+        });
+
+        function destroyAndRender(id, options, fromZoomRenderer = false) {
             const el = document.getElementById(id);
             if (!el || !window.ApexCharts) return;
+            if (!fromZoomRenderer) {
+                delete zoomRenderers[id];
+                updateChartZoomUi(id, null, false);
+            }
             chartConfigs[id] = options;
             chartThemeModes[id] = isAnalyticsDarkTheme();
+            chartMobileModes[id] = isMobileView();
             if (chartInstances[id]) { chartInstances[id].destroy(); }
             chartInstances[id] = new ApexCharts(el, normalizeAnalyticsChartOptions(options));
             chartInstances[id].render();
+            if (fromZoomRenderer) {
+                ensureZoomBox(el);
+            }
         }
 
         function refreshVisibleChartsTheme(force = false) {
             const dark = isAnalyticsDarkTheme();
+            const mobile = isMobileView();
             Object.keys(chartConfigs).forEach(id => {
                 const el = document.getElementById(id);
-                if (el && el.offsetParent !== null && chartConfigs[id] && (force || chartThemeModes[id] !== dark)) {
+                const needsRefresh = force || chartThemeModes[id] !== dark || chartMobileModes[id] !== mobile;
+                if (!el || el.offsetParent === null || !needsRefresh) return;
+                if (zoomRenderers[id]) {
+                    zoomRenderers[id].render();
+                } else if (chartRenderers[id]) {
+                    chartRenderers[id]();
+                } else if (chartConfigs[id]) {
                     destroyAndRender(id, chartConfigs[id]);
                 }
             });
@@ -1136,12 +1491,18 @@
             const incomeVal  = s ? Number(s.income || 0) : sum(data.income);
             const usersVal   = s ? Number(s.newUsers || 0) : sum(data.newUsers);
             const trafficVal = s ? Number(s.trafficGb || 0) : sum(data.trafficGb);
+            const hasTrafficBytes = Boolean((s && s.trafficBytes !== undefined) || Array.isArray(data.trafficBytes));
+            const trafficBytesVal = s && s.trafficBytes !== undefined
+                ? Number(s.trafficBytes || 0)
+                : (Array.isArray(data.trafficBytes) ? sum(data.trafficBytes) : 0);
             const activeVal  = s ? Number(s.activeUsers || 0) : last(data.activeUsers);
             const checkinVal = s ? Number(s.checkinUsers || 0) : sum(data.checkinUsers);
 
             document.getElementById('kpi-income').textContent  = '¥' + incomeVal.toFixed(2);
             document.getElementById('kpi-users').textContent   = Math.round(usersVal) + ' 人';
-            document.getElementById('kpi-traffic').textContent = trafficVal.toFixed(2) + ' GB';
+            document.getElementById('kpi-traffic').textContent = hasTrafficBytes
+                ? formatAnalyticsBytesAuto(trafficBytesVal)
+                : (trafficVal.toFixed(2) + ' GB');
             document.getElementById('kpi-active').textContent  = Math.round(activeVal) + ' 人';
             document.getElementById('kpi-checkin').textContent = Math.round(checkinVal) + ' 人次';
             document.getElementById('kpi-active-label').textContent =
@@ -1165,6 +1526,39 @@
             if (el) el.textContent = text;
         }
 
+        function renderProductSalesChart(productItems) {
+            const items = (productItems || []).slice(0, 10).reverse();
+            const categories = items.map(p => p.product_name || ('商品 #' + p.product_id));
+            const data = items.map(p => Number(p.order_count) || 0);
+            chartRenderers['chart-products'] = () => {
+                const mobile = isMobileView();
+                destroyAndRender('chart-products', {
+                    chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 260 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    plotOptions: { bar: { horizontal: true, barHeight: '55%', borderRadius: 3 } },
+                    dataLabels: {
+                        enabled: true,
+                        formatter: v => (Number(v) > 0 ? v + ' 单' : ''),
+                        style: { colors: ['#fff'], fontSize: mobile ? '11px' : '12px' },
+                        dropShadow: { enabled: true, top: 0, left: 0, blur: 2, opacity: 0.45 }
+                    },
+                    series: [{ name: '销量', data }],
+                    colors: ['#206bc4'],
+                    grid: { strokeDashArray: 4, padding: { top: -20, right: 10, left: mobile ? 2 : 10, bottom: 0 } },
+                    xaxis: Object.assign({ categories }, buildIntAxisConfig(data, mobile, v => Math.round(v), { fontSize: mobile ? '10px' : '12px' })),
+                    yaxis: { labels: { maxWidth: mobile ? 100 : 180, style: { fontSize: mobile ? '11px' : '12px' } } },
+                    tooltip: {
+                        theme: 'dark',
+                        y: { formatter: (val, opt) => {
+                            const item = items[opt.dataPointIndex];
+                            return item ? val + ' 单 (¥' + Number(item.revenue || 0).toFixed(2) + ')' : val + ' 单';
+                        }}
+                    },
+                    noData: { text: '暂无销售数据' }
+                });
+            };
+            chartRenderers['chart-products']();
+        }
+
         function renderOverviewTab(siteData, productItems) {
             if (currentMode === 'day') {
                 const hourLabels = siteData.hours || [];
@@ -1174,11 +1568,11 @@
                 setCardNote('class-card-note', siteData.isLive ? '当前实时分布' : '当日快照');
                 setCardNote('activity-card-note', siteData.isLive ? '当前实时状态' : '当日快照汇总');
 
-                renderLineChart('chart-income', '分时收入 (¥)', hourLabels, siteData.income || [], '#206bc4', v => '¥' + Number(v || 0).toFixed(2), true);
-                renderLineChart('chart-users', '分时新增用户', hourLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人', true);
+                renderLineChart('chart-income', '分时收入 (¥)', hourLabels, siteData.income || [], '#206bc4', v => '¥' + Number(v || 0).toFixed(2), true, 'currency');
+                renderLineChart('chart-users', '分时新增用户', hourLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人', true, 'int');
                 renderClassSnapshotBar('chart-class', siteData.classSnapshot || {});
                 renderActivitySnapshotBar('chart-activity', siteData.activeUsers?.[0] || 0, siteData.checkinUsers?.[0] || 0);
-                renderAreaChart('chart-traffic', '分时流量 (GB)', hourLabels, siteData.trafficGb || [], true);
+                renderAreaChart('chart-traffic', '分时流量', hourLabels, siteData.trafficBytes || siteData.trafficGb || [], Boolean(siteData.trafficBytes), true);
             } else {
                 const xLabels = currentMode === 'month' ? (siteData.dates || []) : (siteData.months || []);
                 const scopeNote = currentMode === 'month' ? '按日统计' : '按月汇总';
@@ -1188,38 +1582,17 @@
                 setCardNote('class-card-note', scopeNote);
                 setCardNote('activity-card-note', '每日凌晨快照汇总（含今日实时）');
 
-                renderLineChart('chart-income', '收入 (¥)', xLabels, siteData.income || []);
-                renderLineChart('chart-users', '新增用户', xLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人');
+                renderLineChart('chart-income', '收入 (¥)', xLabels, siteData.income || [], '#206bc4', v => '¥' + Number(v || 0).toFixed(2), false, 'currency');
+                renderLineChart('chart-users', '新增用户', xLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人', false, 'int');
                 renderClassLineChart('chart-class', xLabels, siteData.classSeries || {});
                 renderDualLineChart('chart-activity', xLabels, [
                     { name: '活跃用户', data: siteData.activeUsers || [] },
                     { name: '签到人数', data: siteData.checkinUsers || [] },
                 ], ['#206bc4', '#17a589']);
-                renderAreaChart('chart-traffic', '流量 (GB)', xLabels, siteData.trafficGb || []);
+                renderAreaChart('chart-traffic', '流量', xLabels, siteData.trafficBytes || siteData.trafficGb || [], Boolean(siteData.trafficBytes), false);
             }
 
-            const items = (productItems || []).slice(0, 10).reverse();
-            const categories = items.map(p => p.product_name || ('商品 #' + p.product_id));
-            const data = items.map(p => Number(p.order_count) || 0);
-            const mobile = isMobileView();
-            destroyAndRender('chart-products', {
-                chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 260 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                plotOptions: { bar: { horizontal: true, barHeight: '55%', borderRadius: 3 } },
-                dataLabels: { enabled: true, formatter: v => v + ' 单', style: { colors: ['#fff'], fontSize: mobile ? '11px' : '12px' } },
-                series: [{ name: '销量', data }],
-                colors: ['#206bc4'],
-                grid: { strokeDashArray: 4, padding: { top: -20, right: 10, left: mobile ? 2 : 10, bottom: 0 } },
-                xaxis: { categories, labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Math.round(v) } },
-                yaxis: { labels: { maxWidth: mobile ? 100 : 180, style: { fontSize: mobile ? '11px' : '12px' } } },
-                tooltip: {
-                    theme: 'dark',
-                    y: { formatter: (val, opt) => {
-                        const item = items[opt.dataPointIndex];
-                        return item ? val + ' 单 (¥' + Number(item.revenue || 0).toFixed(2) + ')' : val + ' 单';
-                    }}
-                },
-                noData: { text: '暂无销售数据' }
-            });
+            renderProductSalesChart(productItems);
         }
 
         async function loadOverview(renderCharts = true) {
@@ -1314,54 +1687,68 @@
             document.getElementById('btn-hourly-total').classList.toggle('btn-primary', !isAvg);
             document.getElementById('btn-hourly-total').classList.toggle('btn-outline-primary', isAvg);
 
+            const avgBytesArr = Array.isArray(res.hourlyAvgBytes)
+                ? res.hourlyAvgBytes.map(v => Math.max(0, Number(v) || 0))
+                : (res.hourlyAvgGb || []).map(v => Math.max(0, Number(v) || 0) * 1073741824);
+            const totBytesArr = Array.isArray(res.hourlyBytes)
+                ? res.hourlyBytes.map(v => Math.max(0, Number(v) || 0))
+                : (res.hourlyGb || []).map(v => Math.max(0, Number(v) || 0) * 1073741824);
+            const peakAvgBytesVal = res.peakAvgBytes !== undefined ? Number(res.peakAvgBytes || 0) : Number(res.peakAvgGb || 0) * 1073741824;
+            const avgDailyTotalBytesVal = res.avgDailyTotalBytes !== undefined ? Number(res.avgDailyTotalBytes || 0) : Number(res.avgDailyTotalGb || 0) * 1073741824;
+            const peakBytesVal = res.peakBytes !== undefined ? Number(res.peakBytes || 0) : Number(res.peakGb || 0) * 1073741824;
+            const totalBytesVal = res.totalBytes !== undefined ? Number(res.totalBytes || 0) : Number(res.totalGb || 0) * 1073741824;
+
             const days = Number(res.daysCount || 0);
             const peakBadge = document.getElementById('peak-hour-badge');
             if (days === 0) {
                 peakBadge.textContent = '暂无峰值数据';
             } else if (currentMode === 'day') {
                 const hStr = String(res.peakTotalHour ?? 0).padStart(2, '0') + ':00';
-                peakBadge.textContent = `当日高峰 ${hStr} (${Number(res.peakGb || 0).toFixed(2)} GB) · 当日总计 ${Number(res.totalGb || 0).toFixed(2)} GB`;
+                peakBadge.textContent = `当日高峰 ${hStr} (${formatAnalyticsBytesAuto(peakBytesVal)}) · 当日总计 ${formatAnalyticsBytesAuto(totalBytesVal)}`;
             } else if (isAvg) {
                 const hStr = String(res.peakHour ?? 0).padStart(2, '0') + ':00';
-                peakBadge.textContent = `日均高峰 ${hStr} (${Number(res.peakAvgGb || 0).toFixed(2)} GB/时) · 统计 ${days} 天（日均 ${Number(res.avgDailyTotalGb || 0).toFixed(2)} GB/天）`;
+                peakBadge.textContent = `日均高峰 ${hStr} (${formatAnalyticsBytesAuto(peakAvgBytesVal)}/时) · 统计 ${days} 天（日均 ${formatAnalyticsBytesAuto(avgDailyTotalBytesVal)}/天）`;
             } else {
                 const hStr = String(res.peakTotalHour ?? 0).padStart(2, '0') + ':00';
-                peakBadge.textContent = `累计高峰 ${hStr} (${Number(res.peakGb || 0).toFixed(2)} GB) · ${days} 天总计 ${Number(res.totalGb || 0).toFixed(2)} GB`;
+                peakBadge.textContent = `累计高峰 ${hStr} (${formatAnalyticsBytesAuto(peakBytesVal)}) · ${days} 天总计 ${formatAnalyticsBytesAuto(totalBytesVal)}`;
             }
 
             const srcNote = document.getElementById('hourly-source-note');
             srcNote.textContent = res.hasFallback ? '含近期日志补全' : '每日快照';
 
             const hourLabels = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ':00');
-            const seriesData = isAvg ? (res.hourlyAvgGb || []) : (res.hourlyGb || []);
-            const avgArr = res.hourlyAvgGb || [];
-            const totArr = res.hourlyGb || [];
+            const activeBytesArr = isAvg ? avgBytesArr : totBytesArr;
 
-            const mobile = isMobileView();
-            destroyAndRender('chart-hourly', {
-                chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                plotOptions: { bar: { columnWidth: mobile ? '65%' : '60%', borderRadius: 2 } },
-                dataLabels: { enabled: false },
-                series: [{ name: isAvg ? '日均流量 (GB/时)' : `累计流量 (${days}天 GB)`, data: seriesData }],
-                colors: ['#f76707'],
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                xaxis: buildTimeXAxis(hourLabels, true),
-                yaxis: {
-                    labels: {
-                        style: { fontSize: mobile ? '10px' : '12px' },
-                        formatter: v => (mobile && Number(v || 0) >= 10 ? Math.round(v) : Number(v || 0).toFixed(1)) + ' GB'
-                    }
-                },
-                tooltip: {
-                    theme: 'dark',
-                    y: {
-                        formatter: (v, opt) => {
-                            const i = opt.dataPointIndex;
-                            return `日均 ${Number(avgArr[i] || 0).toFixed(2)} GB/时 · ${days}天累计 ${Number(totArr[i] || 0).toFixed(2)} GB`;
+            renderZoomableChart('chart-hourly', hourLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = hourLabels.slice(slice.start, slice.end + 1);
+                const slicedBytes = activeBytesArr.slice(slice.start, slice.end + 1);
+                const scale = getAnalyticsSliceScale(slicedBytes);
+                const seriesData = slicedBytes.map(b => Number((b / scale.divisor).toFixed(4)));
+
+                return {
+                    chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    plotOptions: { bar: { columnWidth: mobile ? '65%' : '60%', borderRadius: 2 } },
+                    dataLabels: { enabled: false },
+                    series: [{ name: isAvg ? '日均流量' : `累计流量 (${days}天)`, data: seriesData }],
+                    colors: ['#f76707'],
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    xaxis: buildTimeXAxis(slicedLabels, true),
+                    yaxis: buildTrafficAxisConfig(scale, mobile),
+                    tooltip: {
+                        theme: 'dark',
+                        y: {
+                            formatter: (v, opt) => {
+                                const realIndex = slice.start + opt.dataPointIndex;
+                                if (currentMode === 'day') {
+                                    return `时段流量 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])}`;
+                                }
+                                return `日均 ${formatAnalyticsBytesAuto(avgBytesArr[realIndex])}/时 · ${days}天累计 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])}`;
+                            }
                         }
-                    }
-                },
-                noData: { text: '暂无分时流量数据' }
+                    },
+                    noData: { text: '暂无分时流量数据' }
+                };
             });
         }
 
@@ -1486,6 +1873,7 @@
         function reloadAll() {
             Object.keys(loadedPeriod).forEach(k => { loadedPeriod[k] = ''; });
             cachedOverviewData = null;
+            clearAllZoomSlices();
             loadActiveTab();
         }
 
@@ -1540,106 +1928,168 @@
             };
         }
 
-        function renderLineChart(id, name, labels, data, color = '#206bc4', formatter = v => '¥' + Number(v || 0).toFixed(2), forceAllXLabels = false) {
-            const mobile = isMobileView();
-            destroyAndRender(id, {
-                chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                stroke: { curve: 'smooth', width: 2 },
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                series: [{ name, data }],
-                colors: [color],
-                xaxis: buildTimeXAxis(labels, forceAllXLabels),
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter } },
-                tooltip: { theme: 'dark', y: { formatter } },
-                noData: { text: '暂无数据' }
-            });
+        function renderLineChart(id, name, labels, data, color = '#206bc4', formatter = v => '¥' + Number(v || 0).toFixed(2), forceAllXLabels = false, axisMode = 'currency') {
+            const safeLabels = Array.isArray(labels) ? labels : [];
+            const safeData = Array.isArray(data) ? data : [];
+            renderZoomableChart(id, safeLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = safeLabels.slice(slice.start, slice.end + 1);
+                const slicedData = safeData.slice(slice.start, slice.end + 1);
+                const yaxis = axisMode === 'int'
+                    ? buildIntAxisConfig(slicedData, mobile, v => Math.round(v))
+                    : buildCurrencyAxisConfig(slicedData, mobile, formatter);
+                return {
+                    chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    stroke: { curve: 'smooth', width: 2 },
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    series: [{ name, data: slicedData }],
+                    colors: [color],
+                    xaxis: buildTimeXAxis(slicedLabels, forceAllXLabels),
+                    yaxis,
+                    tooltip: { theme: 'dark', y: { formatter } },
+                    noData: { text: '暂无数据' }
+                };
+            }, 2);
         }
 
         function renderDualLineChart(id, labels, series, colors) {
-            const mobile = isMobileView();
-            destroyAndRender(id, {
-                chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                stroke: { curve: 'smooth', width: 2 },
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                series,
-                colors,
-                xaxis: buildTimeXAxis(labels, false),
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Math.round(v) } },
-                tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
-                legend: { position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
-                noData: { text: '暂无数据' }
-            });
+            const safeLabels = Array.isArray(labels) ? labels : [];
+            const safeSeries = Array.isArray(series) ? series : [];
+            renderZoomableChart(id, safeLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = safeLabels.slice(slice.start, slice.end + 1);
+                const slicedSeries = safeSeries.map(s => ({
+                    name: s.name,
+                    data: Array.isArray(s.data) ? s.data.slice(slice.start, slice.end + 1) : []
+                }));
+                const allValues = slicedSeries.flatMap(s => s.data);
+                return {
+                    chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    stroke: { curve: 'smooth', width: 2 },
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    series: slicedSeries,
+                    colors,
+                    xaxis: buildTimeXAxis(slicedLabels, false),
+                    yaxis: buildIntAxisConfig(allValues, mobile, v => Math.round(v)),
+                    tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
+                    legend: { position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
+                    noData: { text: '暂无数据' }
+                };
+            }, 2);
         }
 
-        function renderAreaChart(id, name, labels, data, forceAllXLabels = false) {
-            const mobile = isMobileView();
-            destroyAndRender(id, {
-                chart: { type: 'area', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                stroke: { curve: 'smooth', width: 2 },
-                fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.45, opacityTo: 0.05, stops: [0, 90, 100] } },
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                series: [{ name, data }],
-                colors: ['#f76707'],
-                xaxis: buildTimeXAxis(labels, forceAllXLabels),
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Number(v || 0).toFixed(2) + ' GB' } },
-                tooltip: { theme: 'dark', y: { formatter: v => Number(v || 0).toFixed(2) + ' GB' } },
-                noData: { text: '暂无数据' }
+        function renderAreaChart(id, name, labels, data, isBytes = false, forceAllXLabels = false) {
+            const safeLabels = Array.isArray(labels) ? labels : [];
+            const rawBytes = (Array.isArray(data) ? data : []).map(v => {
+                const n = Math.max(0, Number(v) || 0);
+                return isBytes ? n : n * 1073741824;
             });
+            renderZoomableChart(id, safeLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = safeLabels.slice(slice.start, slice.end + 1);
+                const slicedBytes = rawBytes.slice(slice.start, slice.end + 1);
+                const scale = getAnalyticsSliceScale(slicedBytes);
+                const seriesData = slicedBytes.map(b => Number((b / scale.divisor).toFixed(4)));
+                return {
+                    chart: { type: 'area', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    stroke: { curve: 'smooth', width: 2 },
+                    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.45, opacityTo: 0.05, stops: [0, 90, 100] } },
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    series: [{ name, data: seriesData }],
+                    colors: ['#f76707'],
+                    xaxis: buildTimeXAxis(slicedLabels, forceAllXLabels),
+                    yaxis: buildTrafficAxisConfig(scale, mobile),
+                    tooltip: {
+                        theme: 'dark',
+                        y: {
+                            formatter: (v, opt) => {
+                                const realIdx = slice.start + opt.dataPointIndex;
+                                return formatAnalyticsBytesAuto(rawBytes[realIdx] ?? 0);
+                            }
+                        }
+                    },
+                    noData: { text: '暂无数据' }
+                };
+            }, 2);
         }
 
         function renderClassLineChart(id, labels, classSeries) {
-            const mobile = isMobileView();
+            const safeLabels = Array.isArray(labels) ? labels : [];
             const sorted = Object.keys(classSeries || {}).sort((a, b) => Number(a) - Number(b));
-            destroyAndRender(id, {
-                chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 280 : 350, parentHeightOffset: 0, toolbar: { show: false } },
-                stroke: { curve: 'smooth', width: 2 },
-                dataLabels: { enabled: false },
-                series: sorted.map(cls => ({ name: '等级 ' + cls, data: classSeries[cls] || [] })),
-                colors: sorted.map(cls => classColor(cls)),
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                xaxis: buildTimeXAxis(labels, false),
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Math.round(v) } },
-                tooltip: { theme: 'dark', y: { formatter: v => v + ' 人' } },
-                legend: { position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
-                noData: { text: '暂无数据' }
-            });
+            renderZoomableChart(id, safeLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = safeLabels.slice(slice.start, slice.end + 1);
+                const slicedSeries = sorted.map(cls => ({
+                    name: '等级 ' + cls,
+                    data: Array.isArray(classSeries[cls]) ? classSeries[cls].slice(slice.start, slice.end + 1) : []
+                }));
+                const allValues = slicedSeries.flatMap(s => s.data);
+                return {
+                    chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 280 : 350, parentHeightOffset: 0, toolbar: { show: false } },
+                    stroke: { curve: 'smooth', width: 2 },
+                    dataLabels: { enabled: false },
+                    series: slicedSeries,
+                    colors: sorted.map(cls => classColor(cls)),
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    xaxis: buildTimeXAxis(slicedLabels, false),
+                    yaxis: buildIntAxisConfig(allValues, mobile, v => Math.round(v)),
+                    tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
+                    legend: { position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
+                    noData: { text: '暂无数据' }
+                };
+            }, 2);
         }
 
         function renderClassSnapshotBar(id, snapshot) {
-            const mobile = isMobileView();
             const sorted = Object.keys(snapshot || {}).sort((a, b) => Number(a) - Number(b));
             const labels = sorted.map(cls => '等级 ' + cls);
             const values = sorted.map(cls => Number(snapshot[cls] || 0));
-            destroyAndRender(id, {
-                chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 280 : 350, parentHeightOffset: 0, toolbar: { show: false } },
-                plotOptions: { bar: { columnWidth: '45%', borderRadius: 4, distributed: true } },
-                dataLabels: { enabled: true, formatter: v => Math.round(v) + ' 人' },
-                series: [{ name: '用户数', data: values }],
-                colors: sorted.map(cls => classColor(cls)),
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                xaxis: { categories: labels, labels: { style: { fontSize: mobile ? '10px' : '12px' } }, tooltip: { enabled: false } },
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Math.round(v) } },
-                legend: { show: false },
-                tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
-                noData: { text: '暂无等级分布快照' }
-            });
+            chartRenderers[id] = () => {
+                const mobile = isMobileView();
+                destroyAndRender(id, {
+                    chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 280 : 350, parentHeightOffset: 0, toolbar: { show: false } },
+                    plotOptions: { bar: { columnWidth: '45%', borderRadius: 4, distributed: true } },
+                    dataLabels: {
+                        enabled: true,
+                        formatter: v => (Number(v) > 0 ? Math.round(v) + ' 人' : ''),
+                        dropShadow: { enabled: true, top: 0, left: 0, blur: 2, opacity: 0.45 }
+                    },
+                    series: [{ name: '用户数', data: values }],
+                    colors: sorted.map(cls => classColor(cls)),
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    xaxis: { categories: labels, labels: { style: { fontSize: mobile ? '10px' : '12px' } }, tooltip: { enabled: false } },
+                    yaxis: buildIntAxisConfig(values, mobile, v => Math.round(v)),
+                    legend: { show: false },
+                    tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
+                    noData: { text: '暂无等级分布快照' }
+                });
+            };
+            chartRenderers[id]();
         }
 
         function renderActivitySnapshotBar(id, activeCount, checkinCount) {
-            const mobile = isMobileView();
-            destroyAndRender(id, {
-                chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                plotOptions: { bar: { columnWidth: '35%', borderRadius: 4, distributed: true } },
-                dataLabels: { enabled: true, formatter: v => Math.round(v) + ' 人' },
-                series: [{ name: '人数', data: [Number(activeCount || 0), Number(checkinCount || 0)] }],
-                colors: ['#206bc4', '#17a589'],
-                grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                xaxis: { categories: ['活跃用户', '当日签到'], labels: { style: { fontSize: mobile ? '11px' : '12px' } }, tooltip: { enabled: false } },
-                yaxis: { labels: { style: { fontSize: mobile ? '10px' : '12px' }, formatter: v => Math.round(v) } },
-                legend: { show: false },
-                tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
-                noData: { text: '暂无活跃签到数据' }
-            });
+            const values = [Number(activeCount || 0), Number(checkinCount || 0)];
+            chartRenderers[id] = () => {
+                const mobile = isMobileView();
+                destroyAndRender(id, {
+                    chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    plotOptions: { bar: { columnWidth: '35%', borderRadius: 4, distributed: true } },
+                    dataLabels: {
+                        enabled: true,
+                        formatter: v => (Number(v) > 0 ? Math.round(v) + ' 人' : ''),
+                        dropShadow: { enabled: true, top: 0, left: 0, blur: 2, opacity: 0.45 }
+                    },
+                    series: [{ name: '人数', data: values }],
+                    colors: ['#206bc4', '#17a589'],
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    xaxis: { categories: ['活跃用户', '当日签到'], labels: { style: { fontSize: mobile ? '11px' : '12px' } }, tooltip: { enabled: false } },
+                    yaxis: buildIntAxisConfig(values, mobile, v => Math.round(v)),
+                    legend: { show: false },
+                    tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
+                    noData: { text: '暂无活跃签到数据' }
+                });
+            };
+            chartRenderers[id]();
         }
 
         function renderDonutChart(id, labels, values, extraCounts = null, countUnit = '单', isCurrency = true, suffix = '') {
@@ -1679,11 +2129,7 @@
                 const nowMobile = isMobileView();
                 if (nowMobile !== lastMobileState) {
                     lastMobileState = nowMobile;
-                    if (activeTab === 'traffic' && cachedTrafficData) {
-                        renderHourlyChart();
-                    } else {
-                        reloadAll();
-                    }
+                    refreshVisibleChartsTheme(false);
                 }
             }, 200);
         });

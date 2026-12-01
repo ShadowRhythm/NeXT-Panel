@@ -23,7 +23,9 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_map;
 use function json_encode;
+use function round;
 use function strtotime;
 use function time;
 
@@ -37,14 +39,20 @@ final class UserController extends BaseController
         $captcha = [];
         $traffic_logs = [];
         $raw_traffic_logs = [];
+        $traffic_billed_bytes = [];
+        $traffic_raw_bytes = [];
         $traffic_logs_labels = [];
         $traffic_unit = 'MB';
         $daily_traffic_logs = [];
         $raw_daily_traffic_logs = [];
+        $daily_billed_bytes = [];
+        $daily_raw_bytes = [];
         $daily_traffic_labels = [];
         $daily_traffic_unit = 'MB';
         $monthly_traffic_logs = [];
         $raw_monthly_traffic_logs = [];
+        $monthly_billed_bytes = [];
+        $monthly_raw_bytes = [];
         $monthly_traffic_labels = [];
         $monthly_traffic_unit = 'GB';
         $class_expire_days = $this->user->class > 0 ?
@@ -61,33 +69,35 @@ final class UserController extends BaseController
         }
 
         if (Config::obtain('traffic_log')) {
-            $chartData = Cache::remember('user_dashboard_traffic_v3_' . $this->user->id, 60, function (): array {
+            $chartData = Cache::remember('user_dashboard_traffic_v4_' . $this->user->id, 60, function (): array {
                 $uid = $this->user->id;
                 $buildSeries = static function (array $data): array {
-                    $billedBytes = $data['billed_usage'] ?? [];
-                    $rawBytes = $data['usage'] ?? [];
+                    $billedBytes = array_map('intval', $data['billed_usage'] ?? []);
+                    $rawBytes = array_map('intval', $data['usage'] ?? []);
                     $maxBytes = 0;
 
-                    foreach ($billedBytes as $bytes) {
-                        $val = (int) $bytes;
+                    foreach ($billedBytes as $val) {
                         if ($val > $maxBytes) {
                             $maxBytes = $val;
                         }
                     }
 
                     $useGb = $maxBytes >= 1073741824;
+                    $divisor = $useGb ? 1073741824 : 1048576;
                     $billed = [];
-                    foreach ($billedBytes as $bytes) {
-                        $billed[] = $useGb ? Tools::bToGB((int) $bytes) : Tools::bToMB((int) $bytes);
+                    foreach ($billedBytes as $val) {
+                        $billed[] = $val > 0 ? round($val / $divisor, 4) : 0;
                     }
                     $raw = [];
-                    foreach ($rawBytes as $bytes) {
-                        $raw[] = $useGb ? Tools::bToGB((int) $bytes) : Tools::bToMB((int) $bytes);
+                    foreach ($rawBytes as $val) {
+                        $raw[] = $val > 0 ? round($val / $divisor, 4) : 0;
                     }
 
                     return [
                         'billed' => $billed,
                         'raw' => $raw,
+                        'billed_bytes' => $billedBytes,
+                        'raw_bytes' => $rawBytes,
                         'labels' => $data['labels'] ?? [],
                         'unit' => $useGb ? 'GB' : 'MB',
                     ];
@@ -100,14 +110,20 @@ final class UserController extends BaseController
                 return [
                     'traffic_logs' => $hourly['billed'],
                     'raw_traffic_logs' => $hourly['raw'],
+                    'traffic_billed_bytes' => $hourly['billed_bytes'],
+                    'traffic_raw_bytes' => $hourly['raw_bytes'],
                     'traffic_logs_labels' => $hourly['labels'],
                     'traffic_unit' => $hourly['unit'],
                     'daily_traffic_logs' => $daily['billed'],
                     'raw_daily_traffic_logs' => $daily['raw'],
+                    'daily_billed_bytes' => $daily['billed_bytes'],
+                    'daily_raw_bytes' => $daily['raw_bytes'],
                     'daily_traffic_labels' => $daily['labels'],
                     'daily_traffic_unit' => $daily['unit'],
                     'monthly_traffic_logs' => $monthly['billed'],
                     'raw_monthly_traffic_logs' => $monthly['raw'],
+                    'monthly_billed_bytes' => $monthly['billed_bytes'],
+                    'monthly_raw_bytes' => $monthly['raw_bytes'],
                     'monthly_traffic_labels' => $monthly['labels'],
                     'monthly_traffic_unit' => $monthly['unit'],
                 ];
@@ -115,14 +131,20 @@ final class UserController extends BaseController
 
             $traffic_logs = $chartData['traffic_logs'];
             $raw_traffic_logs = $chartData['raw_traffic_logs'];
+            $traffic_billed_bytes = $chartData['traffic_billed_bytes'];
+            $traffic_raw_bytes = $chartData['traffic_raw_bytes'];
             $traffic_logs_labels = $chartData['traffic_logs_labels'];
             $traffic_unit = $chartData['traffic_unit'];
             $daily_traffic_logs = $chartData['daily_traffic_logs'];
             $raw_daily_traffic_logs = $chartData['raw_daily_traffic_logs'];
+            $daily_billed_bytes = $chartData['daily_billed_bytes'];
+            $daily_raw_bytes = $chartData['daily_raw_bytes'];
             $daily_traffic_labels = $chartData['daily_traffic_labels'];
             $daily_traffic_unit = $chartData['daily_traffic_unit'];
             $monthly_traffic_logs = $chartData['monthly_traffic_logs'];
             $raw_monthly_traffic_logs = $chartData['raw_monthly_traffic_logs'];
+            $monthly_billed_bytes = $chartData['monthly_billed_bytes'];
+            $monthly_raw_bytes = $chartData['monthly_raw_bytes'];
             $monthly_traffic_labels = $chartData['monthly_traffic_labels'];
             $monthly_traffic_unit = $chartData['monthly_traffic_unit'];
         }
@@ -144,14 +166,20 @@ final class UserController extends BaseController
                 ->assign('captcha', $captcha)
                 ->assign('traffic_logs', json_encode($traffic_logs))
                 ->assign('raw_traffic_logs', json_encode($raw_traffic_logs))
+                ->assign('traffic_billed_bytes', json_encode($traffic_billed_bytes))
+                ->assign('traffic_raw_bytes', json_encode($traffic_raw_bytes))
                 ->assign('traffic_logs_labels', json_encode($traffic_logs_labels))
                 ->assign('traffic_unit', $traffic_unit)
                 ->assign('daily_traffic_logs', json_encode($daily_traffic_logs))
                 ->assign('raw_daily_traffic_logs', json_encode($raw_daily_traffic_logs))
+                ->assign('daily_billed_bytes', json_encode($daily_billed_bytes))
+                ->assign('daily_raw_bytes', json_encode($daily_raw_bytes))
                 ->assign('daily_traffic_labels', json_encode($daily_traffic_labels))
                 ->assign('daily_traffic_unit', $daily_traffic_unit)
                 ->assign('monthly_traffic_logs', json_encode($monthly_traffic_logs))
                 ->assign('raw_monthly_traffic_logs', json_encode($raw_monthly_traffic_logs))
+                ->assign('monthly_billed_bytes', json_encode($monthly_billed_bytes))
+                ->assign('monthly_raw_bytes', json_encode($monthly_raw_bytes))
                 ->assign('monthly_traffic_labels', json_encode($monthly_traffic_labels))
                 ->assign('monthly_traffic_unit', $monthly_traffic_unit)
                 ->assign('class_expire_days', $class_expire_days)

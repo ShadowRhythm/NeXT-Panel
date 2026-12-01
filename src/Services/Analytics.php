@@ -601,9 +601,10 @@ final class Analytics
             ? (int) $stat->new_users
             : (int) array_sum($hourlyNewUsers);
         $hourlySumBytes = array_sum($hourlyBytes);
-        $summaryTrafficGb = ($hourlySumBytes === 0 && $stat !== null && (int) $stat->traffic > 0)
-            ? round((int) $stat->traffic / (1024 ** 3), 2)
-            : round($hourlySumBytes / (1024 ** 3), 2);
+        $summaryTrafficBytes = ($hourlySumBytes === 0 && $stat !== null && (int) $stat->traffic > 0)
+            ? (int) $stat->traffic
+            : $hourlySumBytes;
+        $summaryTrafficGb = round($summaryTrafficBytes / (1024 ** 3), 2);
 
         $hours = [];
         for ($h = 0; $h < 24; $h++) {
@@ -623,6 +624,7 @@ final class Analytics
             'income'           => $hourlyIncome,
             'newUsers'         => $hourlyNewUsers,
             'trafficGb'        => $trafficGb,
+            'trafficBytes'     => $hourlyBytes,
             'activeUsers'      => [$activeCount],
             'checkinUsers'     => [$checkinCount],
             'classSnapshot'    => (object) $snapshot,
@@ -631,6 +633,7 @@ final class Analytics
                 'income'       => $summaryIncome,
                 'newUsers'     => $summaryNewUsers,
                 'trafficGb'    => $summaryTrafficGb,
+                'trafficBytes' => $summaryTrafficBytes,
                 'activeUsers'  => $activeCount,
                 'checkinUsers' => $checkinCount,
             ],
@@ -656,6 +659,7 @@ final class Analytics
         $activeUsers  = [];
         $checkinUsers = [];
         $trafficGb    = [];
+        $trafficBytes = [];
         $snapshots    = [];
 
         foreach ($rows as $row) {
@@ -664,6 +668,7 @@ final class Analytics
             $newUsers[]     = (int) $row->new_users;
             $activeUsers[]  = (int) $row->active_users;
             $checkinUsers[] = (int) ($row->checkin_users ?? 0);
+            $trafficBytes[] = (int) $row->traffic;
             $trafficGb[]    = round($row->traffic / (1024 ** 3), 2);
             $snapshots[]    = json_decode((string) $row->class_snapshot, true) ?: [];
         }
@@ -676,7 +681,7 @@ final class Analytics
             $period['prevEndTs']
         );
 
-        return compact('dates', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'classSeries', 'incomeComparison');
+        return compact('dates', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'trafficBytes', 'classSeries', 'incomeComparison');
     }
 
     /**
@@ -731,6 +736,7 @@ final class Analytics
         $activeUsers  = [];
         $checkinUsers = [];
         $trafficGb    = [];
+        $trafficBytes = [];
         $snapshots    = [];
 
         $resolvedYear = substr($period['startDate'], 0, 4);
@@ -749,6 +755,7 @@ final class Analytics
             $newUsers[]     = $d['new_users'];
             $activeUsers[]  = $d['active_users'];
             $checkinUsers[] = $d['checkin_users'];
+            $trafficBytes[] = (int) $d['traffic'];
             $trafficGb[]    = round($d['traffic'] / (1024 ** 3), 2);
             $snapshots[]    = $d['class_snapshot'];
         }
@@ -761,7 +768,7 @@ final class Analytics
             $period['prevEndTs']
         );
 
-        return compact('months', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'classSeries', 'incomeComparison');
+        return compact('months', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'trafficBytes', 'classSeries', 'incomeComparison');
     }
 
     /**
@@ -1282,40 +1289,54 @@ final class Analytics
         $usedClientFallback = self::mergeSubscribeClientFallback($startDate, $endDate, $hasClientDates, $clientCounts);
 
         $hourlyGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $hourlyBytes);
+        $hourlyAvgBytes = [];
         $hourlyAvgGb = [];
         for ($h = 0; $h < 24; $h++) {
-            $hourlyAvgGb[] = $hourDays[$h] > 0
-                ? round($hourlyBytes[$h] / $hourDays[$h] / (1024 ** 3), 2)
-                : 0.0;
+            $avgB = $hourDays[$h] > 0 ? (int) round($hourlyBytes[$h] / $hourDays[$h]) : 0;
+            $hourlyAvgBytes[] = $avgB;
+            $hourlyAvgGb[] = round($avgB / (1024 ** 3), 2);
         }
 
         $peakHour = 0;
+        $peakAvgBytes = 0;
         $peakAvgGb = 0.0;
         $peakTotalHour = 0;
+        $peakBytes = 0;
         $peakGb = 0.0;
         for ($h = 0; $h < 24; $h++) {
-            if ($hourlyAvgGb[$h] > $peakAvgGb) {
+            if ($hourlyAvgBytes[$h] > $peakAvgBytes) {
+                $peakAvgBytes = $hourlyAvgBytes[$h];
                 $peakAvgGb = $hourlyAvgGb[$h];
                 $peakHour = $h;
             }
-            if ($hourlyGb[$h] > $peakGb) {
+            if ($hourlyBytes[$h] > $peakBytes) {
+                $peakBytes = $hourlyBytes[$h];
                 $peakGb = $hourlyGb[$h];
                 $peakTotalHour = $h;
             }
         }
 
+        $totalBytes = (int) array_sum($hourlyBytes);
+        $avgDailyTotalBytes = (int) array_sum($hourlyAvgBytes);
+
         return [
-            'hourlyAvgGb'     => $hourlyAvgGb,
-            'hourlyGb'        => $hourlyGb,
-            'daysCount'       => count($includedDates),
-            'avgDailyTotalGb' => round(array_sum($hourlyAvgGb), 2),
-            'totalGb'         => round(array_sum($hourlyGb), 2),
-            'peakHour'        => $peakHour,
-            'peakAvgGb'       => $peakAvgGb,
-            'peakTotalHour'   => $peakTotalHour,
-            'peakGb'          => $peakGb,
-            'hasFallback'     => $usedHourlyFallback || $usedClientFallback,
-            'clients'         => self::formatClientTopList($clientCounts, 8),
+            'hourlyAvgGb'        => $hourlyAvgGb,
+            'hourlyAvgBytes'     => $hourlyAvgBytes,
+            'hourlyGb'           => $hourlyGb,
+            'hourlyBytes'        => $hourlyBytes,
+            'daysCount'          => count($includedDates),
+            'avgDailyTotalGb'    => round(array_sum($hourlyAvgGb), 2),
+            'avgDailyTotalBytes' => $avgDailyTotalBytes,
+            'totalGb'            => round(array_sum($hourlyGb), 2),
+            'totalBytes'         => $totalBytes,
+            'peakHour'           => $peakHour,
+            'peakAvgGb'          => $peakAvgGb,
+            'peakAvgBytes'       => $peakAvgBytes,
+            'peakTotalHour'      => $peakTotalHour,
+            'peakGb'             => $peakGb,
+            'peakBytes'          => $peakBytes,
+            'hasFallback'        => $usedHourlyFallback || $usedClientFallback,
+            'clients'            => self::formatClientTopList($clientCounts, 8),
         ];
     }
 
