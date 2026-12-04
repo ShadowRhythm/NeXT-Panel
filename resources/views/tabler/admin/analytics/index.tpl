@@ -1124,6 +1124,14 @@
             }[ch]));
         }
 
+        async function fetchJson(url) {
+            const resp = await fetch(url);
+            if (!resp.ok) {
+                throw new Error('HTTP ' + resp.status);
+            }
+            return resp.json();
+        }
+
         function setToggleGroup(activeId, allIds) {
             allIds.forEach(id => {
                 const el = document.getElementById(id);
@@ -1934,7 +1942,7 @@
             }
             const msgs = [];
             if (!health.dailyJobOk) {
-                msgs.push(`每日定时任务异常（${escHtml(health.dailyJobStatus)}）`);
+                msgs.push(`每日定时任务异常（${health.dailyJobStatus || ''}）`);
             }
             if (Number(health.emailFailedCount || 0) > 0) {
                 msgs.push(`邮件队列有 ${health.emailFailedCount} 封发送失败重试中`);
@@ -2104,15 +2112,17 @@
             try {
                 if (renderCharts) {
                     const [siteData, productItems] = await Promise.all([
-                        fetch(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`).then(r => r.json()),
-                        fetch(`/admin/analytics/ajax?type=product_sales&${buildQuery()}`).then(r => r.json()),
+                        fetchJson(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`),
+                        fetchJson(`/admin/analytics/ajax?type=product_sales&${buildQuery()}`),
                     ]);
+                    if (getPeriodKey() !== key) return;
                     cachedOverviewData = { key, siteData, productItems };
                     updateTopKpi(siteData);
                     renderOverviewTab(siteData, productItems);
                     loadedPeriod.overview = key;
                 } else if (!cachedOverviewData || cachedOverviewData.key !== key) {
-                    const siteData = await fetch(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`).then(r => r.json());
+                    const siteData = await fetchJson(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`);
+                    if (getPeriodKey() !== key) return;
                     cachedOverviewData = { key, siteData, productItems: [] };
                     updateTopKpi(siteData);
                 }
@@ -2168,7 +2178,8 @@
         async function loadRevenueTab() {
             const key = getPeriodKey();
             try {
-                const res = await fetch(`/admin/analytics/ajax?type=revenue_analysis&${buildQuery()}`).then(r => r.json());
+                const res = await fetchJson(`/admin/analytics/ajax?type=revenue_analysis&${buildQuery()}`);
+                if (getPeriodKey() !== key) return;
                 cachedRevenueData = res;
                 const s = res.summary || {};
                 const mix = res.purchaseMix || {};
@@ -2441,9 +2452,10 @@
             const key = getPeriodKey();
             try {
                 const [res, nodeRes] = await Promise.all([
-                    fetch(`/admin/analytics/ajax?type=traffic_clients&${buildQuery()}`).then(r => r.json()),
-                    fetch(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`).then(r => r.json()),
+                    fetchJson(`/admin/analytics/ajax?type=traffic_clients&${buildQuery()}`),
+                    fetchJson(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`),
                 ]);
+                if (getPeriodKey() !== key) return;
 
                 cachedTrafficData = res;
                 cachedRetentionData = nodeRes;
@@ -2615,7 +2627,8 @@
         async function loadRetentionTab() {
             const key = getPeriodKey();
             try {
-                const nodeRes = await fetch(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`).then(r => r.json());
+                const nodeRes = await fetchJson(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`);
+                if (getPeriodKey() !== key) return;
                 renderRetentionData(nodeRes);
                 loadedPeriod.retention = key;
             } catch (err) {
@@ -2756,7 +2769,8 @@
         async function loadSecurityTab() {
             const key = getPeriodKey();
             try {
-                const res = await fetch(`/admin/analytics/ajax?type=security_tickets&${buildQuery()}`).then(r => r.json());
+                const res = await fetchJson(`/admin/analytics/ajax?type=security_tickets&${buildQuery()}`);
+                if (getPeriodKey() !== key) return;
                 renderSecurityData(res);
                 loadedPeriod.security = key;
             } catch (err) {
@@ -2767,7 +2781,10 @@
         // ── CSV 导出 ─────────────────────────────────────────────────────
         function exportAnalyticsCsv() {
             const csvCell = v => {
-                const s = String(v ?? '');
+                let s = String(v ?? '');
+                if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) {
+                    s = "'" + s;
+                }
                 return `"${s.replace(/"/g, '""')}"`;
             };
             const rows = [];

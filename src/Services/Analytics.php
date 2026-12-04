@@ -1291,10 +1291,9 @@ final class Analytics
     private static function buildInvoiceMethodBreakdown(int $startTs, int $endTs): array
     {
         $labels = [
-            'paid_gateway'     => '在线网关支付',
-            'paid_balance'     => '账户余额支付',
-            'paid_admin'       => '管理员手动入账',
-            'refunded_balance' => '已退回余额',
+            'paid_gateway' => '在线网关支付',
+            'paid_balance' => '账户余额支付',
+            'paid_admin'   => '管理员手动入账',
         ];
 
         $rows = Invoice::whereIn('status', array_keys($labels))
@@ -2736,7 +2735,7 @@ final class Analytics
             ];
         }
 
-        // 4) 活跃 Web 会话设备分布
+        // 4) 活跃 Web 会话设备分布（SQL 分组统计，避免全量拉取活跃会话行）
         $deviceMap = [];
         $sessionTotal = 0;
         $deviceLabels = [
@@ -2746,11 +2745,16 @@ final class Analytics
             'router'  => '路由器',
             'unknown' => '未知设备',
         ];
-        foreach (UserSession::where('expires_at', '>', time())->get(['device_type']) as $sess) {
+        $sessionRows = UserSession::where('expires_at', '>', time())
+            ->groupBy('device_type')
+            ->selectRaw('device_type, COUNT(*) as cnt')
+            ->get();
+        foreach ($sessionRows as $sess) {
             $dt = (string) $sess->device_type;
+            $cnt = (int) $sess->cnt;
             $label = $deviceLabels[$dt] ?? ($dt !== '' ? $dt : '未知设备');
-            $deviceMap[$label] = ($deviceMap[$label] ?? 0) + 1;
-            $sessionTotal++;
+            $deviceMap[$label] = ($deviceMap[$label] ?? 0) + $cnt;
+            $sessionTotal += $cnt;
         }
         arsort($deviceMap);
         $webSessions = [];
