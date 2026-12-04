@@ -20,6 +20,8 @@ use function intdiv;
 use function ltrim;
 use function max;
 use function min;
+use function preg_match;
+use function str_replace;
 use function strtolower;
 use function trim;
 
@@ -44,29 +46,72 @@ final class DetectLogController extends BaseController
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $rules = DetectRule::orderBy('id')->get(['id', 'name']);
+        $nodes = Node::orderBy('id')->get(['id', 'name']);
+
         $ruleId = ltrim(trim((string) $request->getQueryParam('rule_id', '')), '#');
         if ($ruleId !== '' && ! ctype_digit($ruleId)) {
             $ruleId = '';
+        }
+
+        $nodeFilter = trim((string) $request->getQueryParam('node', ''));
+        if ($nodeFilter === '') {
+            $nodeFilter = trim((string) $request->getQueryParam('node_id', ''));
+        }
+
+        $userId = ltrim(trim((string) $request->getQueryParam('user_id', '')), '#');
+        if ($userId !== '' && ! ctype_digit($userId)) {
+            $userId = '';
         }
 
         return $response->write(
             $this->view()
                 ->assign('details', self::$details)
                 ->assign('rules', $rules)
+                ->assign('nodes', $nodes)
                 ->assign('rule_id', $ruleId)
+                ->assign('node_filter', $nodeFilter)
+                ->assign('user_id', $userId)
                 ->fetch('admin/log/detect.tpl')
         );
     }
 
-    public static function buildFilteredQuery(string $search, string $ruleId = ''): Builder
-    {
+    public static function buildFilteredQuery(
+        string $search,
+        string $ruleId = '',
+        string $nodeFilter = '',
+        string $userId = ''
+    ): Builder {
         $query = DetectLog::query();
         $search = trim($search);
         $ruleId = ltrim(trim($ruleId), '#');
+        $nodeFilter = trim($nodeFilter);
+        $userId = ltrim(trim($userId), '#');
 
         if ($ruleId !== '') {
             if (ctype_digit($ruleId)) {
                 $query->where('list_id', '=', (int) $ruleId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
+
+        if ($nodeFilter !== '') {
+            if (preg_match('/^#?(\d+)(?:\s+-\s+.*)?$/', $nodeFilter, $matches) === 1) {
+                $query->where('node_id', '=', (int) $matches[1]);
+            } else {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $nodeFilter);
+                $matchingNodeIds = Node::where('name', 'LIKE', '%' . $escaped . '%')->pluck('id')->all();
+                if ($matchingNodeIds === []) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereIn('node_id', $matchingNodeIds);
+                }
+            }
+        }
+
+        if ($userId !== '') {
+            if (ctype_digit($userId)) {
+                $query->where('user_id', '=', (int) $userId);
             } else {
                 $query->whereRaw('1 = 0');
             }
@@ -92,8 +137,13 @@ final class DetectLogController extends BaseController
 
         $search = (string) ($request->getParam('search')['value'] ?? '');
         $ruleId = (string) $request->getParam('rule_id', '');
+        $nodeFilter = (string) $request->getParam('node', '');
+        if ($nodeFilter === '') {
+            $nodeFilter = (string) $request->getParam('node_id', '');
+        }
+        $userId = (string) $request->getParam('user_id', '');
 
-        $detect_log = self::buildFilteredQuery($search, $ruleId);
+        $detect_log = self::buildFilteredQuery($search, $ruleId, $nodeFilter, $userId);
 
         $whitelist = ['id', 'user_id', 'node_id', 'list_id', 'datetime'];
         $orderParam = $request->getParam('order')[0] ?? [];
