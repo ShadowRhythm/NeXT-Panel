@@ -10,11 +10,18 @@ use App\Models\DetectRule;
 use App\Models\Node;
 use App\Utils\Tools;
 use Exception;
+use Illuminate\Database\Eloquent\Builder;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function ctype_digit;
 use function in_array;
+use function intdiv;
+use function ltrim;
+use function max;
+use function min;
 use function strtolower;
+use function trim;
 
 final class DetectLogController extends BaseController
 {
@@ -36,34 +43,65 @@ final class DetectLogController extends BaseController
      */
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $rules = DetectRule::orderBy('id')->get(['id', 'name']);
+        $ruleId = ltrim(trim((string) $request->getQueryParam('rule_id', '')), '#');
+        if ($ruleId !== '' && ! ctype_digit($ruleId)) {
+            $ruleId = '';
+        }
+
         return $response->write(
             $this->view()
                 ->assign('details', self::$details)
+                ->assign('rules', $rules)
+                ->assign('rule_id', $ruleId)
                 ->fetch('admin/log/detect.tpl')
         );
     }
 
-    public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
+    public static function buildFilteredQuery(string $search, string $ruleId = ''): Builder
     {
-        $length = $request->getParam('length');
-        $page = $request->getParam('start') / $length + 1;
-        $draw = $request->getParam('draw');
+        $query = DetectLog::query();
+        $search = trim($search);
+        $ruleId = ltrim(trim($ruleId), '#');
 
-        $detect_log = DetectLog::query();
-
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $detect_log->where('user_id', '=', $search)
-                ->orWhere('list_id', '=', $search)
-                ->orWhere('node_id', '=', $search);
+        if ($ruleId !== '') {
+            if (ctype_digit($ruleId)) {
+                $query->where('list_id', '=', (int) $ruleId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
-        $whitelist = ['id', 'user_id', 'node_id', 'list_id', 'datetime'];
-        $order = strtolower((string) ($request->getParam('order')[0]['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        if ($search !== '') {
+            $query->where(static function (Builder $q) use ($search): void {
+                $q->where('user_id', '=', $search)
+                    ->orWhere('list_id', '=', $search)
+                    ->orWhere('node_id', '=', $search);
+            });
+        }
 
-        if ($request->getParam('order')[0]['column'] !== '0') {
-            $column_data = $request->getParam('columns')[$request->getParam('order')[0]['column']]['data'] ?? 'id';
+        return $query;
+    }
+
+    public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $length = max(1, min(500, (int) $request->getParam('length', 10)));
+        $start = max(0, (int) $request->getParam('start', 0));
+        $page = intdiv($start, $length) + 1;
+        $draw = $request->getParam('draw');
+
+        $search = (string) ($request->getParam('search')['value'] ?? '');
+        $ruleId = (string) $request->getParam('rule_id', '');
+
+        $detect_log = self::buildFilteredQuery($search, $ruleId);
+
+        $whitelist = ['id', 'user_id', 'node_id', 'list_id', 'datetime'];
+        $orderParam = $request->getParam('order')[0] ?? [];
+        $order = strtolower((string) ($orderParam['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $orderColumnIdx = (string) ($orderParam['column'] ?? '0');
+
+        if ($orderColumnIdx !== '0') {
+            $column_data = $request->getParam('columns')[$orderParam['column']]['data'] ?? 'id';
             $order_by = in_array($column_data, $whitelist, true) ? $column_data : 'id';
 
             $detect_log->orderBy($order_by, $order)->orderBy('id', 'desc');
