@@ -488,6 +488,13 @@ final class NodeController extends BaseController
             <a class="btn btn-primary" href="/admin/node/' . $node->id . '/edit">编辑</a>';
 
             $online_status = $node->getNodeOnlineStatus();
+            $node->raw_sort = (int) $node->sort;
+            $node->raw_type = (int) $node->type;
+            $node->raw_online_status = $online_status;
+            $node->raw_node_class = (int) $node->node_class;
+            $node->raw_traffic_rate = (float) $node->traffic_rate;
+            $node->raw_is_dynamic_rate = (int) $node->is_dynamic_rate;
+
             $node->online_status = match ($online_status) {
                 1 => '<span class="badge bg-green text-green-fg">在线</span>',
                 0 => '<span class="badge bg-orange text-orange-fg">未连接</span>',
