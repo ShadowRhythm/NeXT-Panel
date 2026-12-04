@@ -1372,10 +1372,13 @@ final class Cron
         $dayStart = strtotime($yesterday . ' 00:00:00');
         $dayEnd   = strtotime($yesterday . ' 23:59:59');
 
-        // 收入
+        // 收入与退款
         $income = (float) (Paylist::where('status', 1)
             ->whereBetween('datetime', [$dayStart, $dayEnd])
             ->sum('total') ?? 0);
+        $refundAmount = (float) (Invoice::where('status', 'refunded_balance')
+            ->whereBetween('update_time', [$dayStart, $dayEnd])
+            ->sum('price') ?? 0);
 
         // 新注册用户与签到人数
         $newUsers = User::whereBetween('reg_date', [$yesterday . ' 00:00:00', $yesterday . ' 23:59:59'])->count();
@@ -1384,18 +1387,33 @@ final class Cron
         // 活跃用户快照
         $activeUsers = User::where('is_inactive', 0)->count();
 
-        // 全站流量与24小时分时汇总（逐块读 hourly_usage，避免内存溢出）
+        // 全站原始/计费流量、连接DAU与24小时分时汇总（逐块读 hourly_usage，避免内存溢出）
         $traffic = 0;
+        $billedTraffic = 0;
         $hourlyTraffic = array_fill(0, 24, 0);
-        HourlyUsage::where('date', $yesterday)->chunk(500, function ($records) use (&$traffic, &$hourlyTraffic): void {
+        $activeTrafficUserMap = [];
+        HourlyUsage::where('date', $yesterday)->chunk(500, function ($records) use (&$traffic, &$billedTraffic, &$hourlyTraffic, &$activeTrafficUserMap): void {
             foreach ($records as $record) {
-                $hours = json_decode($record->usage, true);
-                if (is_array($hours)) {
-                    for ($h = 0; $h < 24; $h++) {
-                        $bytes = (int) ($hours[$h] ?? 0);
-                        $hourlyTraffic[$h] += $bytes;
-                        $traffic += $bytes;
-                    }
+                $hours = json_decode((string) $record->usage, true);
+                if (! is_array($hours)) {
+                    continue;
+                }
+                $billedHours = $record->billed_usage !== null
+                    ? json_decode((string) $record->billed_usage, true)
+                    : null;
+                $userRaw = 0;
+                $userBilled = 0;
+                for ($h = 0; $h < 24; $h++) {
+                    $bytes = (int) ($hours[$h] ?? 0);
+                    $billedBytes = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $bytes;
+                    $hourlyTraffic[$h] += $bytes;
+                    $traffic += $bytes;
+                    $billedTraffic += $billedBytes;
+                    $userRaw += $bytes;
+                    $userBilled += $billedBytes;
+                }
+                if ($userRaw > 0 || $userBilled > 0) {
+                    $activeTrafficUserMap[(int) $record->user_id] = true;
                 }
             }
         });
@@ -1410,20 +1428,32 @@ final class Cron
             $classSnapshot[(string) $row->class] = (int) $row->cnt;
         }
 
-        // 订阅客户端分布快照（按用户去重）
-        $clientSnapshot = Analytics::aggregateSubscribeClients($dayStart, $dayEnd);
+        // 订阅客户端与系统平台快照（按用户去重）
+        $clientOs = Analytics::aggregateSubscribeClientsAndOs($dayStart, $dayEnd);
+        $clientSnapshot = $clientOs['clients'];
+        $osSnapshot = $clientOs['os'];
+
+        // 安全/风控日报（online_log 1天清理、detect_log 3天清理前持久化计数）
+        $kickCount = OnlineLog::whereBetween('kicked_at', [$dayStart, $dayEnd])->count();
+        $detectHits = DetectLog::whereBetween('datetime', [$dayStart, $dayEnd])->count();
 
         // 写入
-        $stat                  = new SiteDailyStat();
-        $stat->date            = $yesterday;
-        $stat->income          = round($income, 2);
-        $stat->new_users       = $newUsers;
-        $stat->active_users    = $activeUsers;
-        $stat->traffic         = $traffic;
-        $stat->class_snapshot  = json_encode($classSnapshot === [] ? (object) [] : $classSnapshot);
-        $stat->hourly_traffic  = json_encode($hourlyTraffic);
-        $stat->client_snapshot = json_encode($clientSnapshot === [] ? (object) [] : $clientSnapshot);
-        $stat->checkin_users   = $checkinUsers;
+        $stat                       = new SiteDailyStat();
+        $stat->date                 = $yesterday;
+        $stat->income               = round($income, 2);
+        $stat->refund_amount        = round($refundAmount, 2);
+        $stat->new_users            = $newUsers;
+        $stat->active_users         = $activeUsers;
+        $stat->active_traffic_users = count($activeTrafficUserMap);
+        $stat->traffic              = $traffic;
+        $stat->billed_traffic       = $billedTraffic;
+        $stat->class_snapshot       = json_encode($classSnapshot === [] ? (object) [] : $classSnapshot);
+        $stat->hourly_traffic       = json_encode($hourlyTraffic);
+        $stat->client_snapshot      = json_encode($clientSnapshot === [] ? (object) [] : $clientSnapshot);
+        $stat->os_snapshot          = json_encode($osSnapshot === [] ? (object) [] : $osSnapshot);
+        $stat->checkin_users        = $checkinUsers;
+        $stat->kick_count           = $kickCount;
+        $stat->detect_hits          = $detectHits;
         $stat->save();
 
         echo 'Aggregated daily stat for ' . $yesterday . PHP_EOL;

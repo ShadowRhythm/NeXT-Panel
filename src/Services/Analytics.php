@@ -5,25 +5,39 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Config;
+use App\Models\DetectBanLog;
+use App\Models\DetectLog;
+use App\Models\DetectRule;
+use App\Models\EmailQueue;
+use App\Models\GiftCard;
 use App\Models\HourlyUsage;
 use App\Models\Invoice;
+use App\Models\LoginIp;
 use App\Models\Node;
+use App\Models\OnlineLog;
 use App\Models\Order;
 use App\Models\Payback;
 use App\Models\Paylist;
+use App\Models\Product;
 use App\Models\SiteDailyStat;
 use App\Models\SubscribeLog;
+use App\Models\Ticket;
 use App\Models\User;
+use App\Models\UserMoneyLog;
+use App\Models\UserSession;
 use App\Models\UserTrafficStat;
 use App\Utils\Tools;
 use DateTime;
+use function abs;
 use function array_chunk;
 use function array_fill;
+use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_shift;
 use function array_slice;
 use function array_sum;
+use function array_unique;
 use function array_values;
 use function arsort;
 use function checkdate;
@@ -31,10 +45,13 @@ use function compact;
 use function count;
 use function date;
 use function floatval;
+use function in_array;
 use function is_array;
 use function is_null;
 use function json_decode;
 use function json_encode;
+use function krsort;
+use function ksort;
 use function max;
 use function min;
 use function preg_match;
@@ -44,6 +61,7 @@ use function str_contains;
 use function str_pad;
 use function strtolower;
 use function strtotime;
+use function strtoupper;
 use function substr;
 use function time;
 use function trim;
@@ -458,26 +476,102 @@ final class Analytics
     }
 
     /**
-     * 汇总指定日期 24 小时全站流量字节数
+     * 汇总指定日期 24 小时全站原始/计费流量字节数及当日连接 DAU
      *
-     * @return array<int, int>
+     * @return array{rawHourly: array<int, int>, billedHourly: array<int, int>, rawTotal: int, billedTotal: int, activeUsers: int}
      */
-    private static function sumHourlyUsageBytes(string $date): array
+    private static function sumHourlyUsageDetail(string $date): array
     {
-        $hourlyBytes = array_fill(0, 24, 0);
-        HourlyUsage::where('date', $date)->chunk(500, static function ($records) use (&$hourlyBytes): void {
+        $rawHourly = array_fill(0, 24, 0);
+        $billedHourly = array_fill(0, 24, 0);
+        $rawTotal = 0;
+        $billedTotal = 0;
+        $activeUserMap = [];
+
+        HourlyUsage::where('date', $date)->chunk(500, static function ($records) use (&$rawHourly, &$billedHourly, &$rawTotal, &$billedTotal, &$activeUserMap): void {
             foreach ($records as $record) {
                 $hours = json_decode((string) $record->usage, true);
                 if (! is_array($hours)) {
                     continue;
                 }
+                $billedHours = $record->billed_usage !== null
+                    ? json_decode((string) $record->billed_usage, true)
+                    : null;
+                $userRaw = 0;
+                $userBilled = 0;
                 for ($h = 0; $h < 24; $h++) {
-                    $hourlyBytes[$h] += (int) ($hours[$h] ?? 0);
+                    $rb = (int) ($hours[$h] ?? 0);
+                    $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                    $rawHourly[$h] += $rb;
+                    $billedHourly[$h] += $bb;
+                    $rawTotal += $rb;
+                    $billedTotal += $bb;
+                    $userRaw += $rb;
+                    $userBilled += $bb;
+                }
+                if ($userRaw > 0 || $userBilled > 0) {
+                    $activeUserMap[(int) $record->user_id] = true;
                 }
             }
         });
 
-        return $hourlyBytes;
+        return [
+            'rawHourly'    => $rawHourly,
+            'billedHourly' => $billedHourly,
+            'rawTotal'     => $rawTotal,
+            'billedTotal'  => $billedTotal,
+            'activeUsers'  => count($activeUserMap),
+        ];
+    }
+
+    /**
+     * 批量加载用户信息索引，避免重复写查用户映射逻辑
+     *
+     * @param array<int, int|string> $userIds
+     * @param array<int, string>     $columns
+     *
+     * @return array<int, User>
+     */
+    private static function loadUserMap(array $userIds, array $columns = ['id', 'user_name', 'email']): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn (int $id): bool => $id > 0)));
+        if ($cleanIds === []) {
+            return [];
+        }
+
+        $map = [];
+        foreach (array_chunk($cleanIds, 500) as $chunk) {
+            foreach (User::whereIn('id', $chunk)->get($columns) as $u) {
+                $map[(int) $u->id] = $u;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * 检查每日定时任务及邮件队列异常状态（仅异常时在前端高亮提示）
+     *
+     * @return array{dailyJobOk: bool, dailyJobStatus: string, dailyJobTime: int, emailFailedCount: int, emailPendingCount: int, hasIssue: bool}
+     */
+    public static function getSystemHealthAlert(): array
+    {
+        $status = trim((string) Config::obtain('last_daily_job_status'));
+        $jobTime = (int) Config::obtain('last_daily_job_time');
+        $dailyJobOk = $status === '' || $status === 'success';
+        $emailFailedCount = EmailQueue::where('attempts', '>', 0)
+            ->where('last_error', '!=', '')
+            ->count();
+        $emailPendingCount = EmailQueue::where('time', '<', time() - 600)->count();
+
+        return [
+            'dailyJobOk'        => $dailyJobOk,
+            'dailyJobStatus'    => $status !== '' ? $status : 'success',
+            'dailyJobTime'      => $jobTime,
+            'emailFailedCount'  => $emailFailedCount,
+            'emailPendingCount' => $emailPendingCount,
+            'hasIssue'          => ! $dailyJobOk || $emailFailedCount > 0 || $emailPendingCount > 0,
+        ];
     }
 
     /**
@@ -487,24 +581,34 @@ final class Analytics
     {
         $dayStart = strtotime($date . ' 00:00:00');
         $dayEnd = time();
-        $hourlyBytes = self::sumHourlyUsageBytes($date);
+        $usageDetail = self::sumHourlyUsageDetail($date);
 
         $income = (float) (Paylist::where('status', 1)
             ->whereBetween('datetime', [$dayStart, $dayEnd])
             ->sum('total') ?? 0);
+        $refundAmount = (float) (Invoice::where('status', 'refunded_balance')
+            ->whereBetween('update_time', [$dayStart, $dayEnd])
+            ->sum('price') ?? 0);
         $newUsers = User::whereBetween('reg_date', [$date . ' 00:00:00', $date . ' 23:59:59'])->count();
         $checkinUsers = User::whereBetween('last_check_in_time', [$dayStart, $dayEnd])->count();
         $activeUsers = User::where('is_inactive', 0)->count();
         $classSnapshot = self::getUserClassDistribution();
+        $kickCount = OnlineLog::whereBetween('kicked_at', [$dayStart, $dayEnd])->count();
+        $detectHits = DetectLog::whereBetween('datetime', [$dayStart, $dayEnd])->count();
 
         return (object) [
-            'date'           => $date,
-            'income'         => round($income, 2),
-            'new_users'      => $newUsers,
-            'active_users'   => $activeUsers,
-            'checkin_users'  => $checkinUsers,
-            'traffic'        => array_sum($hourlyBytes),
-            'class_snapshot' => json_encode($classSnapshot === [] ? (object) [] : $classSnapshot),
+            'date'                 => $date,
+            'income'               => round($income, 2),
+            'refund_amount'        => round($refundAmount, 2),
+            'new_users'            => $newUsers,
+            'active_users'         => $activeUsers,
+            'active_traffic_users' => $usageDetail['activeUsers'],
+            'traffic'              => $usageDetail['rawTotal'],
+            'billed_traffic'       => $usageDetail['billedTotal'],
+            'class_snapshot'       => json_encode($classSnapshot === [] ? (object) [] : $classSnapshot),
+            'checkin_users'        => $checkinUsers,
+            'kick_count'           => $kickCount,
+            'detect_hits'          => $detectHits,
         ];
     }
 
@@ -575,22 +679,37 @@ final class Analytics
                 $hourlyBytes = array_map(static fn ($v): int => (int) $v, $decoded);
             }
         }
+        $usageDetail = self::sumHourlyUsageDetail($resolvedDate);
         if ($hourlyBytes === null) {
-            $hourlyBytes = self::sumHourlyUsageBytes($resolvedDate);
+            $hourlyBytes = $usageDetail['rawHourly'];
         }
         $trafficGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $hourlyBytes);
+        $billedHourlyBytes = $usageDetail['billedTotal'] > 0 ? $usageDetail['billedHourly'] : $hourlyBytes;
+        $billedTrafficGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $billedHourlyBytes);
 
         if ($stat !== null) {
             $activeCount = (int) $stat->active_users;
+            $activeDau = (int) ($stat->active_traffic_users ?? 0) > 0
+                ? (int) $stat->active_traffic_users
+                : $usageDetail['activeUsers'];
             $checkinCount = (int) ($stat->checkin_users ?? 0);
+            $refundAmount = (float) ($stat->refund_amount ?? 0);
             $snapshot = json_decode((string) $stat->class_snapshot, true) ?: [];
         } elseif ($resolvedDate === $today) {
             $activeCount = User::where('is_inactive', 0)->count();
+            $activeDau = $usageDetail['activeUsers'];
             $checkinCount = User::whereBetween('last_check_in_time', [$dayStart, $dayEnd])->count();
+            $refundAmount = (float) (Invoice::where('status', 'refunded_balance')
+                ->whereBetween('update_time', [$dayStart, $dayEnd])
+                ->sum('price') ?? 0);
             $snapshot = self::getUserClassDistribution();
         } else {
             $activeCount = 0;
+            $activeDau = $usageDetail['activeUsers'];
             $checkinCount = 0;
+            $refundAmount = (float) (Invoice::where('status', 'refunded_balance')
+                ->whereBetween('update_time', [$dayStart, $dayEnd])
+                ->sum('price') ?? 0);
             $snapshot = [];
         }
 
@@ -605,6 +724,9 @@ final class Analytics
             ? (int) $stat->traffic
             : $hourlySumBytes;
         $summaryTrafficGb = round($summaryTrafficBytes / (1024 ** 3), 2);
+        $summaryBilledBytes = $usageDetail['billedTotal'] > 0
+            ? $usageDetail['billedTotal']
+            : (($stat !== null && (int) ($stat->billed_traffic ?? 0) > 0) ? (int) $stat->billed_traffic : $summaryTrafficBytes);
 
         $hours = [];
         for ($h = 0; $h < 24; $h++) {
@@ -619,25 +741,33 @@ final class Analytics
         );
 
         return [
-            'date'             => $resolvedDate,
-            'hours'            => $hours,
-            'income'           => $hourlyIncome,
-            'newUsers'         => $hourlyNewUsers,
-            'trafficGb'        => $trafficGb,
-            'trafficBytes'     => $hourlyBytes,
-            'activeUsers'      => [$activeCount],
-            'checkinUsers'     => [$checkinCount],
-            'classSnapshot'    => (object) $snapshot,
-            'isLive'           => $stat === null && $resolvedDate === $today,
-            'summary'          => [
-                'income'       => $summaryIncome,
-                'newUsers'     => $summaryNewUsers,
-                'trafficGb'    => $summaryTrafficGb,
-                'trafficBytes' => $summaryTrafficBytes,
-                'activeUsers'  => $activeCount,
-                'checkinUsers' => $checkinCount,
+            'date'               => $resolvedDate,
+            'hours'              => $hours,
+            'income'             => $hourlyIncome,
+            'newUsers'           => $hourlyNewUsers,
+            'trafficGb'          => $trafficGb,
+            'trafficBytes'       => $hourlyBytes,
+            'billedTrafficGb'    => $billedTrafficGb,
+            'billedTrafficBytes' => $billedHourlyBytes,
+            'activeUsers'        => [$activeCount],
+            'activeTrafficUsers' => [$activeDau],
+            'checkinUsers'       => [$checkinCount],
+            'refundAmount'       => [round($refundAmount, 2)],
+            'classSnapshot'      => (object) $snapshot,
+            'isLive'             => $stat === null && $resolvedDate === $today,
+            'summary'            => [
+                'income'             => $summaryIncome,
+                'refundAmount'       => round($refundAmount, 2),
+                'newUsers'           => $summaryNewUsers,
+                'trafficGb'          => $summaryTrafficGb,
+                'trafficBytes'       => $summaryTrafficBytes,
+                'billedTrafficBytes' => $summaryBilledBytes,
+                'activeUsers'        => $activeCount,
+                'activeTrafficUsers' => $activeDau,
+                'checkinUsers'       => $checkinCount,
             ],
-            'incomeComparison' => $incomeComparison,
+            'incomeComparison'   => $incomeComparison,
+            'systemHealth'       => self::getSystemHealthAlert(),
         ];
     }
 
@@ -653,24 +783,36 @@ final class Analytics
             ->get();
         $rows = self::appendTodayIfMissing($rawRows, $period['startDate'], $period['endDate']);
 
-        $dates        = [];
-        $income       = [];
-        $newUsers     = [];
-        $activeUsers  = [];
-        $checkinUsers = [];
-        $trafficGb    = [];
-        $trafficBytes = [];
-        $snapshots    = [];
+        $dates              = [];
+        $income             = [];
+        $refundAmount       = [];
+        $newUsers           = [];
+        $activeUsers        = [];
+        $activeTrafficUsers = [];
+        $checkinUsers       = [];
+        $trafficGb          = [];
+        $trafficBytes       = [];
+        $billedTrafficGb    = [];
+        $billedTrafficBytes = [];
+        $snapshots          = [];
 
         foreach ($rows as $row) {
-            $dates[]        = $row->date;
-            $income[]       = (float) $row->income;
-            $newUsers[]     = (int) $row->new_users;
-            $activeUsers[]  = (int) $row->active_users;
-            $checkinUsers[] = (int) ($row->checkin_users ?? 0);
-            $trafficBytes[] = (int) $row->traffic;
-            $trafficGb[]    = round($row->traffic / (1024 ** 3), 2);
-            $snapshots[]    = json_decode((string) $row->class_snapshot, true) ?: [];
+            $rawB = (int) $row->traffic;
+            $billedB = (int) ($row->billed_traffic ?? 0);
+            $effectiveBilledB = $billedB > 0 ? $billedB : $rawB;
+
+            $dates[]              = $row->date;
+            $income[]             = (float) $row->income;
+            $refundAmount[]       = (float) ($row->refund_amount ?? 0);
+            $newUsers[]           = (int) $row->new_users;
+            $activeUsers[]        = (int) $row->active_users;
+            $activeTrafficUsers[] = (int) ($row->active_traffic_users ?? 0);
+            $checkinUsers[]       = (int) ($row->checkin_users ?? 0);
+            $trafficBytes[]       = $rawB;
+            $trafficGb[]          = round($rawB / (1024 ** 3), 2);
+            $billedTrafficBytes[] = $effectiveBilledB;
+            $billedTrafficGb[]    = round($effectiveBilledB / (1024 ** 3), 2);
+            $snapshots[]          = json_decode((string) $row->class_snapshot, true) ?: [];
         }
 
         $classSeries = self::normalizeClassSeries($snapshots);
@@ -680,8 +822,24 @@ final class Analytics
             $period['prevStartTs'],
             $period['prevEndTs']
         );
+        $systemHealth = self::getSystemHealthAlert();
 
-        return compact('dates', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'trafficBytes', 'classSeries', 'incomeComparison');
+        return compact(
+            'dates',
+            'income',
+            'refundAmount',
+            'newUsers',
+            'activeUsers',
+            'activeTrafficUsers',
+            'checkinUsers',
+            'trafficGb',
+            'trafficBytes',
+            'billedTrafficGb',
+            'billedTrafficBytes',
+            'classSeries',
+            'incomeComparison',
+            'systemHealth'
+        );
     }
 
     /**
@@ -689,7 +847,7 @@ final class Analytics
      *
      * @param iterable<int, object> $rows
      *
-     * @return array<string, array{income: float, new_users: int, active_users: int, checkin_users: int, traffic: int, class_snapshot: array<string, int>}>
+     * @return array<string, array{income: float, refund_amount: float, new_users: int, active_users: int, active_traffic_users: int, dau_days: int, checkin_users: int, traffic: int, billed_traffic: int, class_snapshot: array<string, int>}>
      */
     private static function aggregateRowsByMonth(iterable $rows): array
     {
@@ -698,19 +856,33 @@ final class Analytics
             $ym = substr($row->date, 0, 7);
             if (! isset($monthly[$ym])) {
                 $monthly[$ym] = [
-                    'income'         => 0.0,
-                    'new_users'      => 0,
-                    'active_users'   => 0,
-                    'checkin_users'  => 0,
-                    'traffic'        => 0,
-                    'class_snapshot' => [],
+                    'income'               => 0.0,
+                    'refund_amount'        => 0.0,
+                    'new_users'            => 0,
+                    'active_users'         => 0,
+                    'active_traffic_users' => 0,
+                    'dau_days'             => 0,
+                    'checkin_users'        => 0,
+                    'traffic'              => 0,
+                    'billed_traffic'       => 0,
+                    'class_snapshot'       => [],
                 ];
             }
+            $rawB = (int) $row->traffic;
+            $billedB = (int) ($row->billed_traffic ?? 0);
+            $dau = (int) ($row->active_traffic_users ?? 0);
+
             $monthly[$ym]['income']         += (float) $row->income;
+            $monthly[$ym]['refund_amount']  += (float) ($row->refund_amount ?? 0);
             $monthly[$ym]['new_users']      += (int) $row->new_users;
             $monthly[$ym]['active_users']    = (int) $row->active_users;
+            if ($dau > 0) {
+                $monthly[$ym]['active_traffic_users'] += $dau;
+                $monthly[$ym]['dau_days']++;
+            }
             $monthly[$ym]['checkin_users']  += (int) ($row->checkin_users ?? 0);
-            $monthly[$ym]['traffic']        += (int) $row->traffic;
+            $monthly[$ym]['traffic']        += $rawB;
+            $monthly[$ym]['billed_traffic'] += ($billedB > 0 ? $billedB : $rawB);
             $monthly[$ym]['class_snapshot']  = json_decode((string) $row->class_snapshot, true) ?: [];
         }
 
@@ -730,34 +902,46 @@ final class Analytics
 
         $monthly = self::aggregateRowsByMonth($rows);
 
-        $months       = [];
-        $income       = [];
-        $newUsers     = [];
-        $activeUsers  = [];
-        $checkinUsers = [];
-        $trafficGb    = [];
-        $trafficBytes = [];
-        $snapshots    = [];
+        $months             = [];
+        $income             = [];
+        $refundAmount       = [];
+        $newUsers           = [];
+        $activeUsers        = [];
+        $activeTrafficUsers = [];
+        $checkinUsers       = [];
+        $trafficGb          = [];
+        $trafficBytes       = [];
+        $billedTrafficGb    = [];
+        $billedTrafficBytes = [];
+        $snapshots          = [];
 
         $resolvedYear = substr($period['startDate'], 0, 4);
         for ($m = 1; $m <= 12; $m++) {
             $ym = $resolvedYear . '-' . str_pad((string) $m, 2, '0', STR_PAD_LEFT);
             $d = $monthly[$ym] ?? [
-                'income'         => 0.0,
-                'new_users'      => 0,
-                'active_users'   => 0,
-                'checkin_users'  => 0,
-                'traffic'        => 0,
-                'class_snapshot' => [],
+                'income'               => 0.0,
+                'refund_amount'        => 0.0,
+                'new_users'            => 0,
+                'active_users'         => 0,
+                'active_traffic_users' => 0,
+                'dau_days'             => 0,
+                'checkin_users'        => 0,
+                'traffic'              => 0,
+                'billed_traffic'       => 0,
+                'class_snapshot'       => [],
             ];
-            $months[]       = $ym;
-            $income[]       = round($d['income'], 2);
-            $newUsers[]     = $d['new_users'];
-            $activeUsers[]  = $d['active_users'];
-            $checkinUsers[] = $d['checkin_users'];
-            $trafficBytes[] = (int) $d['traffic'];
-            $trafficGb[]    = round($d['traffic'] / (1024 ** 3), 2);
-            $snapshots[]    = $d['class_snapshot'];
+            $months[]             = $ym;
+            $income[]             = round($d['income'], 2);
+            $refundAmount[]       = round($d['refund_amount'], 2);
+            $newUsers[]           = $d['new_users'];
+            $activeUsers[]        = $d['active_users'];
+            $activeTrafficUsers[] = $d['dau_days'] > 0 ? (int) round($d['active_traffic_users'] / $d['dau_days']) : 0;
+            $checkinUsers[]       = $d['checkin_users'];
+            $trafficBytes[]       = (int) $d['traffic'];
+            $trafficGb[]          = round($d['traffic'] / (1024 ** 3), 2);
+            $billedTrafficBytes[] = (int) $d['billed_traffic'];
+            $billedTrafficGb[]    = round($d['billed_traffic'] / (1024 ** 3), 2);
+            $snapshots[]          = $d['class_snapshot'];
         }
 
         $classSeries = self::normalizeClassSeries($snapshots);
@@ -767,8 +951,24 @@ final class Analytics
             $period['prevStartTs'],
             $period['prevEndTs']
         );
+        $systemHealth = self::getSystemHealthAlert();
 
-        return compact('months', 'income', 'newUsers', 'activeUsers', 'checkinUsers', 'trafficGb', 'trafficBytes', 'classSeries', 'incomeComparison');
+        return compact(
+            'months',
+            'income',
+            'refundAmount',
+            'newUsers',
+            'activeUsers',
+            'activeTrafficUsers',
+            'checkinUsers',
+            'trafficGb',
+            'trafficBytes',
+            'billedTrafficGb',
+            'billedTrafficBytes',
+            'classSeries',
+            'incomeComparison',
+            'systemHealth'
+        );
     }
 
     /**
@@ -860,49 +1060,49 @@ final class Analytics
     }
 
     /**
-     * 将订阅 User-Agent 与订阅格式归一为常见客户端名称
+     * 归一化订阅 User-Agent 与订阅格式，返回客户端名称、操作系统与识别标志（复用 ClientDetector）
+     *
+     * @return array{client: string, os: string, isKnown: bool}
      */
-    public static function detectClientName(string $ua, string $type): string
+    public static function detectClientAndOs(string $ua, string $type): array
     {
+        $parsed = ClientDetector::parseProxyClient($ua, $type);
+        $rawClient = $parsed['client'];
+        $os = $parsed['os'];
         $lowerUa = strtolower(trim($ua));
+
         if ($lowerUa !== '') {
-            $uaRules = [
-                'clash-verge'  => 'Clash Verge',
-                'clashverge'   => 'Clash Verge',
-                'flclash'      => 'FlClash',
-                'mihomo.party' => 'Mihomo Party',
-                'mihomoparty'  => 'Mihomo Party',
-                'stash'        => 'Stash',
-                'shadowrocket' => 'Shadowrocket',
-                'quantumult'   => 'Quantumult X',
-                'loon'         => 'Loon',
-                'surge'        => 'Surge',
-                'egern'        => 'Egern',
-                'karing'       => 'Karing',
-                'hiddify'      => 'Hiddify',
-                'nekobox'      => 'NekoBox',
-                'nekoray'      => 'NekoBox',
-                'sing-box'     => 'sing-box',
-                'sfi/'         => 'sing-box',
-                'sfa/'         => 'sing-box',
-                'sfm/'         => 'sing-box',
-                'sft/'         => 'sing-box',
-                'v2rayng'      => 'v2rayNG',
-                'v2rayn'       => 'v2rayN',
-                'surfboard'    => 'Surfboard',
-                'openclash'    => 'OpenClash',
-                'passwall'     => 'PassWall',
-                'clashx'       => 'ClashX',
-                'mihomo'       => 'Mihomo / Meta',
-                'clash.meta'   => 'Mihomo / Meta',
-                'clashmeta'    => 'Mihomo / Meta',
-                'clash'        => 'Clash (Other)',
+            // 优先细化网关/路由器等特例，避免被通用 /Clash\// 正则吞掉
+            $specificRules = [
+                'openclash' => ['OpenClash', 'Router'],
+                'passwall'  => ['PassWall', 'Router'],
+                'egern'     => ['Egern', 'iOS'],
+                'surfboard' => ['Surfboard', 'Android'],
+            ];
+            foreach ($specificRules as $needle => [$label, $hintOs]) {
+                if (str_contains($lowerUa, $needle)) {
+                    return [
+                        'client'  => $label,
+                        'os'      => $os !== 'Unknown' ? $os : $hintOs,
+                        'isKnown' => true,
+                    ];
+                }
+            }
+
+            $normalizeMap = [
+                'sing-box (iOS)'     => 'sing-box',
+                'sing-box (macOS)'   => 'sing-box',
+                'sing-box (Android)' => 'sing-box',
+                'Mihomo'             => 'Mihomo / Meta',
+                'Clash.Meta'         => 'Mihomo / Meta',
+                'Clash'              => 'Clash (Other)',
+                'NekoRay'            => 'NekoBox',
             ];
 
-            foreach ($uaRules as $needle => $label) {
-                if (str_contains($lowerUa, $needle)) {
-                    return $label;
-                }
+            $upperType = $type !== '' ? strtoupper($type) : '';
+            if ($rawClient !== 'Unknown Client' && $rawClient !== $upperType) {
+                $client = $normalizeMap[$rawClient] ?? $rawClient;
+                return ['client' => $client, 'os' => $os, 'isKnown' => true];
             }
         }
 
@@ -923,8 +1123,60 @@ final class Analytics
         ];
 
         $lowerType = strtolower(trim($type));
+        $fallbackName = $typeMap[$lowerType] ?? ($lowerType !== '' ? '其他 (' . $lowerType . ')' : '未知客户端');
 
-        return $typeMap[$lowerType] ?? ($lowerType !== '' ? '其他 (' . $lowerType . ')' : '未知客户端');
+        return [
+            'client'  => $fallbackName,
+            'os'      => $os !== 'Unknown' ? $os : ($lowerType === 'qx' ? 'iOS' : 'Unknown'),
+            'isKnown' => $lowerUa === '' && isset($typeMap[$lowerType]),
+        ];
+    }
+
+    /**
+     * 将订阅 User-Agent 与订阅格式归一为常见客户端名称
+     */
+    public static function detectClientName(string $ua, string $type): string
+    {
+        return self::detectClientAndOs($ua, $type)['client'];
+    }
+
+    /**
+     * 单次扫描统计指定时间窗口内的唯一订阅客户端与系统平台分布（按用户去重）
+     *
+     * @return array{clients: array<string, int>, os: array<string, int>}
+     */
+    public static function aggregateSubscribeClientsAndOs(int $start, int $end): array
+    {
+        $seenClients = [];
+        $seenOs = [];
+        $rows = SubscribeLog::whereBetween('request_time', [$start, $end])
+            ->select(['user_id', 'type', 'request_user_agent'])
+            ->distinct()
+            ->cursor();
+
+        foreach ($rows as $row) {
+            $uid = (int) $row->user_id;
+            $info = self::detectClientAndOs((string) $row->request_user_agent, (string) $row->type);
+            $seenClients[$info['client']][$uid] = true;
+            $seenOs[$info['os']][$uid] = true;
+        }
+
+        $clients = [];
+        foreach ($seenClients as $client => $users) {
+            $clients[$client] = count($users);
+        }
+        arsort($clients);
+
+        $osCounts = [];
+        foreach ($seenOs as $os => $users) {
+            $osCounts[$os] = count($users);
+        }
+        arsort($osCounts);
+
+        return [
+            'clients' => $clients,
+            'os'      => $osCounts,
+        ];
     }
 
     /**
@@ -934,28 +1186,11 @@ final class Analytics
      */
     public static function aggregateSubscribeClients(int $start, int $end): array
     {
-        $seen = [];
-        $rows = SubscribeLog::whereBetween('request_time', [$start, $end])
-            ->select(['user_id', 'type', 'request_user_agent'])
-            ->distinct()
-            ->cursor();
-
-        foreach ($rows as $row) {
-            $client = self::detectClientName((string) $row->request_user_agent, (string) $row->type);
-            $seen[$client][(int) $row->user_id] = true;
-        }
-
-        $counts = [];
-        foreach ($seen as $client => $users) {
-            $counts[$client] = count($users);
-        }
-        arsort($counts);
-
-        return $counts;
+        return self::aggregateSubscribeClientsAndOs($start, $end)['clients'];
     }
 
     /**
-     * 营收拆解与转化质量分析（支付网关、商品构成、新购/复购、优惠码、自动续费健康度）
+     * 营收拆解与转化质量分析（净营收去重、支付漏斗、套餐周期、注册渠道、余额健康度、优惠码、自动续费）
      */
     public static function getRevenueAnalysis(string $mode, string $month, string $year, string $date = ''): array
     {
@@ -967,6 +1202,10 @@ final class Analytics
         $orderTypes = self::buildOrderTypeBreakdown($startTs, $endTs);
         $invoiceMethods = self::buildInvoiceMethodBreakdown($startTs, $endTs);
         $mixAndSummary = self::buildConversionAndPurchaseMix($period['startDate'], $period['endDate'], $startTs, $endTs);
+        $orderFunnel = self::buildOrderFunnel($startTs, $endTs);
+        $planBreakdown = self::buildPlanGroupAndCycleBreakdown($startTs, $endTs);
+        $regChannels = self::buildRegChannelBreakdown($period['startDate'], $period['endDate'], $mixAndSummary['periodPaidUserIds']);
+        $balanceHealth = self::buildBalanceHealth($startTs, $endTs);
         $topCoupons = self::buildTopCoupons($startTs, $endTs);
         $autoRenew = self::buildAutoRenewSnapshot();
 
@@ -976,6 +1215,11 @@ final class Analytics
             'invoiceMethods' => $invoiceMethods,
             'purchaseMix'    => $mixAndSummary['purchaseMix'],
             'summary'        => $mixAndSummary['summary'],
+            'orderFunnel'    => $orderFunnel,
+            'planGroups'     => $planBreakdown['groups'],
+            'planCycles'     => $planBreakdown['cycles'],
+            'regChannels'    => $regChannels,
+            'balanceHealth'  => $balanceHealth,
             'topCoupons'     => $topCoupons,
             'autoRenew'      => $autoRenew,
         ];
@@ -983,20 +1227,23 @@ final class Analytics
 
     private static function buildGatewayBreakdown(int $startTs, int $endTs): array
     {
-        $rows = Paylist::where('status', 1)
-            ->whereBetween('datetime', [$startTs, $endTs])
+        $rows = Paylist::whereBetween('datetime', [$startTs, $endTs])
             ->groupBy('gateway')
-            ->selectRaw('gateway, COUNT(*) as cnt, COALESCE(SUM(total), 0) as amount')
+            ->selectRaw('gateway, COUNT(*) as total_attempts, SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) as paid_cnt, COALESCE(SUM(CASE WHEN status = 1 THEN total ELSE 0 END), 0) as amount')
             ->orderByDesc('amount')
             ->get();
 
         $result = [];
         foreach ($rows as $row) {
             $name = trim((string) $row->gateway);
+            $attempts = (int) $row->total_attempts;
+            $paidCnt = (int) $row->paid_cnt;
             $result[] = [
-                'gateway' => $name !== '' ? $name : '未知渠道',
-                'count'   => (int) $row->cnt,
-                'amount'  => round((float) $row->amount, 2),
+                'gateway'     => $name !== '' ? $name : '未知渠道',
+                'attempts'    => $attempts,
+                'count'       => $paidCnt,
+                'successRate' => $attempts > 0 ? round($paidCnt / $attempts * 100, 1) : 0.0,
+                'amount'      => round((float) $row->amount, 2),
             ];
         }
 
@@ -1065,15 +1312,38 @@ final class Analytics
 
     private static function buildConversionAndPurchaseMix(string $startDate, string $endDate, int $startTs, int $endTs): array
     {
-        $agg = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+        $cashIncome = (float) (Paylist::where('status', 1)
+            ->whereBetween('datetime', [$startTs, $endTs])
+            ->sum('total') ?? 0);
+        $refundAgg = Invoice::where('status', 'refunded_balance')
+            ->whereBetween('update_time', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(price), 0) as amount')
+            ->first();
+        $refundAmount = round((float) ($refundAgg->amount ?? 0), 2);
+        $refundCount = (int) ($refundAgg->cnt ?? 0);
+
+        // 区分“消费性套餐订单（排除 topup 余额充值）”与“余额充值”，消除充值+消费双重计入
+        $planAgg = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+            ->where('product_type', '!=', 'topup')
             ->whereBetween('create_time', [$startTs, $endTs])
             ->selectRaw('COUNT(*) as cnt, COUNT(DISTINCT user_id) as users, COALESCE(SUM(price), 0) as rev')
             ->first();
 
-        $paidOrders = (int) ($agg->cnt ?? 0);
-        $paidUsers = (int) ($agg->users ?? 0);
-        $totalRevenue = round((float) ($agg->rev ?? 0), 2);
-        $arppu = $paidUsers > 0 ? round($totalRevenue / $paidUsers, 2) : 0.0;
+        $topupAgg = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+            ->where('product_type', 'topup')
+            ->whereBetween('create_time', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(price), 0) as rev')
+            ->first();
+
+        $paidOrders = (int) ($planAgg->cnt ?? 0);
+        $paidUsers = (int) ($planAgg->users ?? 0);
+        $totalRevenue = round((float) ($planAgg->rev ?? 0), 2);
+        $topupOrders = (int) ($topupAgg->cnt ?? 0);
+        $topupRevenue = round((float) ($topupAgg->rev ?? 0), 2);
+
+        $arppu = $paidUsers > 0
+            ? round($totalRevenue / $paidUsers, 2)
+            : ($cashIncome > 0 ? round($cashIncome, 2) : 0.0);
 
         $couponAgg = Order::whereIn('status', self::PAID_ORDER_STATUSES)
             ->whereBetween('create_time', [$startTs, $endTs])
@@ -1086,6 +1356,7 @@ final class Analytics
         $newRegUsers = User::whereBetween('reg_date', [$regStart, $regEnd])->count();
 
         $periodUserIds = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+            ->where('product_type', '!=', 'topup')
             ->whereBetween('create_time', [$startTs, $endTs])
             ->distinct()
             ->pluck('user_id')
@@ -1099,16 +1370,23 @@ final class Analytics
         $newRevenue = $newBuyStats['revenue'];
 
         return [
-            'purchaseMix' => [
+            'periodPaidUserIds' => $periodUserIds,
+            'purchaseMix'       => [
                 'newCount'       => $newCount,
                 'newRevenue'     => round($newRevenue, 2),
                 'renewalCount'   => max(0, $paidOrders - $newCount),
                 'renewalRevenue' => max(0.0, round($totalRevenue - $newRevenue, 2)),
             ],
             'summary' => [
+                'cashIncome'        => round($cashIncome, 2),
+                'refundAmount'      => $refundAmount,
+                'refundCount'       => $refundCount,
+                'netCashIncome'     => round(max(0.0, $cashIncome - $refundAmount), 2),
                 'paidOrders'        => $paidOrders,
                 'paidUsers'         => $paidUsers,
                 'totalRevenue'      => $totalRevenue,
+                'topupOrders'       => $topupOrders,
+                'topupRevenue'      => $topupRevenue,
                 'arppu'             => $arppu,
                 'newRegUsers'       => $newRegUsers,
                 'newRegPaidUsers'   => $newRegPaidUsers,
@@ -1120,7 +1398,7 @@ final class Analytics
     }
 
     /**
-     * 统计所选期内“用户历史首笔已支付订单”落在期内的单数与金额
+     * 统计所选期内“用户历史首笔非充值已支付订单”落在期内的单数与金额
      *
      * @param array<int, int> $userIds
      *
@@ -1135,6 +1413,7 @@ final class Analytics
         $firstOrderIds = [];
         foreach (array_chunk($userIds, 500) as $chunk) {
             $rows = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+                ->where('product_type', '!=', 'topup')
                 ->whereIn('user_id', $chunk)
                 ->groupBy('user_id')
                 ->selectRaw('MIN(id) as first_id')
@@ -1156,6 +1435,224 @@ final class Analytics
         }
 
         return ['count' => $count, 'revenue' => $revenue];
+    }
+
+    /**
+     * 下单支付漏斗（创建总单 -> 成交单 / 待支付 / 已取消）
+     */
+    private static function buildOrderFunnel(int $startTs, int $endTs): array
+    {
+        $rows = Order::whereBetween('create_time', [$startTs, $endTs])
+            ->groupBy('status')
+            ->selectRaw('status, COUNT(*) as cnt, COALESCE(SUM(price), 0) as amount')
+            ->get();
+
+        $created = 0;
+        $paid = 0;
+        $pending = 0;
+        $cancelled = 0;
+        $paidAmount = 0.0;
+
+        foreach ($rows as $row) {
+            $cnt = (int) $row->cnt;
+            $amt = (float) $row->amount;
+            $created += $cnt;
+            if (in_array((string) $row->status, self::PAID_ORDER_STATUSES, true)) {
+                $paid += $cnt;
+                $paidAmount += $amt;
+            } elseif ((string) $row->status === 'cancelled') {
+                $cancelled += $cnt;
+            } else {
+                $pending += $cnt;
+            }
+        }
+
+        return [
+            'createdOrders'     => $created,
+            'paidOrders'        => $paid,
+            'pendingOrders'     => $pending,
+            'cancelledOrders'   => $cancelled,
+            'paidAmount'        => round($paidAmount, 2),
+            'payConversionRate' => $created > 0 ? round($paid / $created * 100, 1) : 0.0,
+        ];
+    }
+
+    /**
+     * 套餐档位（plan_group）与周期（monthly/quarterly/yearly）收入拆解
+     *
+     * @return array{groups: array<int, array{label: string, count: int, revenue: float}>, cycles: array<int, array{key: string, label: string, count: int, revenue: float}>}
+     */
+    private static function buildPlanGroupAndCycleBreakdown(int $startTs, int $endTs): array
+    {
+        $orders = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+            ->where('product_type', '!=', 'topup')
+            ->whereBetween('create_time', [$startTs, $endTs])
+            ->get(['product_id', 'product_type', 'product_name', 'product_content', 'price']);
+
+        $productIds = $orders->pluck('product_id')->filter()->unique()->map(static fn ($id): int => (int) $id)->all();
+        $products = $productIds === []
+            ? []
+            : Product::whereIn('id', $productIds)->get(['id', 'name', 'type', 'content'])->keyBy('id');
+
+        $cycleLabels = [
+            'monthly'     => '月付',
+            'quarterly'   => '季付',
+            'half_yearly' => '半年付',
+            'yearly'      => '年付',
+            'bandwidth'   => '流量加油包',
+            'custom'      => '其他周期',
+        ];
+
+        $groupAgg = [];
+        $cycleAgg = [];
+
+        foreach ($orders as $order) {
+            $type = (string) $order->product_type;
+            $price = (float) $order->price;
+            $prod = $products[(int) $order->product_id] ?? null;
+
+            if ($prod === null) {
+                $prod = new Product();
+                $prod->name = (string) $order->product_name;
+                $prod->type = $type;
+                $prod->content = (string) $order->product_content;
+            }
+
+            if ($type === 'bandwidth') {
+                $groupName = '流量包';
+                $cycleKey = 'bandwidth';
+            } else {
+                $groupName = $prod->getPlanGroup();
+                $cycleKey = $prod->getCycleKey();
+            }
+
+            if (! isset($groupAgg[$groupName])) {
+                $groupAgg[$groupName] = ['label' => $groupName, 'count' => 0, 'revenue' => 0.0];
+            }
+            $groupAgg[$groupName]['count']++;
+            $groupAgg[$groupName]['revenue'] += $price;
+
+            if (! isset($cycleAgg[$cycleKey])) {
+                $cycleAgg[$cycleKey] = [
+                    'key'     => $cycleKey,
+                    'label'   => $cycleLabels[$cycleKey] ?? $cycleKey,
+                    'count'   => 0,
+                    'revenue' => 0.0,
+                ];
+            }
+            $cycleAgg[$cycleKey]['count']++;
+            $cycleAgg[$cycleKey]['revenue'] += $price;
+        }
+
+        $groups = array_values(array_map(static function (array $g): array {
+            $g['revenue'] = round($g['revenue'], 2);
+            return $g;
+        }, $groupAgg));
+        uasort($groups, static fn (array $a, array $b): int => $b['revenue'] <=> $a['revenue']);
+
+        $cycles = array_values(array_map(static function (array $c): array {
+            $c['revenue'] = round($c['revenue'], 2);
+            return $c;
+        }, $cycleAgg));
+        uasort($cycles, static fn (array $a, array $b): int => $b['revenue'] <=> $a['revenue']);
+
+        return [
+            'groups' => array_values($groups),
+            'cycles' => array_values($cycles),
+        ];
+    }
+
+    /**
+     * 新注册渠道（邮箱 vs Google vs GitHub OAuth）数量与期内付费转化对比
+     *
+     * @param array<int, int> $periodPaidUserIds
+     *
+     * @return array<int, array{channel: string, registered: int, paid: int, conversionRate: float}>
+     */
+    private static function buildRegChannelBreakdown(string $startDate, string $endDate, array $periodPaidUserIds): array
+    {
+        $paidLookup = [];
+        foreach ($periodPaidUserIds as $uid) {
+            $paidLookup[(int) $uid] = true;
+        }
+
+        $channels = [
+            'email'  => ['channel' => '邮箱注册', 'registered' => 0, 'paid' => 0],
+            'google' => ['channel' => 'Google OAuth', 'registered' => 0, 'paid' => 0],
+            'github' => ['channel' => 'GitHub OAuth', 'registered' => 0, 'paid' => 0],
+        ];
+
+        $rows = User::whereBetween('reg_date', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
+            ->select(['id', 'google_id', 'github_id'])
+            ->cursor();
+
+        foreach ($rows as $u) {
+            $hasGoogle = trim((string) ($u->google_id ?? '')) !== '';
+            $hasGithub = trim((string) ($u->github_id ?? '')) !== '';
+            $key = $hasGoogle ? 'google' : ($hasGithub ? 'github' : 'email');
+            $channels[$key]['registered']++;
+            if (isset($paidLookup[(int) $u->id])) {
+                $channels[$key]['paid']++;
+            }
+        }
+
+        $result = [];
+        foreach ($channels as $c) {
+            $c['conversionRate'] = $c['registered'] > 0 ? round($c['paid'] / $c['registered'] * 100, 1) : 0.0;
+            $result[] = $c;
+        }
+
+        return $result;
+    }
+
+    /**
+     * 站内余额沉淀负债与期间资金流向汇总
+     */
+    private static function buildBalanceHealth(int $startTs, int $endTs): array
+    {
+        $totalBalance = (float) (User::sum('money') ?? 0);
+        $usersWithBalance = User::where('money', '>', 0)->count();
+
+        $inflow = 0.0;
+        $outflow = 0.0;
+        $topupIn = 0.0;
+        $giftCardIn = 0.0;
+        $referralIn = 0.0;
+        $refundIn = 0.0;
+
+        $rows = UserMoneyLog::whereBetween('create_time', [$startTs, $endTs])
+            ->select(['amount', 'remark'])
+            ->cursor();
+
+        foreach ($rows as $row) {
+            $amt = (float) $row->amount;
+            $remark = (string) $row->remark;
+            if ($amt >= 0) {
+                $inflow += $amt;
+                if (str_contains($remark, '礼品卡') || str_contains($remark, 'Gift Card')) {
+                    $giftCardIn += $amt;
+                } elseif (str_contains($remark, '返利') || str_contains($remark, '邀请')) {
+                    $referralIn += $amt;
+                } elseif (str_contains($remark, '退款')) {
+                    $refundIn += $amt;
+                } elseif (str_contains($remark, '充值')) {
+                    $topupIn += $amt;
+                }
+            } else {
+                $outflow += abs($amt);
+            }
+        }
+
+        return [
+            'totalUserBalance' => round($totalBalance, 2),
+            'usersWithBalance' => $usersWithBalance,
+            'periodInflow'     => round($inflow, 2),
+            'periodOutflow'    => round($outflow, 2),
+            'topupIn'          => round($topupIn, 2),
+            'giftCardIn'       => round($giftCardIn, 2),
+            'referralIn'       => round($referralIn, 2),
+            'refundIn'         => round($refundIn, 2),
+        ];
     }
 
     /**
@@ -1203,17 +1700,17 @@ final class Analytics
         $failedRows = Order::where('status', 'activated')
             ->where('auto_renew', 2)
             ->orderByDesc('update_time')
-            ->limit(10)
+            ->limit(50)
             ->get(['id', 'user_id', 'product_name', 'price', 'update_time']);
 
-        $userIds = $failedRows->pluck('user_id')->unique()->filter()->all();
-        $users = $userIds === []
-            ? []
-            : User::whereIn('id', $userIds)->get(['id', 'user_name', 'email', 'money', 'class_expire'])->keyBy('id');
+        $users = self::loadUserMap(
+            $failedRows->pluck('user_id')->all(),
+            ['id', 'user_name', 'email', 'money', 'class_expire']
+        );
 
         $failedOrders = [];
         foreach ($failedRows as $row) {
-            $u = $users[$row->user_id] ?? null;
+            $u = $users[(int) $row->user_id] ?? null;
             $failedOrders[] = [
                 'order_id'     => (int) $row->id,
                 'user_id'      => (int) $row->user_id,
@@ -1234,7 +1731,7 @@ final class Analytics
     }
 
     /**
-     * 24小时全站高峰时段分布 & 订阅客户端占比（优先读 site_daily_stat，近期未入库日期补查保留日志）
+     * 24小时全站高峰时段分布（原始/计费流量）、订阅客户端与OS分布、耗流Top用户、等级用流效能
      */
     public static function getTrafficAndClientStats(string $mode, string $month, string $year, string $date = ''): array
     {
@@ -1244,25 +1741,39 @@ final class Analytics
 
         $dailyRows = SiteDailyStat::whereBetween('date', [$startDate, $endDate])
             ->orderBy('date')
-            ->get(['date', 'hourly_traffic', 'client_snapshot']);
+            ->get(['date', 'hourly_traffic', 'traffic', 'billed_traffic', 'client_snapshot', 'os_snapshot']);
 
         $hourlyBytes = array_fill(0, 24, 0);
+        $hourlyBilledBytes = array_fill(0, 24, 0);
         $hourDays = array_fill(0, 24, 0);
         $hasHourlyDates = [];
         $includedDates = [];
         $clientCounts = [];
+        $osCounts = [];
         $hasClientDates = [];
+        $totalBilledSnapshot = 0;
+        $totalRawSnapshot = 0;
         $today = date('Y-m-d');
         $currentHour = (int) date('H');
 
         foreach ($dailyRows as $row) {
             $hours = $row->hourly_traffic !== null ? json_decode((string) $row->hourly_traffic, true) : null;
+            $rowRawTotal = (int) ($row->traffic ?? 0);
+            $rowBilledTotal = (int) ($row->billed_traffic ?? 0);
+            if ($rowRawTotal > 0 || $rowBilledTotal > 0) {
+                $totalRawSnapshot += $rowRawTotal;
+                $totalBilledSnapshot += $rowBilledTotal > 0 ? $rowBilledTotal : $rowRawTotal;
+            }
+
             if (is_array($hours) && count($hours) === 24) {
                 $hasHourlyDates[$row->date] = true;
                 $includedDates[$row->date] = true;
                 $maxH = $row->date === $today ? $currentHour : 23;
+                $scaleRatio = ($rowRawTotal > 0 && $rowBilledTotal > 0) ? ($rowBilledTotal / $rowRawTotal) : 1.0;
                 for ($h = 0; $h < 24; $h++) {
-                    $hourlyBytes[$h] += (int) ($hours[$h] ?? 0);
+                    $rb = (int) ($hours[$h] ?? 0);
+                    $hourlyBytes[$h] += $rb;
+                    $hourlyBilledBytes[$h] += (int) round($rb * $scaleRatio);
                     if ($h <= $maxH) {
                         $hourDays[$h]++;
                     }
@@ -1276,24 +1787,36 @@ final class Analytics
                     $clientCounts[$name] = ($clientCounts[$name] ?? 0) + (int) $cnt;
                 }
             }
+
+            $osMap = $row->os_snapshot !== null ? json_decode((string) $row->os_snapshot, true) : null;
+            if (is_array($osMap)) {
+                foreach ($osMap as $osName => $cnt) {
+                    $osCounts[$osName] = ($osCounts[$osName] ?? 0) + (int) $cnt;
+                }
+            }
         }
 
-        $usedHourlyFallback = self::mergeHourlyUsageFallback(
+        $fallbackUsage = self::mergeHourlyUsageFallback(
             $startDate,
             $endDate,
             $hasHourlyDates,
             $hourlyBytes,
+            $hourlyBilledBytes,
             $hourDays,
             $includedDates
         );
-        $usedClientFallback = self::mergeSubscribeClientFallback($startDate, $endDate, $hasClientDates, $clientCounts);
+        $usedHourlyFallback = $fallbackUsage['used'];
+        $subInsights = self::collectSubscribeClientInsights($startDate, $endDate, $hasClientDates, $clientCounts, $osCounts);
 
         $hourlyGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $hourlyBytes);
         $hourlyAvgBytes = [];
+        $hourlyAvgBilledBytes = [];
         $hourlyAvgGb = [];
         for ($h = 0; $h < 24; $h++) {
             $avgB = $hourDays[$h] > 0 ? (int) round($hourlyBytes[$h] / $hourDays[$h]) : 0;
+            $avgBilledB = $hourDays[$h] > 0 ? (int) round($hourlyBilledBytes[$h] / $hourDays[$h]) : 0;
             $hourlyAvgBytes[] = $avgB;
+            $hourlyAvgBilledBytes[] = $avgBilledB;
             $hourlyAvgGb[] = round($avgB / (1024 ** 3), 2);
         }
 
@@ -1317,43 +1840,74 @@ final class Analytics
         }
 
         $totalBytes = (int) array_sum($hourlyBytes);
+        $totalBilledBytes = (int) array_sum($hourlyBilledBytes);
+        if ($totalBilledBytes === 0 && $totalBilledSnapshot > 0) {
+            $totalBilledBytes = $totalBilledSnapshot;
+        }
         $avgDailyTotalBytes = (int) array_sum($hourlyAvgBytes);
+        $avgRate = $totalBytes > 0 ? round($totalBilledBytes / $totalBytes, 2) : 1.0;
+
+        $userAndClassUsage = self::aggregateRetainedUserAndClassUsage(
+            $startDate,
+            $endDate,
+            $period['startTs'],
+            $period['endTs']
+        );
 
         return [
-            'hourlyAvgGb'        => $hourlyAvgGb,
-            'hourlyAvgBytes'     => $hourlyAvgBytes,
-            'hourlyGb'           => $hourlyGb,
-            'hourlyBytes'        => $hourlyBytes,
-            'daysCount'          => count($includedDates),
-            'avgDailyTotalGb'    => round(array_sum($hourlyAvgGb), 2),
-            'avgDailyTotalBytes' => $avgDailyTotalBytes,
-            'totalGb'            => round(array_sum($hourlyGb), 2),
-            'totalBytes'         => $totalBytes,
-            'peakHour'           => $peakHour,
-            'peakAvgGb'          => $peakAvgGb,
-            'peakAvgBytes'       => $peakAvgBytes,
-            'peakTotalHour'      => $peakTotalHour,
-            'peakGb'             => $peakGb,
-            'peakBytes'          => $peakBytes,
-            'hasFallback'        => $usedHourlyFallback || $usedClientFallback,
-            'clients'            => self::formatClientTopList($clientCounts, 8),
+            'hourlyAvgGb'             => $hourlyAvgGb,
+            'hourlyAvgBytes'          => $hourlyAvgBytes,
+            'hourlyAvgBilledBytes'    => $hourlyAvgBilledBytes,
+            'hourlyGb'                => $hourlyGb,
+            'hourlyBytes'             => $hourlyBytes,
+            'hourlyBilledBytes'       => $hourlyBilledBytes,
+            'daysCount'               => count($includedDates),
+            'avgDailyTotalGb'         => round(array_sum($hourlyAvgGb), 2),
+            'avgDailyTotalBytes'      => $avgDailyTotalBytes,
+            'totalGb'                 => round(array_sum($hourlyGb), 2),
+            'totalBytes'              => $totalBytes,
+            'totalBilledBytes'        => $totalBilledBytes,
+            'avgTrafficRate'          => $avgRate,
+            'peakHour'                => $peakHour,
+            'peakAvgGb'               => $peakAvgGb,
+            'peakAvgBytes'            => $peakAvgBytes,
+            'peakTotalHour'           => $peakTotalHour,
+            'peakGb'                  => $peakGb,
+            'peakBytes'               => $peakBytes,
+            'hasFallback'             => $usedHourlyFallback || $subInsights['usedFallback'],
+            'clients'                 => self::formatClientTopList($clientCounts, 8),
+            'clientsPeriod'           => self::formatClientTopList($subInsights['periodClients'], 8),
+            'osDaily'                 => self::formatClientTopList($osCounts, 8, '其他系统'),
+            'osPeriod'                => self::formatClientTopList($subInsights['periodOs'], 8, '其他系统'),
+            'unknownUas'              => $subInsights['unknownUas'],
+            'subRetainedDays'         => $subInsights['retainedDays'],
+            'subWindowTruncated'      => $subInsights['truncated'],
+            'topTrafficUsers'         => $userAndClassUsage['topUsers'],
+            'classTrafficEfficiency'  => $userAndClassUsage['classEfficiency'],
+            'trafficWindowStart'      => $userAndClassUsage['windowStart'],
+            'trafficWindowEnd'        => $userAndClassUsage['windowEnd'],
+            'trafficWindowTruncated'  => $userAndClassUsage['truncated'],
         ];
     }
 
     /**
      * @param array<string, bool> $skipDates
      * @param array<int, int>     $hourlyBytes
+     * @param array<int, int>     $hourlyBilledBytes
      * @param array<int, int>     $hourDays
      * @param array<string, bool> $includedDates
+     *
+     * @return array{used: bool}
      */
     private static function mergeHourlyUsageFallback(
         string $startDate,
         string $endDate,
         array $skipDates,
         array &$hourlyBytes,
+        array &$hourlyBilledBytes,
         array &$hourDays,
         array &$includedDates
-    ): bool {
+    ): array {
         $retentionDays = max(1, (int) Config::obtain('traffic_log_retention_days'));
         $minRetained = date('Y-m-d', strtotime("-{$retentionDays} days"));
         $today = date('Y-m-d');
@@ -1361,12 +1915,12 @@ final class Analytics
         $fallbackEnd = min($endDate, $today);
 
         if ($fallbackStart > $fallbackEnd) {
-            return false;
+            return ['used' => false];
         }
 
         $fallbackDates = [];
         HourlyUsage::whereBetween('date', [$fallbackStart, $fallbackEnd])
-            ->chunk(500, static function ($records) use ($skipDates, &$hourlyBytes, &$fallbackDates): void {
+            ->chunk(500, static function ($records) use ($skipDates, &$hourlyBytes, &$hourlyBilledBytes, &$fallbackDates): void {
                 foreach ($records as $record) {
                     if (isset($skipDates[$record->date])) {
                         continue;
@@ -1375,9 +1929,15 @@ final class Analytics
                     if (! is_array($hours)) {
                         continue;
                     }
+                    $billedHours = $record->billed_usage !== null
+                        ? json_decode((string) $record->billed_usage, true)
+                        : null;
                     $fallbackDates[$record->date] = true;
                     for ($h = 0; $h < 24; $h++) {
-                        $hourlyBytes[$h] += (int) ($hours[$h] ?? 0);
+                        $rb = (int) ($hours[$h] ?? 0);
+                        $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                        $hourlyBytes[$h] += $rb;
+                        $hourlyBilledBytes[$h] += $bb;
                     }
                 }
             });
@@ -1391,51 +1951,257 @@ final class Analytics
             }
         }
 
-        return $fallbackDates !== [];
+        return ['used' => $fallbackDates !== []];
     }
 
     /**
+     * 一次扫描保留期内的 SubscribeLog：补充未入库日期的按日快照，并统计期间整段去重客户端/OS 及未知 UA Top 10
+     *
      * @param array<string, bool> $skipDates
      * @param array<string, int>  $clientCounts
+     * @param array<string, int>  $osCounts
+     *
+     * @return array{usedFallback: bool, periodClients: array<string, int>, periodOs: array<string, int>, unknownUas: array<int, array{ua: string, type: string, users: int, requests: int}>, retainedDays: int, truncated: bool}
      */
-    private static function mergeSubscribeClientFallback(
+    private static function collectSubscribeClientInsights(
         string $startDate,
         string $endDate,
         array $skipDates,
-        array &$clientCounts
-    ): bool {
+        array &$clientCounts,
+        array &$osCounts
+    ): array {
         $retentionDays = max(1, (int) Config::obtain('subscribe_log_retention_days'));
         $minRetained = date('Y-m-d', strtotime("-{$retentionDays} days"));
         $today = date('Y-m-d');
-        $fallbackStart = max($startDate, $minRetained);
-        $fallbackEnd = min($endDate, $today);
+        $windowStart = max($startDate, $minRetained);
+        $windowEnd = min($endDate, $today);
+        $truncated = $startDate < $minRetained;
 
-        if ($fallbackStart > $fallbackEnd) {
-            return false;
+        if ($windowStart > $windowEnd) {
+            return [
+                'usedFallback'  => false,
+                'periodClients' => [],
+                'periodOs'      => [],
+                'unknownUas'    => [],
+                'retainedDays'  => $retentionDays,
+                'truncated'     => $truncated,
+            ];
         }
 
-        $seen = [];
-        $used = false;
+        $dailySeenClient = [];
+        $dailySeenOs = [];
+        $periodClientUsers = [];
+        $periodOsUsers = [];
+        $unknownMap = [];
+        $usedFallback = false;
+
         $rows = SubscribeLog::whereBetween('request_time', [
-            strtotime($fallbackStart . ' 00:00:00'),
-            strtotime($fallbackEnd . ' 23:59:59'),
+            strtotime($windowStart . ' 00:00:00'),
+            strtotime($windowEnd . ' 23:59:59'),
         ])->select(['user_id', 'type', 'request_user_agent', 'request_time'])->cursor();
 
         foreach ($rows as $row) {
+            $uid = (int) $row->user_id;
+            $rawUa = trim((string) $row->request_user_agent);
+            $type = (string) $row->type;
             $rowDate = date('Y-m-d', (int) $row->request_time);
-            if (isset($skipDates[$rowDate])) {
-                continue;
+            $info = self::detectClientAndOs($rawUa, $type);
+
+            $periodClientUsers[$info['client']][$uid] = true;
+            $periodOsUsers[$info['os']][$uid] = true;
+
+            if (! isset($skipDates[$rowDate])) {
+                $cKey = $rowDate . ':' . $info['client'] . ':' . $uid;
+                if (! isset($dailySeenClient[$cKey])) {
+                    $dailySeenClient[$cKey] = true;
+                    $clientCounts[$info['client']] = ($clientCounts[$info['client']] ?? 0) + 1;
+                    $usedFallback = true;
+                }
+                $oKey = $rowDate . ':' . $info['os'] . ':' . $uid;
+                if (! isset($dailySeenOs[$oKey])) {
+                    $dailySeenOs[$oKey] = true;
+                    $osCounts[$info['os']] = ($osCounts[$info['os']] ?? 0) + 1;
+                }
             }
-            $client = self::detectClientName((string) $row->request_user_agent, (string) $row->type);
-            $key = $rowDate . ':' . $client . ':' . (int) $row->user_id;
-            if (! isset($seen[$key])) {
-                $seen[$key] = true;
-                $clientCounts[$client] = ($clientCounts[$client] ?? 0) + 1;
-                $used = true;
+
+            if (! $info['isKnown'] && $rawUa !== '') {
+                $uaKey = $rawUa . '|' . $type;
+                if (! isset($unknownMap[$uaKey])) {
+                    $unknownMap[$uaKey] = ['ua' => $rawUa, 'type' => $type, 'users' => [], 'requests' => 0];
+                }
+                $unknownMap[$uaKey]['users'][$uid] = true;
+                $unknownMap[$uaKey]['requests']++;
             }
         }
 
-        return $used;
+        $periodClients = [];
+        foreach ($periodClientUsers as $name => $uMap) {
+            $periodClients[$name] = count($uMap);
+        }
+        arsort($periodClients);
+
+        $periodOs = [];
+        foreach ($periodOsUsers as $name => $uMap) {
+            $periodOs[$name] = count($uMap);
+        }
+        arsort($periodOs);
+
+        $unknownUas = [];
+        foreach ($unknownMap as $uItem) {
+            $unknownUas[] = [
+                'ua'       => $uItem['ua'],
+                'type'     => $uItem['type'],
+                'users'    => count($uItem['users']),
+                'requests' => $uItem['requests'],
+            ];
+        }
+        uasort($unknownUas, static fn (array $a, array $b): int => $b['users'] <=> $a['users'] ?: $b['requests'] <=> $a['requests']);
+
+        return [
+            'usedFallback'  => $usedFallback,
+            'periodClients' => $periodClients,
+            'periodOs'      => $periodOs,
+            'unknownUas'    => array_slice(array_values($unknownUas), 0, 10),
+            'retainedDays'  => $retentionDays,
+            'truncated'     => $truncated,
+        ];
+    }
+
+    /**
+     * 单次扫描保留期内 HourlyUsage，聚合期间耗流 Top 20 用户 & 各等级人均用流/单价效率
+     */
+    private static function aggregateRetainedUserAndClassUsage(string $startDate, string $endDate, int $startTs, int $endTs): array
+    {
+        $retentionDays = max(1, (int) Config::obtain('traffic_log_retention_days'));
+        $minRetained = date('Y-m-d', strtotime("-{$retentionDays} days"));
+        $today = date('Y-m-d');
+        $windowStart = max($startDate, $minRetained);
+        $windowEnd = min($endDate, $today);
+        $truncated = $startDate < $minRetained;
+
+        $userTraffic = [];
+        if ($windowStart <= $windowEnd) {
+            HourlyUsage::whereBetween('date', [$windowStart, $windowEnd])
+                ->chunk(500, static function ($records) use (&$userTraffic): void {
+                    foreach ($records as $record) {
+                        $uid = (int) $record->user_id;
+                        $rawHours = json_decode((string) $record->usage, true);
+                        if (! is_array($rawHours)) {
+                            continue;
+                        }
+                        $billedHours = $record->billed_usage !== null
+                            ? json_decode((string) $record->billed_usage, true)
+                            : null;
+                        $rawSum = 0;
+                        $billedSum = 0;
+                        for ($h = 0; $h < 24; $h++) {
+                            $rb = (int) ($rawHours[$h] ?? 0);
+                            $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                            $rawSum += $rb;
+                            $billedSum += $bb;
+                        }
+                        if (! isset($userTraffic[$uid])) {
+                            $userTraffic[$uid] = ['raw' => 0, 'billed' => 0];
+                        }
+                        $userTraffic[$uid]['raw'] += $rawSum;
+                        $userTraffic[$uid]['billed'] += $billedSum;
+                    }
+                });
+        }
+
+        // 1) Top 20 耗流用户
+        uasort($userTraffic, static fn (array $a, array $b): int => $b['billed'] <=> $a['billed'] ?: $b['raw'] <=> $a['raw']);
+        $topSlice = array_slice($userTraffic, 0, 20, true);
+        $topUserMap = self::loadUserMap(
+            array_keys($topSlice),
+            ['id', 'user_name', 'email', 'class', 'u', 'd', 'transfer_enable']
+        );
+
+        $topUsers = [];
+        foreach ($topSlice as $uid => $bytes) {
+            $u = $topUserMap[$uid] ?? null;
+            $usedTotal = $u !== null ? ((int) $u->u + (int) $u->d) : 0;
+            $enableTotal = $u !== null ? (int) $u->transfer_enable : 0;
+            $topUsers[] = [
+                'user_id'       => $uid,
+                'user_name'     => (string) ($u->user_name ?? ('用户 #' . $uid)),
+                'email'         => (string) ($u->email ?? ''),
+                'class'         => (int) ($u->class ?? 0),
+                'raw_bytes'     => $bytes['raw'],
+                'billed_bytes'  => $bytes['billed'],
+                'usage_percent' => $enableTotal > 0 ? round(min(999.9, $usedTotal / $enableTotal * 100), 1) : null,
+            ];
+        }
+
+        // 2) 按用户等级汇总期间用流 + 当期订单营收，评估每 GB 营收单价
+        $classTotalUsers = [];
+        foreach (User::groupBy('class')->selectRaw('`class`, COUNT(*) as cnt')->get() as $row) {
+            $classTotalUsers[(string) $row->class] = (int) $row->cnt;
+        }
+
+        $allUserClasses = [];
+        if ($userTraffic !== []) {
+            foreach (array_chunk(array_keys($userTraffic), 500) as $chunk) {
+                foreach (User::whereIn('id', $chunk)->get(['id', 'class']) as $uRow) {
+                    $allUserClasses[(int) $uRow->id] = (string) $uRow->class;
+                }
+            }
+        }
+
+        $classAgg = [];
+        foreach ($userTraffic as $uid => $bytes) {
+            $cls = $allUserClasses[$uid] ?? '0';
+            if (! isset($classAgg[$cls])) {
+                $classAgg[$cls] = ['raw' => 0, 'billed' => 0, 'active_users' => 0, 'revenue' => 0.0, 'orders' => 0];
+            }
+            $classAgg[$cls]['raw'] += $bytes['raw'];
+            $classAgg[$cls]['billed'] += $bytes['billed'];
+            if ($bytes['raw'] > 0 || $bytes['billed'] > 0) {
+                $classAgg[$cls]['active_users']++;
+            }
+        }
+
+        $paidOrders = Order::whereIn('status', self::PAID_ORDER_STATUSES)
+            ->where('product_type', '!=', 'topup')
+            ->whereBetween('create_time', [$startTs, $endTs])
+            ->get(['product_content', 'price']);
+        foreach ($paidOrders as $o) {
+            $cls = (string) Product::getTierFromContent((string) $o->product_content);
+            if (! isset($classAgg[$cls])) {
+                $classAgg[$cls] = ['raw' => 0, 'billed' => 0, 'active_users' => 0, 'revenue' => 0.0, 'orders' => 0];
+            }
+            $classAgg[$cls]['revenue'] += (float) $o->price;
+            $classAgg[$cls]['orders']++;
+        }
+
+        $classEfficiency = [];
+        ksort($classAgg, SORT_NUMERIC);
+        foreach ($classAgg as $cls => $d) {
+            $activeCnt = $d['active_users'];
+            $rawGb = $d['raw'] / (1024 ** 3);
+            $billedGb = $d['billed'] / (1024 ** 3);
+            $rev = round($d['revenue'], 2);
+            $classEfficiency[] = [
+                'class'             => (string) $cls,
+                'total_users'       => $classTotalUsers[$cls] ?? 0,
+                'active_users'      => $activeCnt,
+                'raw_bytes'         => $d['raw'],
+                'billed_bytes'      => $d['billed'],
+                'avg_raw_gb'        => $activeCnt > 0 ? round($rawGb / $activeCnt, 2) : 0.0,
+                'avg_billed_gb'     => $activeCnt > 0 ? round($billedGb / $activeCnt, 2) : 0.0,
+                'revenue'           => $rev,
+                'orders'            => $d['orders'],
+                'revenue_per_gb'    => $rawGb > 0.01 ? round($rev / $rawGb, 2) : null,
+            ];
+        }
+
+        return [
+            'topUsers'        => $topUsers,
+            'classEfficiency' => $classEfficiency,
+            'windowStart'     => $windowStart,
+            'windowEnd'       => $windowEnd,
+            'truncated'       => $truncated,
+        ];
     }
 
     /**
@@ -1443,7 +2209,7 @@ final class Analytics
      *
      * @return array<int, array{name: string, count: int}>
      */
-    private static function formatClientTopList(array $clientCounts, int $limit): array
+    private static function formatClientTopList(array $clientCounts, int $limit, string $otherLabel = '其他客户端'): array
     {
         arsort($clientCounts);
         $list = [];
@@ -1460,14 +2226,14 @@ final class Analytics
         }
 
         if ($otherSum > 0) {
-            $list[] = ['name' => '其他客户端', 'count' => $otherSum];
+            $list[] = ['name' => $otherLabel, 'count' => $otherSum];
         }
 
         return $list;
     }
 
     /**
-     * 当前周期节点负载排行 + 用户留存/流失预警 + 邀请返利排行
+     * 当前周期节点负载排行 + 用户留存/流失预警 + 高意向召回 + 礼品卡 + Cohort + 邀请返利排行
      */
     public static function getNodeAndRetentionStats(string $mode, string $month, string $year, string $date = ''): array
     {
@@ -1476,6 +2242,8 @@ final class Analytics
         return [
             'nodeStats' => self::buildCurrentNodeLoad(),
             'retention' => self::buildRetentionAlerts(),
+            'giftCards' => self::buildGiftCardStats($period['startTs'], $period['endTs']),
+            'cohorts'   => self::buildCohortRetention(6),
             'referrals' => self::buildReferralRanking($period['startTs'], $period['endTs']),
         ];
     }
@@ -1483,10 +2251,14 @@ final class Analytics
     private static function buildCurrentNodeLoad(): array
     {
         $nodes = (new Node())->where('type', 1)->orderByDesc('node_bandwidth')->get();
+        $hiddenCount = (new Node())->where('type', 0)->count();
 
         $list = [];
         $protocolAgg = [];
+        $groupAgg = [];
         $onlineNodes = 0;
+        $offlineNodes = 0;
+        $blockedNodes = 0;
         $totalUsedBytes = 0;
         $totalOnlineUsers = 0;
         $idleNodesCount = 0;
@@ -1498,10 +2270,17 @@ final class Analytics
             $online = (int) $node->online_user;
             $status = $node->getNodeOnlineStatus();
             $protocol = $node->sort();
+            $group = (int) ($node->node_group ?? 0);
+            $gfwBlock = (int) ($node->gfw_block ?? 0) === 1;
             $usagePercent = $limit > 0 ? round($bw / $limit * 100, 1) : null;
 
             if ($status === 1) {
                 $onlineNodes++;
+            } elseif ($status === -1) {
+                $offlineNodes++;
+            }
+            if ($gfwBlock) {
+                $blockedNodes++;
             }
             if ($bw === 0 && $online === 0) {
                 $idleNodesCount++;
@@ -1514,16 +2293,20 @@ final class Analytics
             $totalOnlineUsers += $online;
 
             $list[] = [
-                'id'            => (int) $node->id,
-                'name'          => (string) $node->name,
-                'protocol'      => $protocol,
-                'node_class'    => (int) $node->node_class,
-                'traffic_rate'  => (float) $node->traffic_rate,
-                'online_user'   => $online,
-                'used_gb'       => round($bw / (1024 ** 3), 2),
-                'limit_gb'      => $limit > 0 ? round($limit / (1024 ** 3), 2) : 0.0,
-                'usage_percent' => $usagePercent,
-                'online_status' => $status,
+                'id'              => (int) $node->id,
+                'name'            => (string) $node->name,
+                'protocol'        => $protocol,
+                'node_class'      => (int) $node->node_class,
+                'node_group'      => $group,
+                'traffic_rate'    => (float) $node->traffic_rate,
+                'online_user'     => $online,
+                'used_gb'         => round($bw / (1024 ** 3), 2),
+                'limit_gb'        => $limit > 0 ? round($limit / (1024 ** 3), 2) : 0.0,
+                'usage_percent'   => $usagePercent,
+                'online_status'   => $status,
+                'gfw_block'       => $gfwBlock,
+                'backend_version' => (string) ($node->backend_version ?? ''),
+                'remark'          => (string) ($node->remark ?? ''),
             ];
 
             if (! isset($protocolAgg[$protocol])) {
@@ -1532,6 +2315,29 @@ final class Analytics
             $protocolAgg[$protocol]['nodes']++;
             $protocolAgg[$protocol]['used_bytes'] += $bw;
             $protocolAgg[$protocol]['online_users'] += $online;
+
+            if (! isset($groupAgg[$group])) {
+                $groupAgg[$group] = [
+                    'group'        => $group,
+                    'nodes'        => 0,
+                    'onlineNodes'  => 0,
+                    'offlineNodes' => 0,
+                    'blockedNodes' => 0,
+                    'onlineUsers'  => 0,
+                    'usedBytes'    => 0,
+                ];
+            }
+            $groupAgg[$group]['nodes']++;
+            if ($status === 1) {
+                $groupAgg[$group]['onlineNodes']++;
+            } elseif ($status === -1) {
+                $groupAgg[$group]['offlineNodes']++;
+            }
+            if ($gfwBlock) {
+                $groupAgg[$group]['blockedNodes']++;
+            }
+            $groupAgg[$group]['onlineUsers'] += $online;
+            $groupAgg[$group]['usedBytes'] += $bw;
         }
 
         $protocols = [];
@@ -1545,17 +2351,35 @@ final class Analytics
         }
         uasort($protocols, static fn (array $a, array $b): int => $b['used_gb'] <=> $a['used_gb']);
 
+        ksort($groupAgg, SORT_NUMERIC);
+        $nodeGroups = [];
+        foreach ($groupAgg as $g) {
+            $nodeGroups[] = [
+                'group'        => $g['group'],
+                'nodes'        => $g['nodes'],
+                'onlineNodes'  => $g['onlineNodes'],
+                'offlineNodes' => $g['offlineNodes'],
+                'blockedNodes' => $g['blockedNodes'],
+                'onlineUsers'  => $g['onlineUsers'],
+                'used_gb'      => round($g['usedBytes'] / (1024 ** 3), 2),
+            ];
+        }
+
         return [
             'summary' => [
                 'totalNodes'       => count($list),
+                'hiddenNodes'      => $hiddenCount,
                 'onlineNodes'      => $onlineNodes,
+                'offlineNodes'     => $offlineNodes,
+                'blockedNodes'     => $blockedNodes,
                 'totalUsedGb'      => round($totalUsedBytes / (1024 ** 3), 2),
                 'totalOnlineUsers' => $totalOnlineUsers,
                 'idleNodesCount'   => $idleNodesCount,
                 'nearLimitCount'   => $nearLimitCount,
             ],
-            'nodes'     => array_slice($list, 0, 20),
-            'protocols' => array_values($protocols),
+            'nodes'      => array_slice($list, 0, 100),
+            'protocols'  => array_values($protocols),
+            'nodeGroups' => $nodeGroups,
         ];
     }
 
@@ -1590,7 +2414,7 @@ final class Analytics
                 continue;
             }
             $expiringNoAutoRenewCount++;
-            if (count($expiringNoAutoRenewList) < 10) {
+            if (count($expiringNoAutoRenewList) < 50) {
                 $expiringNoAutoRenewList[] = [
                     'id'            => (int) $u->id,
                     'user_name'     => (string) $u->user_name,
@@ -1613,12 +2437,158 @@ final class Analytics
             })
             ->count();
 
+        // 已付费（等级有效）但从未连接使用（last_use_time = 0）的新购/迷路用户
+        $neverUsedQuery = User::where('class', '>', 0)
+            ->where('class_expire', '>', $nowStr)
+            ->where('last_use_time', 0);
+        $paidNeverUsedCount = (clone $neverUsedQuery)->count();
+        $neverUsedRows = $neverUsedQuery->orderByDesc('id')
+            ->limit(20)
+            ->get(['id', 'user_name', 'email', 'class', 'class_expire', 'reg_date']);
+        $paidNeverUsedUsers = [];
+        foreach ($neverUsedRows as $u) {
+            $paidNeverUsedUsers[] = [
+                'id'           => (int) $u->id,
+                'user_name'    => (string) $u->user_name,
+                'email'        => (string) $u->email,
+                'class'        => (int) $u->class,
+                'class_expire' => (string) $u->class_expire,
+                'reg_date'     => (string) $u->reg_date,
+            ];
+        }
+
+        // 高意向召回：已过期 / 免费等级（class = 0 或 class_expire <= now），但近 7 天仍拉取过订阅的用户
+        $subRecentCutoff = $now - 7 * 86400;
+        $subAgg = SubscribeLog::where('request_time', '>=', $subRecentCutoff)
+            ->groupBy('user_id')
+            ->selectRaw('user_id, COUNT(*) as req_count, MAX(request_time) as last_req')
+            ->orderByDesc('req_count')
+            ->limit(200)
+            ->get();
+
+        $subUserMap = self::loadUserMap(
+            $subAgg->pluck('user_id')->all(),
+            ['id', 'user_name', 'email', 'class', 'class_expire', 'last_use_time']
+        );
+        $expiredSubUsers = [];
+        foreach ($subAgg as $row) {
+            $u = $subUserMap[(int) $row->user_id] ?? null;
+            if ($u === null) {
+                continue;
+            }
+            $isExpiredOrFree = (int) $u->class === 0 || (string) $u->class_expire <= $nowStr;
+            if (! $isExpiredOrFree) {
+                continue;
+            }
+            $expiredSubUsers[] = [
+                'id'           => (int) $u->id,
+                'user_name'    => (string) $u->user_name,
+                'email'        => (string) $u->email,
+                'class'        => (int) $u->class,
+                'class_expire' => (string) $u->class_expire,
+                'req_count'    => (int) $row->req_count,
+                'last_sub_str' => date('Y-m-d H:i', (int) $row->last_req),
+            ];
+            if (count($expiredSubUsers) >= 20) {
+                break;
+            }
+        }
+
         return [
             'expiring7DaysCount'       => $expiringRows->count(),
             'expiringNoAutoRenewCount' => $expiringNoAutoRenewCount,
             'silentPaidCount'          => $silentPaidCount,
             'expiringUsers'            => $expiringNoAutoRenewList,
+            'paidNeverUsedCount'       => $paidNeverUsedCount,
+            'paidNeverUsedUsers'       => $paidNeverUsedUsers,
+            'expiredSubCount'          => count($expiredSubUsers),
+            'expiredSubUsers'          => $expiredSubUsers,
         ];
+    }
+
+    /**
+     * 期间礼品卡核销与未核销余量统计
+     */
+    private static function buildGiftCardStats(int $startTs, int $endTs): array
+    {
+        $usedAgg = GiftCard::where('status', 1)
+            ->whereBetween('use_time', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(balance), 0) as total, COUNT(DISTINCT use_user) as users')
+            ->first();
+
+        $unusedAgg = GiftCard::where('status', 0)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(balance), 0) as total')
+            ->first();
+
+        return [
+            'usedCount'    => (int) ($usedAgg->cnt ?? 0),
+            'usedAmount'   => round((float) ($usedAgg->total ?? 0), 2),
+            'uniqueUsers'  => (int) ($usedAgg->users ?? 0),
+            'unusedCount'  => (int) ($unusedAgg->cnt ?? 0),
+            'unusedAmount' => round((float) ($unusedAgg->total ?? 0), 2),
+        ];
+    }
+
+    /**
+     * 近 N 个自然月注册用户的同期群首购转化与复购/LTV 统计
+     *
+     * @return array<int, array{month: string, regUsers: int, paidUsers: int, repeatBuyers: int, conversionRate: float, repeatRate: float, totalLtv: float, avgLtv: float}>
+     */
+    private static function buildCohortRetention(int $months = 6): array
+    {
+        $cohorts = [];
+        $dt = new DateTime('first day of this month');
+        $dt->modify('-' . max(0, $months - 1) . ' months');
+
+        for ($i = 0; $i < $months; $i++) {
+            $ym = $dt->format('Y-m');
+            $startStr = $ym . '-01 00:00:00';
+            $endStr = $dt->format('Y-m-t') . ' 23:59:59';
+
+            $userIds = User::whereBetween('reg_date', [$startStr, $endStr])
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $regCount = count($userIds);
+
+            $paidUsers = 0;
+            $repeatBuyers = 0;
+            $totalLtv = 0.0;
+
+            if ($userIds !== []) {
+                foreach (array_chunk($userIds, 500) as $chunk) {
+                    $orderRows = Order::whereIn('user_id', $chunk)
+                        ->whereIn('status', self::PAID_ORDER_STATUSES)
+                        ->where('product_type', '!=', 'topup')
+                        ->groupBy('user_id')
+                        ->selectRaw('user_id, COUNT(*) as order_cnt, COALESCE(SUM(price), 0) as rev')
+                        ->get();
+
+                    foreach ($orderRows as $r) {
+                        $paidUsers++;
+                        if ((int) $r->order_cnt >= 2) {
+                            $repeatBuyers++;
+                        }
+                        $totalLtv += (float) $r->rev;
+                    }
+                }
+            }
+
+            $cohorts[] = [
+                'month'          => $ym,
+                'regUsers'       => $regCount,
+                'paidUsers'      => $paidUsers,
+                'repeatBuyers'   => $repeatBuyers,
+                'conversionRate' => $regCount > 0 ? round($paidUsers / $regCount * 100, 1) : 0.0,
+                'repeatRate'     => $paidUsers > 0 ? round($repeatBuyers / $paidUsers * 100, 1) : 0.0,
+                'totalLtv'       => round($totalLtv, 2),
+                'avgLtv'         => $regCount > 0 ? round($totalLtv / $regCount, 2) : 0.0,
+            ];
+
+            $dt->modify('+1 month');
+        }
+
+        return $cohorts;
     }
 
     private static function buildReferralRanking(int $startTs, int $endTs): array
@@ -1634,10 +2604,7 @@ final class Analytics
             ->limit(10)
             ->get();
 
-        $refIds = $topRows->pluck('ref_by')->filter()->map(static fn ($id): int => (int) $id)->all();
-        $users = $refIds === []
-            ? []
-            : User::whereIn('id', $refIds)->get(['id', 'user_name', 'email'])->keyBy('id');
+        $users = self::loadUserMap($topRows->pluck('ref_by')->all());
 
         $topReferrers = [];
         foreach ($topRows as $row) {
@@ -1662,6 +2629,326 @@ final class Analytics
                 'totalReward'   => round((float) ($summaryAgg->total_reward ?? 0), 2),
             ],
             'topReferrers' => $topReferrers,
+        ];
+    }
+
+    /**
+     * 安全风控与客服工单分析（Tab 5）
+     */
+    public static function getSecurityAndTicketStats(string $mode, string $month, string $year, string $date = ''): array
+    {
+        $period = self::resolvePeriod($mode, $month, $year, $date);
+        $startDate = $period['startDate'];
+        $endDate = $period['endDate'];
+        $startTs = $period['startTs'];
+        $endTs = $period['endTs'];
+
+        $trend = self::buildSecurityTrend($mode, $startDate, $endDate, $startTs, $endTs);
+
+        // 1) 在线连接与超设备数被踢监控（online_log 仅保留 1 天明细，历史日数使用 site_daily_stat 累加）
+        $activeOnlineNow = OnlineLog::where('last_time', '>', time() - 90)
+            ->where('kicked_at', 0)
+            ->count();
+        $recentKickRows = OnlineLog::whereBetween('kicked_at', [$startTs, $endTs])
+            ->orderByDesc('kicked_at')
+            ->limit(20)
+            ->get(['id', 'user_id', 'ip', 'node_id', 'kicked_at']);
+
+        $kickUserMap = self::loadUserMap($recentKickRows->pluck('user_id')->all());
+        $kickNodeIds = $recentKickRows->pluck('node_id')->filter()->unique()->all();
+        $kickNodeMap = $kickNodeIds === [] ? [] : Node::whereIn('id', $kickNodeIds)->pluck('name', 'id')->all();
+        $recentKicks = [];
+        foreach ($recentKickRows as $kr) {
+            $u = $kickUserMap[(int) $kr->user_id] ?? null;
+            $recentKicks[] = [
+                'user_id'   => (int) $kr->user_id,
+                'user_name' => (string) ($u->user_name ?? ('用户 #' . $kr->user_id)),
+                'email'     => (string) ($u->email ?? ''),
+                'ip'        => OnlineLog::formatHumanIp((string) $kr->ip),
+                'node_name' => (string) ($kickNodeMap[(int) $kr->node_id] ?? ('#' . $kr->node_id)),
+                'time_str'  => date('Y-m-d H:i:s', (int) $kr->kicked_at),
+            ];
+        }
+
+        // 2) 审计规则命中与封禁统计
+        $topRuleRows = DetectLog::whereBetween('datetime', [$startTs, $endTs])
+            ->groupBy('list_id')
+            ->selectRaw('list_id, COUNT(*) as hit_count, COUNT(DISTINCT user_id) as users')
+            ->orderByDesc('hit_count')
+            ->limit(10)
+            ->get();
+        $ruleIds = $topRuleRows->pluck('list_id')->filter()->unique()->all();
+        $ruleMap = $ruleIds === [] ? [] : DetectRule::whereIn('id', $ruleIds)->get(['id', 'name', 'regex'])->keyBy('id');
+        $topRules = [];
+        foreach ($topRuleRows as $rr) {
+            $rule = $ruleMap[(int) $rr->list_id] ?? null;
+            $topRules[] = [
+                'rule_id'   => (int) $rr->list_id,
+                'name'      => (string) ($rule->name ?? ('规则 #' . $rr->list_id)),
+                'hit_count' => (int) $rr->hit_count,
+                'users'     => (int) $rr->users,
+            ];
+        }
+
+        $bansCount = DetectBanLog::whereBetween('end_time', [$startTs, $endTs])->count();
+        $banRows = DetectBanLog::whereBetween('end_time', [$startTs, $endTs])
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get(['id', 'user_id', 'detect_number', 'ban_time', 'end_time', 'all_detect_number']);
+        $banUserMap = self::loadUserMap($banRows->pluck('user_id')->all());
+        $recentBans = [];
+        foreach ($banRows as $br) {
+            $u = $banUserMap[(int) $br->user_id] ?? null;
+            $recentBans[] = [
+                'user_id'           => (int) $br->user_id,
+                'user_name'         => (string) ($u->user_name ?? ('用户 #' . $br->user_id)),
+                'email'             => (string) ($u->email ?? ''),
+                'detect_number'     => (int) $br->detect_number,
+                'ban_time'          => (int) $br->ban_time,
+                'end_time_str'      => date('Y-m-d H:i', (int) $br->end_time),
+                'all_detect_number' => (int) $br->all_detect_number,
+            ];
+        }
+
+        // 3) 登录成功/失败监控
+        $loginAgg = LoginIp::whereBetween('datetime', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN type = 1 THEN 1 ELSE 0 END) as failed')
+            ->first();
+        $totalLogins = (int) ($loginAgg->total ?? 0);
+        $failedLogins = (int) ($loginAgg->failed ?? 0);
+        $topFailedIpRows = LoginIp::whereBetween('datetime', [$startTs, $endTs])
+            ->where('type', 1)
+            ->groupBy('ip')
+            ->selectRaw('ip, COUNT(*) as fail_count, MAX(datetime) as last_time')
+            ->orderByDesc('fail_count')
+            ->limit(10)
+            ->get();
+        $topFailedIps = [];
+        foreach ($topFailedIpRows as $fir) {
+            $topFailedIps[] = [
+                'ip'         => (string) $fir->ip,
+                'fail_count' => (int) $fir->fail_count,
+                'last_time'  => date('Y-m-d H:i', (int) $fir->last_time),
+            ];
+        }
+
+        // 4) 活跃 Web 会话设备分布
+        $deviceMap = [];
+        $sessionTotal = 0;
+        $deviceLabels = [
+            'desktop' => '桌面端',
+            'mobile'  => '移动端',
+            'tablet'  => '平板',
+            'router'  => '路由器',
+            'unknown' => '未知设备',
+        ];
+        foreach (UserSession::where('expires_at', '>', time())->get(['device_type']) as $sess) {
+            $dt = (string) $sess->device_type;
+            $label = $deviceLabels[$dt] ?? ($dt !== '' ? $dt : '未知设备');
+            $deviceMap[$label] = ($deviceMap[$label] ?? 0) + 1;
+            $sessionTotal++;
+        }
+        arsort($deviceMap);
+        $webSessions = [];
+        foreach ($deviceMap as $label => $cnt) {
+            $webSessions[] = ['label' => $label, 'count' => $cnt];
+        }
+
+        // 5) 工单状态与类型分析
+        $backlogAdmin = Ticket::where('status', 'open_wait_admin')->count();
+        $backlogUser = Ticket::where('status', 'open_wait_user')->count();
+        $periodTickets = Ticket::whereBetween('datetime', [$startTs, $endTs])
+            ->get(['id', 'status', 'type']);
+        $typeLabels = [
+            'howto'   => '使用疑问',
+            'billing' => '财务/账单',
+            'account' => '账号问题',
+            'other'   => '其他问题',
+        ];
+        $ticketTypeAgg = [];
+        $closedInPeriod = 0;
+        foreach ($periodTickets as $tk) {
+            if ((string) $tk->status === 'closed') {
+                $closedInPeriod++;
+            }
+            $t = strtolower(trim((string) $tk->type));
+            $label = $typeLabels[$t] ?? ($t !== '' ? (string) $tk->type : '其他');
+            $ticketTypeAgg[$label] = ($ticketTypeAgg[$label] ?? 0) + 1;
+        }
+        arsort($ticketTypeAgg);
+        $ticketTypes = [];
+        foreach ($ticketTypeAgg as $label => $cnt) {
+            $ticketTypes[] = ['label' => $label, 'count' => $cnt];
+        }
+
+        $waitingRows = Ticket::where('status', 'open_wait_admin')
+            ->orderByDesc('datetime')
+            ->limit(15)
+            ->get(['id', 'title', 'userid', 'type', 'datetime']);
+        $ticketUserMap = self::loadUserMap($waitingRows->pluck('userid')->all());
+        $waitingList = [];
+        foreach ($waitingRows as $wr) {
+            $u = $ticketUserMap[(int) $wr->userid] ?? null;
+            $t = strtolower(trim((string) $wr->type));
+            $waitingList[] = [
+                'id'        => (int) $wr->id,
+                'title'     => (string) $wr->title,
+                'user_id'   => (int) $wr->userid,
+                'user_name' => (string) ($u->user_name ?? ('用户 #' . $wr->userid)),
+                'type'      => $typeLabels[$t] ?? ($t !== '' ? (string) $wr->type : '其他'),
+                'time_str'  => date('Y-m-d H:i', (int) $wr->datetime),
+            ];
+        }
+
+        return [
+            'trend' => $trend,
+            'ipSecurity' => [
+                'kickCountPeriod'   => $trend['totalKicks'],
+                'activeOnlineNow'   => $activeOnlineNow,
+                'recentKicks'       => $recentKicks,
+            ],
+            'detect' => [
+                'hitsCount'  => $trend['totalDetectHits'],
+                'bansCount'  => $bansCount,
+                'topRules'   => $topRules,
+                'recentBans' => $recentBans,
+            ],
+            'loginSecurity' => [
+                'totalLogins'  => $totalLogins,
+                'failedLogins' => $failedLogins,
+                'failureRate'  => $totalLogins > 0 ? round($failedLogins / $totalLogins * 100, 1) : 0.0,
+                'topFailedIps' => $topFailedIps,
+            ],
+            'webSessions' => [
+                'totalActive' => $sessionTotal,
+                'breakdown'   => $webSessions,
+            ],
+            'tickets' => [
+                'backlogAdmin'   => $backlogAdmin,
+                'backlogUser'    => $backlogUser,
+                'periodTotal'    => $periodTickets->count(),
+                'closedInPeriod' => $closedInPeriod,
+                'types'          => $ticketTypes,
+                'waitingList'    => $waitingList,
+            ],
+        ];
+    }
+
+    /**
+     * 安全趋势（日模式 24 小时实时查明细，月/年模式结合 site_daily_stat 持久化历史 + 未入库近期补全）
+     */
+    private static function buildSecurityTrend(string $mode, string $startDate, string $endDate, int $startTs, int $endTs): array
+    {
+        if ($mode === 'day') {
+            $labels = [];
+            for ($h = 0; $h < 24; $h++) {
+                $labels[] = str_pad((string) $h, 2, '0', STR_PAD_LEFT) . ':00';
+            }
+            $kicks = array_fill(0, 24, 0);
+            $hits = array_fill(0, 24, 0);
+
+            foreach (OnlineLog::whereBetween('kicked_at', [$startTs, $endTs])->get(['kicked_at']) as $row) {
+                $h = (int) date('H', (int) $row->kicked_at);
+                $kicks[$h]++;
+            }
+            foreach (DetectLog::whereBetween('datetime', [$startTs, $endTs])->get(['datetime']) as $row) {
+                $h = (int) date('H', (int) $row->datetime);
+                $hits[$h]++;
+            }
+
+            $kickSum = array_sum($kicks);
+            $hitSum = array_sum($hits);
+            // 若超出清理期，尝试从历史 SiteDailyStat 回填当日总计
+            if ($kickSum === 0 || $hitSum === 0) {
+                $stat = SiteDailyStat::where('date', $startDate)->first(['kick_count', 'detect_hits']);
+                if ($stat !== null) {
+                    if ($kickSum === 0) {
+                        $kickSum = (int) ($stat->kick_count ?? 0);
+                    }
+                    if ($hitSum === 0) {
+                        $hitSum = (int) ($stat->detect_hits ?? 0);
+                    }
+                }
+            }
+
+            return [
+                'labels'          => $labels,
+                'kicks'           => $kicks,
+                'detectHits'      => $hits,
+                'totalKicks'      => $kickSum,
+                'totalDetectHits' => $hitSum,
+            ];
+        }
+
+        $dailyRows = SiteDailyStat::whereBetween('date', [$startDate, $endDate])
+            ->orderBy('date')
+            ->get(['date', 'kick_count', 'detect_hits']);
+
+        $byDate = [];
+        $today = date('Y-m-d');
+        foreach ($dailyRows as $r) {
+            $byDate[$r->date] = [
+                'kicks' => (int) ($r->kick_count ?? 0),
+                'hits'  => (int) ($r->detect_hits ?? 0),
+            ];
+        }
+
+        // 若今日尚未入库且区间覆盖今日，从实时日志补足
+        if (! isset($byDate[$today]) && $today >= $startDate && $today <= $endDate) {
+            $tStart = strtotime($today . ' 00:00:00');
+            $tEnd = time();
+            $byDate[$today] = [
+                'kicks' => OnlineLog::whereBetween('kicked_at', [$tStart, $tEnd])->count(),
+                'hits'  => DetectLog::whereBetween('datetime', [$tStart, $tEnd])->count(),
+            ];
+        }
+        ksort($byDate);
+
+        if ($mode === 'year') {
+            $resolvedYear = substr($startDate, 0, 4);
+            $monthly = [];
+            foreach ($byDate as $dStr => $vals) {
+                $ym = substr($dStr, 0, 7);
+                if (! isset($monthly[$ym])) {
+                    $monthly[$ym] = ['kicks' => 0, 'hits' => 0];
+                }
+                $monthly[$ym]['kicks'] += $vals['kicks'];
+                $monthly[$ym]['hits'] += $vals['hits'];
+            }
+            $labels = [];
+            $kicks = [];
+            $hits = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $ym = $resolvedYear . '-' . str_pad((string) $m, 2, '0', STR_PAD_LEFT);
+                $labels[] = $ym;
+                $kicks[] = $monthly[$ym]['kicks'] ?? 0;
+                $hits[] = $monthly[$ym]['hits'] ?? 0;
+            }
+
+            return [
+                'labels'          => $labels,
+                'kicks'           => $kicks,
+                'detectHits'      => $hits,
+                'totalKicks'      => (int) array_sum($kicks),
+                'totalDetectHits' => (int) array_sum($hits),
+            ];
+        }
+
+        $labels = [];
+        $kicks = [];
+        $hits = [];
+        foreach ($byDate as $dStr => $vals) {
+            $labels[] = $dStr;
+            $kicks[] = $vals['kicks'];
+            $hits[] = $vals['hits'];
+        }
+
+        return [
+            'labels'          => $labels,
+            'kicks'           => $kicks,
+            'detectHits'      => $hits,
+            'totalKicks'      => (int) array_sum($kicks),
+            'totalDetectHits' => (int) array_sum($hits),
         ];
     }
 }

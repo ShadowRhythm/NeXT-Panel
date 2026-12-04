@@ -61,6 +61,8 @@ final class AnalyticsController extends BaseController
 
             'node_retention' => Analytics::getNodeAndRetentionStats($mode, $month, $year, $date),
 
+            'security_tickets' => Analytics::getSecurityAndTicketStats($mode, $month, $year, $date),
+
             default => ['error' => 'unknown type'],
         };
 

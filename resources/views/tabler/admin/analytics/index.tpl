@@ -164,6 +164,15 @@
     <div class="page-body">
         <div class="container-xl">
 
+            <!-- 系统定时任务与邮件队列健康告警（仅异常时展示） -->
+            <div class="alert alert-warning mb-3 d-none" role="alert" id="analytics-health-alert">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="ti ti-alert-triangle icon alert-icon"></i>
+                    <div class="flex-fill small" id="analytics-health-text"></div>
+                    <a href="/admin/system" class="btn btn-sm btn-warning">查看系统状态</a>
+                </div>
+            </div>
+
             <!-- 全局时间维度切换器 + 核心 KPI 摘要 -->
             <div class="card mb-3">
                 <div class="card-body py-2">
@@ -297,6 +306,7 @@
                                 <span class="text-secondary small">期间流水</span>
                                 <span class="ms-1 fw-medium" id="kpi-income">—</span>
                                 <span class="ms-1 badge d-none" id="kpi-income-diff"></span>
+                                <span class="ms-1 text-secondary small d-none" id="kpi-refund-note"></span>
                             </div>
                             <div class="text-nowrap">
                                 <span class="text-secondary small">新增用户</span>
@@ -305,14 +315,20 @@
                             <div class="text-nowrap">
                                 <span class="text-secondary small">期间流量</span>
                                 <span class="ms-1 fw-medium" id="kpi-traffic">—</span>
+                                <span class="ms-1 text-secondary small d-none" id="kpi-billed-note"></span>
                             </div>
                             <div class="text-nowrap">
-                                <span class="text-secondary small" id="kpi-active-label">活跃用户</span>
+                                <span class="text-secondary small" id="kpi-active-label">活跃 / 连接DAU</span>
                                 <span class="ms-1 fw-medium" id="kpi-active">—</span>
                             </div>
                             <div class="text-nowrap">
                                 <span class="text-secondary small">期间签到</span>
                                 <span class="ms-1 fw-medium" id="kpi-checkin">—</span>
+                            </div>
+                            <div class="text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-export-csv" title="导出当前周期报表 CSV">
+                                    <i class="ti ti-download icon me-1"></i>导出 CSV
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -339,6 +355,11 @@
                 <li class="nav-item" role="presentation">
                     <a href="#tab-retention" class="nav-link" data-bs-toggle="tab" data-tab="retention" role="tab">
                         <i class="ti ti-users icon me-1"></i>留存与推广
+                    </a>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <a href="#tab-security" class="nav-link" data-bs-toggle="tab" data-tab="security" role="tab">
+                        <i class="ti ti-shield-check icon me-1"></i>安全与工单
                     </a>
                 </li>
             </ul>
@@ -444,25 +465,27 @@
                         <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">付费订单 / 客单价 (ARPPU)</div>
+                                    <div class="subheader">套餐消费额 / 客单价 (去充值重算)</div>
                                     <div class="h2 mb-1" id="rev-arppu">—</div>
                                     <div class="text-secondary small" id="rev-orders">—</div>
+                                    <div class="text-secondary small" id="rev-cash-note">—</div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">期间新注册付费转化</div>
+                                    <div class="subheader">新注册转化 &amp; 下单付款率</div>
                                     <div class="h2 mb-1" id="rev-conv-rate">—</div>
                                     <div class="text-secondary small" id="rev-conv-detail">—</div>
+                                    <div class="text-secondary small" id="rev-funnel-detail">—</div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">新购 vs 复购续费</div>
+                                    <div class="subheader">新购 vs 复购续费 (不含充值)</div>
                                     <div class="h2 mb-1" id="rev-mix-ratio">—</div>
                                     <div class="text-secondary small" id="rev-mix-detail">—</div>
                                 </div>
@@ -471,9 +494,10 @@
                         <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">自动续费健康度（实时）</div>
-                                    <div class="h2 mb-1" id="rev-autorenew-failed">—</div>
-                                    <div class="text-secondary small" id="rev-autorenew-enabled">—</div>
+                                    <div class="subheader">站内待核销余额 &amp; 自动续费</div>
+                                    <div class="h2 mb-1" id="rev-balance-total">—</div>
+                                    <div class="text-secondary small" id="rev-balance-flow">—</div>
+                                    <div class="small mt-1" id="rev-autorenew-failed">—</div>
                                 </div>
                             </div>
                         </div>
@@ -482,7 +506,10 @@
                     <div class="row row-cards mb-3">
                         <div class="col-12 col-lg-4">
                             <div class="card">
-                                <div class="card-header"><h3 class="card-title">支付网关占比</h3></div>
+                                <div class="card-header">
+                                    <h3 class="card-title">支付网关占比与成功率</h3>
+                                    <div class="card-actions text-secondary small" id="gateway-success-summary"></div>
+                                </div>
                                 <div class="card-body">
                                     <div id="chart-gateways" style="min-height: 280px;"></div>
                                 </div>
@@ -490,7 +517,16 @@
                         </div>
                         <div class="col-12 col-lg-4">
                             <div class="card">
-                                <div class="card-header"><h3 class="card-title">商品类型收入构成</h3></div>
+                                <div class="card-header">
+                                    <h3 class="card-title">套餐 / 商品收入构成</h3>
+                                    <div class="card-actions">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-rev-cycle">周期</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-rev-group">档位</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-rev-type">类型</button>
+                                        </div>
+                                    </div>
+                                </div>
                                 <div class="card-body">
                                     <div id="chart-order-types" style="min-height: 280px;"></div>
                                 </div>
@@ -501,6 +537,52 @@
                                 <div class="card-header"><h3 class="card-title">账单结算方式</h3></div>
                                 <div class="card-body">
                                     <div id="chart-invoice-methods" style="min-height: 280px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title">注册渠道转化 (邮箱 vs OAuth)</h3></div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>渠道</th>
+                                                <th class="text-end">期间注册</th>
+                                                <th class="text-end">期内付费</th>
+                                                <th class="text-end">转化率</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-reg-channels">
+                                            <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">支付网关成功率与余额流向</h3>
+                                    <div class="card-actions text-secondary small" id="rev-balance-breakdown"></div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>支付网关</th>
+                                                <th class="text-end">发起 / 成功</th>
+                                                <th class="text-end">成功率</th>
+                                                <th class="text-end">净收金额</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-gateway-funnel">
+                                            <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -532,7 +614,11 @@
                         <div class="col-12 col-lg-7">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">自动续费扣款失败待挽回（最近 10 笔）</h3>
+                                    <h3 class="card-title">自动续费扣款失败待挽回</h3>
+                                    <div class="card-actions d-flex align-items-center gap-2">
+                                        <span class="text-secondary small" id="rev-autorenew-enabled"></span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-toggle-failed-orders">展开全部</button>
+                                    </div>
                                 </div>
                                 <div class="table-responsive">
                                     <table class="table table-vcenter card-table table-sm">
@@ -564,11 +650,12 @@
                                     <h3 class="card-title">全站 24 小时分时流量分布</h3>
                                     <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
                                         <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-hourly"><i class="ti ti-zoom-reset me-1"></i>重置</button>
-                                        <div class="btn-group btn-group-sm" role="group">
+                                        <div class="btn-group btn-group-sm" role="group" id="hourly-mode-group">
                                             <button type="button" class="btn btn-primary active" id="btn-hourly-avg">日均</button>
                                             <button type="button" class="btn btn-outline-primary" id="btn-hourly-total">累计</button>
                                         </div>
                                         <span class="text-secondary small" id="hourly-source-note"></span>
+                                        <span class="badge bg-blue-lt badge-wrap" id="traffic-rate-badge"></span>
                                         <span class="badge bg-orange-lt badge-wrap" id="peak-hour-badge"></span>
                                     </div>
                                 </div>
@@ -580,11 +667,82 @@
                         <div class="col-12 col-lg-4">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">订阅客户端分布</h3>
-                                    <div class="card-actions text-secondary small">按日去重用户</div>
+                                    <h3 class="card-title">订阅端分布</h3>
+                                    <div class="card-actions d-flex align-items-center gap-1 flex-wrap">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-client-dim-app">客户端</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-client-dim-os">系统</button>
+                                        </div>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-client-dedup-period">去重</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-client-dedup-daily">人次</button>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-toggle-unknown-ua">未知UA</button>
+                                    </div>
                                 </div>
                                 <div class="card-body">
-                                    <div id="chart-clients" style="min-height: 300px;"></div>
+                                    <div class="text-secondary small mb-2" id="client-dedup-note"></div>
+                                    <div id="chart-clients" style="min-height: 280px;"></div>
+                                    <div id="wrap-unknown-uas" class="mt-2 pt-2 border-top d-none">
+                                        <div class="small fw-semibold mb-1">未匹配规则 UA Top 10</div>
+                                        <div class="table-responsive">
+                                            <table class="table table-sm table-vcenter mb-0">
+                                                <thead><tr><th>User-Agent</th><th class="text-end">人/次</th></tr></thead>
+                                                <tbody id="tbl-unknown-uas"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">期间流量消耗 Top 20 用户</h3>
+                                    <div class="card-actions text-secondary small" id="top-traffic-note"></div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>用户</th>
+                                                <th>等级</th>
+                                                <th class="text-end">实际消耗</th>
+                                                <th class="text-end">计费扣除</th>
+                                                <th class="text-end">总额度占用</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-top-traffic-users">
+                                            <tr><td colspan="5" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">各等级人均用流与带宽单价评估</h3>
+                                    <div class="card-actions text-secondary small" id="class-eff-note"></div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>等级</th>
+                                                <th class="text-end">总 / 活跃</th>
+                                                <th class="text-end">人均实际 / 计费</th>
+                                                <th class="text-end">期间营收</th>
+                                                <th class="text-end">营收/GB</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-class-efficiency">
+                                            <tr><td colspan="5" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
@@ -592,25 +750,47 @@
 
                     <div class="row row-cards mb-3">
                         <div class="col-12 col-lg-4">
-                            <div class="card">
+                            <div class="card mb-3">
                                 <div class="card-header"><h3 class="card-title">节点协议流量占比（当前周期）</h3></div>
                                 <div class="card-body">
-                                    <div id="chart-protocols" style="min-height: 300px;"></div>
+                                    <div id="chart-protocols" style="min-height: 260px;"></div>
+                                </div>
+                            </div>
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title">按节点分组负载汇总</h3></div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>分组</th>
+                                                <th class="text-end">在线/总数</th>
+                                                <th class="text-end">被墙</th>
+                                                <th class="text-end">连接</th>
+                                                <th class="text-end">流量</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-node-groups">
+                                            <tr><td colspan="5" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
                         <div class="col-12 col-lg-8">
                             <div class="card">
                                 <div class="card-header">
-                                    <h3 class="card-title">当前计费周期节点流量负载 Top 20</h3>
-                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap" id="node-summary-badges"></div>
+                                    <h3 class="card-title">当前计费周期节点流量负载</h3>
+                                    <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
+                                        <div class="d-flex align-items-center gap-1 flex-wrap" id="node-summary-badges"></div>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-toggle-all-nodes">展开全部</button>
+                                    </div>
                                 </div>
                                 <div class="table-responsive">
                                     <table class="table table-vcenter card-table table-sm">
                                         <thead>
                                             <tr>
                                                 <th>节点</th>
-                                                <th>协议</th>
+                                                <th>分组/协议</th>
                                                 <th class="text-end">在线</th>
                                                 <th class="text-end">已用 / 限额</th>
                                                 <th style="width:140px;">负载率</th>
@@ -629,30 +809,40 @@
                 <!-- ════════════════════ Tab 4：留存与推广 ════════════════════ -->
                 <div class="tab-pane" id="tab-retention" role="tabpanel">
                     <div class="row row-cards mb-3">
-                        <div class="col-sm-6 col-lg-4">
+                        <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">7 日内即将到期（付费用户）</div>
+                                    <div class="subheader">7 日内即将到期（付费）</div>
                                     <div class="h2 mb-1" id="ret-expiring-7d">—</div>
                                     <div class="text-warning small" id="ret-expiring-no-renew">—</div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-sm-6 col-lg-4">
+                        <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">付费沉默用户（超 7 天未使用）</div>
+                                    <div class="subheader">付费沉默 &amp; 从未使用</div>
                                     <div class="h2 mb-1" id="ret-silent-paid">—</div>
-                                    <div class="text-secondary small">等级有效但最近 7 天无连接流量</div>
+                                    <div class="text-secondary small" id="ret-never-used">—</div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-sm-12 col-lg-4">
+                        <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
                                 <div class="card-body">
-                                    <div class="subheader">期间邀请返利带单总额</div>
+                                    <div class="subheader">已过期仍在拉订阅</div>
+                                    <div class="h2 mb-1 text-orange" id="ret-expired-sub">—</div>
+                                    <div class="text-secondary small">近 7 天仍有客户端请求，高意向续费</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card card-sm">
+                                <div class="card-body">
+                                    <div class="subheader">礼品卡核销 &amp; 邀请返利</div>
                                     <div class="h2 mb-1" id="ret-ref-sales">—</div>
                                     <div class="text-secondary small" id="ret-ref-detail">—</div>
+                                    <div class="text-secondary small" id="ret-giftcard-detail">—</div>
                                 </div>
                             </div>
                         </div>
@@ -661,7 +851,12 @@
                     <div class="row row-cards mb-3">
                         <div class="col-12 col-lg-6">
                             <div class="card">
-                                <div class="card-header"><h3 class="card-title">即将到期且未开启自动续费 Top 10</h3></div>
+                                <div class="card-header">
+                                    <h3 class="card-title">即将到期且未开启自动续费</h3>
+                                    <div class="card-actions">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-toggle-expiring">展开全部</button>
+                                    </div>
+                                </div>
                                 <div class="table-responsive">
                                     <table class="table table-vcenter card-table table-sm">
                                         <thead>
@@ -681,6 +876,58 @@
                         </div>
                         <div class="col-12 col-lg-6">
                             <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title" id="ret-action-title">高意向召回名单</h3>
+                                    <div class="card-actions">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-ret-expired-sub">过期拉订阅</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-ret-never-used">付费从未使用</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead id="thead-ret-action">
+                                            <tr>
+                                                <th>用户</th>
+                                                <th>状态 / 等级</th>
+                                                <th>最后拉订阅</th>
+                                                <th class="text-end">近7日次数</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-ret-action">
+                                            <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title">近 6 月注册同期群首购与复购 (Cohort LTV)</h3></div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>注册月</th>
+                                                <th class="text-end">注册</th>
+                                                <th class="text-end">首购(转化)</th>
+                                                <th class="text-end">复购(复购率)</th>
+                                                <th class="text-end">总营收 / 人均LTV</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-cohorts">
+                                            <tr><td colspan="5" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
                                 <div class="card-header"><h3 class="card-title">邀请返利排行 Top 10（按所选时期）</h3></div>
                                 <div class="table-responsive">
                                     <table class="table table-vcenter card-table table-sm">
@@ -693,6 +940,130 @@
                                             </tr>
                                         </thead>
                                         <tbody id="tbl-referrers">
+                                            <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ════════════════════ Tab 5：安全与工单 ════════════════════ -->
+                <div class="tab-pane" id="tab-security" role="tabpanel">
+                    <div class="row row-cards mb-3">
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card card-sm">
+                                <div class="card-body">
+                                    <div class="subheader">超 IP 踢出 / 当前在线连接</div>
+                                    <div class="h2 mb-1" id="sec-kick-count">—</div>
+                                    <div class="text-secondary small" id="sec-online-now">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card card-sm">
+                                <div class="card-body">
+                                    <div class="subheader">审计触发 / 自动封禁</div>
+                                    <div class="h2 mb-1" id="sec-detect-hits">—</div>
+                                    <div class="text-secondary small" id="sec-detect-bans">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card card-sm">
+                                <div class="card-body">
+                                    <div class="subheader">期间登录异常率</div>
+                                    <div class="h2 mb-1" id="sec-login-fail-rate">—</div>
+                                    <div class="text-secondary small" id="sec-login-detail">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card card-sm">
+                                <div class="card-body">
+                                    <div class="subheader">工单待办积压</div>
+                                    <div class="h2 mb-1" id="sec-ticket-backlog">—</div>
+                                    <div class="text-secondary small" id="sec-ticket-detail">—</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-8">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">超 IP 被踢与审计规则触发趋势</h3>
+                                    <div class="card-actions d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-zoom-reset="chart-security-trend"><i class="ti ti-zoom-reset me-1"></i>重置</button>
+                                        <span class="text-secondary small" id="sec-trend-note">已按日归档持久化</span>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div id="chart-security-trend" style="min-height: 300px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">工单与设备分布</h3>
+                                    <div class="card-actions">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-sec-donut-tickets">工单类型</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-sec-donut-sessions">Web会话</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div id="chart-security-donut" style="min-height: 280px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">待管理员回复工单 (最新 15 条)</h3>
+                                    <div class="card-actions"><a href="/admin/ticket" class="btn btn-sm btn-outline-secondary">全部工单</a></div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>主题</th>
+                                                <th>用户</th>
+                                                <th>类型</th>
+                                                <th class="text-end">创建时间</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tbl-waiting-tickets">
+                                            <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title">风控明细</h3>
+                                    <div class="card-actions">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <button type="button" class="btn btn-primary active" id="btn-sec-tbl-kicks">IP踢出</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-sec-tbl-rules">审计规则</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-sec-tbl-bans">封禁记录</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-sec-tbl-logins">失败IP</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-vcenter card-table table-sm">
+                                        <thead id="thead-sec-detail"></thead>
+                                        <tbody id="tbl-sec-detail">
                                             <tr><td colspan="4" class="text-center text-secondary py-3">加载中...</td></tr>
                                         </tbody>
                                     </table>
@@ -729,15 +1100,85 @@
         let currentMonth = THIS_MONTH;
         let currentYear  = THIS_YEAR;
         let activeTab = 'overview';
-        const loadedPeriod = { overview: '', revenue: '', traffic: '', retention: '' };
+        const loadedPeriod = { overview: '', revenue: '', traffic: '', retention: '', security: '' };
         let cachedOverviewData = null;
+        let cachedRevenueData = null;
         let cachedTrafficData = null;
+        let cachedNodeData = null;
+        let cachedRetentionData = null;
+        let cachedSecurityData = null;
         let hourlyDisplayMode = 'avg'; // 'avg' | 'total'
+        let revOrderBreakdownMode = 'cycle'; // 'cycle' | 'group' | 'type'
+        let showAllFailedOrders = false;
+        let clientDimension = 'app'; // 'app' | 'os'
+        let clientDedupMode = 'period'; // 'period' | 'daily'
+        let showAllNodes = false;
+        let showAllExpiring = false;
+        let retActionMode = 'expired_sub'; // 'expired_sub' | 'never_used'
+        let secDonutMode = 'tickets'; // 'tickets' | 'sessions'
+        let secTableMode = 'kicks'; // 'kicks' | 'rules' | 'bans' | 'logins'
 
         function escHtml(v) {
             return String(v ?? '').replace(/[&<>"']/g, ch => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             }[ch]));
+        }
+
+        function setToggleGroup(activeId, allIds) {
+            allIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const on = id === activeId;
+                el.classList.toggle('active', on);
+                el.classList.toggle('btn-primary', on);
+                el.classList.toggle('btn-outline-primary', !on);
+            });
+        }
+
+        function syncUrlQuery() {
+            if (!window.history || typeof window.history.replaceState !== 'function') return;
+            const params = new URLSearchParams(window.location.search);
+            params.set('mode', currentMode);
+            if (currentMode === 'day') {
+                params.set('date', currentDate);
+                params.delete('month');
+                params.delete('year');
+            } else if (currentMode === 'year') {
+                params.set('year', String(currentYear));
+                params.delete('date');
+                params.delete('month');
+            } else {
+                params.set('month', currentMonth);
+                params.delete('date');
+                params.delete('year');
+            }
+            params.set('tab', activeTab);
+            const nextUrl = window.location.pathname + '?' + params.toString();
+            window.history.replaceState(null, '', nextUrl);
+        }
+
+        function initStateFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const qMode = params.get('mode');
+            if (qMode === 'day' || qMode === 'month' || qMode === 'year') {
+                currentMode = qMode;
+            }
+            const qDate = params.get('date') || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(qDate)) {
+                currentDate = qDate;
+            }
+            const qMonth = params.get('month') || '';
+            if (/^\d{4}-\d{2}$/.test(qMonth)) {
+                currentMonth = qMonth;
+            }
+            const qYear = parseInt(params.get('year') || '', 10);
+            if (qYear >= 1970 && qYear <= 2100) {
+                currentYear = qYear;
+            }
+            const qTab = params.get('tab') || '';
+            if (['overview', 'revenue', 'traffic', 'retention', 'security'].includes(qTab)) {
+                activeTab = qTab;
+            }
         }
 
         function getPeriodKey() {
@@ -1482,31 +1923,88 @@
             });
         }
 
-        // ── 顶部 KPI 摘要更新 ────────────────────────────────────────────
+        // ── 系统健康提醒 & 顶部 KPI 摘要 ─────────────────────────────────
+        function renderSystemHealth(health) {
+            const box = document.getElementById('analytics-health-alert');
+            const txt = document.getElementById('analytics-health-text');
+            if (!box || !txt) return;
+            if (!health || !health.hasIssue) {
+                box.classList.add('d-none');
+                return;
+            }
+            const msgs = [];
+            if (!health.dailyJobOk) {
+                msgs.push(`每日定时任务异常（${escHtml(health.dailyJobStatus)}）`);
+            }
+            if (Number(health.emailFailedCount || 0) > 0) {
+                msgs.push(`邮件队列有 ${health.emailFailedCount} 封发送失败重试中`);
+            }
+            if (Number(health.emailPendingCount || 0) > 0) {
+                msgs.push(`邮件队列有 ${health.emailPendingCount} 封超过 10 分钟未投递`);
+            }
+            txt.textContent = msgs.join('；');
+            box.classList.remove('d-none');
+        }
+
         function updateTopKpi(data) {
+            renderSystemHealth(data.systemHealth);
+
             const sum = arr => (arr || []).reduce((a, b) => a + Number(b || 0), 0);
             const last = arr => (arr && arr.length > 0) ? Number(arr[arr.length - 1] || 0) : 0;
+            const avgNonZero = arr => {
+                const vals = (arr || []).map(v => Number(v || 0)).filter(v => v > 0);
+                return vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+            };
             const s = data.summary || null;
 
             const incomeVal  = s ? Number(s.income || 0) : sum(data.income);
+            const refundVal  = s ? Number(s.refundAmount || 0) : sum(data.refundAmount);
             const usersVal   = s ? Number(s.newUsers || 0) : sum(data.newUsers);
             const trafficVal = s ? Number(s.trafficGb || 0) : sum(data.trafficGb);
             const hasTrafficBytes = Boolean((s && s.trafficBytes !== undefined) || Array.isArray(data.trafficBytes));
             const trafficBytesVal = s && s.trafficBytes !== undefined
                 ? Number(s.trafficBytes || 0)
                 : (Array.isArray(data.trafficBytes) ? sum(data.trafficBytes) : 0);
+            const billedBytesVal = s && s.billedTrafficBytes !== undefined
+                ? Number(s.billedTrafficBytes || 0)
+                : (Array.isArray(data.billedTrafficBytes) ? sum(data.billedTrafficBytes) : 0);
             const activeVal  = s ? Number(s.activeUsers || 0) : last(data.activeUsers);
+            const dauVal     = s ? Number(s.activeTrafficUsers || 0) : avgNonZero(data.activeTrafficUsers);
             const checkinVal = s ? Number(s.checkinUsers || 0) : sum(data.checkinUsers);
 
             document.getElementById('kpi-income').textContent  = '¥' + incomeVal.toFixed(2);
+            const refundEl = document.getElementById('kpi-refund-note');
+            if (refundEl) {
+                if (refundVal > 0) {
+                    refundEl.textContent = `(退款 ¥${refundVal.toFixed(2)})`;
+                    refundEl.classList.remove('d-none');
+                } else {
+                    refundEl.classList.add('d-none');
+                }
+            }
+
             document.getElementById('kpi-users').textContent   = Math.round(usersVal) + ' 人';
             document.getElementById('kpi-traffic').textContent = hasTrafficBytes
                 ? formatAnalyticsBytesAuto(trafficBytesVal)
                 : (trafficVal.toFixed(2) + ' GB');
-            document.getElementById('kpi-active').textContent  = Math.round(activeVal) + ' 人';
+            const billedEl = document.getElementById('kpi-billed-note');
+            if (billedEl) {
+                if (hasTrafficBytes && billedBytesVal > 0 && billedBytesVal !== trafficBytesVal) {
+                    billedEl.textContent = `(计费 ${formatAnalyticsBytesAuto(billedBytesVal)})`;
+                    billedEl.classList.remove('d-none');
+                } else {
+                    billedEl.classList.add('d-none');
+                }
+            }
+
+            document.getElementById('kpi-active').textContent  = dauVal > 0
+                ? `${Math.round(activeVal)} / DAU ${dauVal}`
+                : (Math.round(activeVal) + ' 人');
             document.getElementById('kpi-checkin').textContent = Math.round(checkinVal) + ' 人次';
             document.getElementById('kpi-active-label').textContent =
-                (currentMode === 'day' && data.isLive) ? '当前活跃' : (currentMode === 'day' ? '当日活跃' : '活跃用户');
+                currentMode === 'day'
+                    ? (data.isLive ? '当前活跃 / 今日DAU' : '当日活跃 / DAU')
+                    : (currentMode === 'year' ? '活跃存量 / 月均DAU' : '活跃存量 / 日均DAU');
 
             const diffEl = document.getElementById('kpi-income-diff');
             const diff = data.incomeComparison?.diffPercent;
@@ -1564,21 +2062,26 @@
                 const hourLabels = siteData.hours || [];
                 setCardNote('income-card-note', '24 小时分时');
                 setCardNote('users-card-note', '24 小时分时');
-                setCardNote('traffic-card-note', '24 小时分时');
+                setCardNote('traffic-card-note', '24 小时分时 (实际 vs 计费)');
                 setCardNote('class-card-note', siteData.isLive ? '当前实时分布' : '当日快照');
                 setCardNote('activity-card-note', siteData.isLive ? '当前实时状态' : '当日快照汇总');
 
                 renderLineChart('chart-income', '分时收入 (¥)', hourLabels, siteData.income || [], '#206bc4', v => '¥' + Number(v || 0).toFixed(2), true, 'currency');
                 renderLineChart('chart-users', '分时新增用户', hourLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人', true, 'int');
                 renderClassSnapshotBar('chart-class', siteData.classSnapshot || {});
-                renderActivitySnapshotBar('chart-activity', siteData.activeUsers?.[0] || 0, siteData.checkinUsers?.[0] || 0);
-                renderAreaChart('chart-traffic', '分时流量', hourLabels, siteData.trafficBytes || siteData.trafficGb || [], Boolean(siteData.trafficBytes), true);
+                renderActivitySnapshotBar(
+                    'chart-activity',
+                    siteData.activeUsers?.[0] || 0,
+                    siteData.activeTrafficUsers?.[0] || 0,
+                    siteData.checkinUsers?.[0] || 0
+                );
+                renderMultiTrafficChart('chart-traffic', hourLabels, siteData.trafficBytes || [], siteData.billedTrafficBytes || [], true);
             } else {
                 const xLabels = currentMode === 'month' ? (siteData.dates || []) : (siteData.months || []);
                 const scopeNote = currentMode === 'month' ? '按日统计' : '按月汇总';
                 setCardNote('income-card-note', scopeNote);
                 setCardNote('users-card-note', scopeNote);
-                setCardNote('traffic-card-note', scopeNote);
+                setCardNote('traffic-card-note', scopeNote + ' (实际 vs 计费)');
                 setCardNote('class-card-note', scopeNote);
                 setCardNote('activity-card-note', '每日凌晨快照汇总（含今日实时）');
 
@@ -1586,10 +2089,11 @@
                 renderLineChart('chart-users', '新增用户', xLabels, siteData.newUsers || [], '#2fb344', v => Math.round(v) + ' 人', false, 'int');
                 renderClassLineChart('chart-class', xLabels, siteData.classSeries || {});
                 renderDualLineChart('chart-activity', xLabels, [
-                    { name: '活跃用户', data: siteData.activeUsers || [] },
+                    { name: currentMode === 'year' ? '月均连接DAU' : '连接日活(DAU)', data: siteData.activeTrafficUsers || [] },
+                    { name: '未闲置存量', data: siteData.activeUsers || [] },
                     { name: '签到人数', data: siteData.checkinUsers || [] },
-                ], ['#206bc4', '#17a589']);
-                renderAreaChart('chart-traffic', '流量', xLabels, siteData.trafficBytes || siteData.trafficGb || [], Boolean(siteData.trafficBytes), false);
+                ], ['#f76707', '#206bc4', '#17a589']);
+                renderMultiTrafficChart('chart-traffic', xLabels, siteData.trafficBytes || [], siteData.billedTrafficBytes || [], false);
             }
 
             renderProductSalesChart(productItems);
@@ -1603,13 +2107,13 @@
                         fetch(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`).then(r => r.json()),
                         fetch(`/admin/analytics/ajax?type=product_sales&${buildQuery()}`).then(r => r.json()),
                     ]);
-                    cachedOverviewData = { key, siteData };
+                    cachedOverviewData = { key, siteData, productItems };
                     updateTopKpi(siteData);
                     renderOverviewTab(siteData, productItems);
                     loadedPeriod.overview = key;
                 } else if (!cachedOverviewData || cachedOverviewData.key !== key) {
                     const siteData = await fetch(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`).then(r => r.json());
-                    cachedOverviewData = { key, siteData };
+                    cachedOverviewData = { key, siteData, productItems: [] };
                     updateTopKpi(siteData);
                 }
             } catch (err) {
@@ -1618,34 +2122,109 @@
         }
 
         // ── Tab 2: 营收与转化 ────────────────────────────────────────────
+        function renderRevenueOrderCompositionChart() {
+            const res = cachedRevenueData;
+            if (!res) return;
+            if (revOrderBreakdownMode === 'group') {
+                setToggleGroup('btn-rev-group', ['btn-rev-cycle', 'btn-rev-group', 'btn-rev-type']);
+                const rows = res.planGroups || [];
+                renderDonutChart('chart-order-types', rows.map(r => r.label), rows.map(r => r.revenue), rows.map(r => r.count), '单');
+            } else if (revOrderBreakdownMode === 'type') {
+                setToggleGroup('btn-rev-type', ['btn-rev-cycle', 'btn-rev-group', 'btn-rev-type']);
+                const rows = res.orderTypes || [];
+                renderDonutChart('chart-order-types', rows.map(r => r.label), rows.map(r => r.revenue), rows.map(r => r.count), '单');
+            } else {
+                setToggleGroup('btn-rev-cycle', ['btn-rev-cycle', 'btn-rev-group', 'btn-rev-type']);
+                const rows = res.planCycles || [];
+                renderDonutChart('chart-order-types', rows.map(r => r.label), rows.map(r => r.revenue), rows.map(r => r.count), '单');
+            }
+        }
+
+        function renderFailedAutoRenewTable() {
+            const ar = cachedRevenueData?.autoRenew || {};
+            const failedOrders = ar.failedOrders || [];
+            const visible = showAllFailedOrders ? failedOrders : failedOrders.slice(0, 10);
+            const btn = document.getElementById('btn-toggle-failed-orders');
+            if (btn) {
+                btn.classList.toggle('d-none', failedOrders.length <= 10);
+                btn.textContent = showAllFailedOrders ? '收起 (仅前10)' : `展开全部 (${failedOrders.length})`;
+            }
+            document.getElementById('tbl-autorenew-failed').innerHTML = visible.length === 0
+                ? '<tr><td colspan="5" class="text-center text-secondary py-3">当前无扣款失败订单</td></tr>'
+                : visible.map(o => `<tr>
+                    <td><a href="/admin/user/${o.user_id}/edit">${escHtml(o.user_name)}</a><div class="text-secondary small">${escHtml(o.email)}</div></td>
+                    <td><a href="/admin/order/${o.order_id}/view">${escHtml(o.product_name)}</a><div class="text-secondary small">#${o.order_id}</div></td>
+                    <td class="text-end">¥${Number(o.price || 0).toFixed(2)}</td>
+                    <td class="text-end text-danger">¥${Number(o.money || 0).toFixed(2)}</td>
+                    <td class="text-end small">${escHtml(o.class_expire)}</td>
+                </tr>`).join('');
+        }
+
+        document.getElementById('btn-rev-cycle')?.addEventListener('click', () => { revOrderBreakdownMode = 'cycle'; renderRevenueOrderCompositionChart(); });
+        document.getElementById('btn-rev-group')?.addEventListener('click', () => { revOrderBreakdownMode = 'group'; renderRevenueOrderCompositionChart(); });
+        document.getElementById('btn-rev-type')?.addEventListener('click', () => { revOrderBreakdownMode = 'type'; renderRevenueOrderCompositionChart(); });
+        document.getElementById('btn-toggle-failed-orders')?.addEventListener('click', () => { showAllFailedOrders = !showAllFailedOrders; renderFailedAutoRenewTable(); });
+
         async function loadRevenueTab() {
             const key = getPeriodKey();
             try {
                 const res = await fetch(`/admin/analytics/ajax?type=revenue_analysis&${buildQuery()}`).then(r => r.json());
+                cachedRevenueData = res;
                 const s = res.summary || {};
                 const mix = res.purchaseMix || {};
                 const ar = res.autoRenew || {};
+                const funnel = res.orderFunnel || {};
+                const bh = res.balanceHealth || {};
 
                 document.getElementById('rev-arppu').textContent = '¥' + Number(s.arppu || 0).toFixed(2);
-                document.getElementById('rev-orders').textContent = `${s.paidOrders || 0} 单 / ${s.paidUsers || 0} 人（总额 ¥${Number(s.totalRevenue || 0).toFixed(2)}）`;
+                document.getElementById('rev-orders').textContent = `套餐 ${s.paidOrders || 0} 单 / ${s.paidUsers || 0} 人（消费额 ¥${Number(s.totalRevenue || 0).toFixed(2)}）`;
+                document.getElementById('rev-cash-note').textContent = `网关实收 ¥${Number(s.cashIncome || 0).toFixed(2)}（净收 ¥${Number(s.netCashIncome || 0).toFixed(2)}）· 充值 ${s.topupOrders || 0} 单 ¥${Number(s.topupRevenue || 0).toFixed(2)}`;
 
-                document.getElementById('rev-conv-rate').textContent = Number(s.regConversionRate || 0).toFixed(1) + '%';
+                document.getElementById('rev-conv-rate').textContent = `${Number(s.regConversionRate || 0).toFixed(1)}% / ${Number(funnel.payConversionRate || 0).toFixed(1)}%`;
                 document.getElementById('rev-conv-detail').textContent = `新注册 ${s.newRegUsers || 0} 人，期内付费 ${s.newRegPaidUsers || 0} 人`;
+                document.getElementById('rev-funnel-detail').textContent = `建单 ${funnel.createdOrders || 0} → 成交 ${funnel.paidOrders || 0}（待付 ${funnel.pendingOrders || 0} / 取消 ${funnel.cancelledOrders || 0}）`;
 
                 const totalMix = (mix.newCount || 0) + (mix.renewalCount || 0);
                 const newPct = totalMix > 0 ? Math.round((mix.newCount || 0) / totalMix * 100) : 0;
                 document.getElementById('rev-mix-ratio').textContent = `新购 ${newPct}% / 续费 ${totalMix > 0 ? 100 - newPct : 0}%`;
                 document.getElementById('rev-mix-detail').textContent = `新购 ${mix.newCount || 0} 单 (¥${Number(mix.newRevenue || 0).toFixed(2)}) · 续费 ${mix.renewalCount || 0} 单 (¥${Number(mix.renewalRevenue || 0).toFixed(2)})`;
 
+                document.getElementById('rev-balance-total').textContent = '¥' + Number(bh.totalUserBalance || 0).toFixed(2);
+                document.getElementById('rev-balance-flow').textContent = `有余额 ${bh.usersWithBalance || 0} 人 · 期内入 ¥${Number(bh.periodInflow || 0).toFixed(2)} / 出 ¥${Number(bh.periodOutflow || 0).toFixed(2)}`;
                 const failedCnt = Number(ar.failedCount || 0);
                 const failedEl = document.getElementById('rev-autorenew-failed');
-                failedEl.textContent = failedCnt + ' 笔扣款失败';
-                failedEl.className = 'h2 mb-1 ' + (failedCnt > 0 ? 'text-danger' : 'text-success');
-                document.getElementById('rev-autorenew-enabled').textContent = `当前生效中自动续费订单：${ar.enabledCount || 0} 笔`;
+                failedEl.textContent = `自动续费：${failedCnt} 笔扣款失败（生效 ${ar.enabledCount || 0} 笔）`;
+                failedEl.className = 'small mt-1 ' + (failedCnt > 0 ? 'text-danger fw-medium' : 'text-success');
+                document.getElementById('rev-autorenew-enabled').textContent = `生效中 ${ar.enabledCount || 0} 笔`;
 
-                renderDonutChart('chart-gateways', (res.gateways || []).map(g => g.gateway), (res.gateways || []).map(g => g.amount), (res.gateways || []).map(g => g.count), '单');
-                renderDonutChart('chart-order-types', (res.orderTypes || []).map(o => o.label), (res.orderTypes || []).map(o => o.revenue), (res.orderTypes || []).map(o => o.count), '单');
+                const gateways = res.gateways || [];
+                const totalAttempts = gateways.reduce((a, g) => a + Number(g.attempts || 0), 0);
+                const totalPaidGw = gateways.reduce((a, g) => a + Number(g.count || 0), 0);
+                document.getElementById('gateway-success-summary').textContent = totalAttempts > 0
+                    ? `总成功率 ${(totalPaidGw / totalAttempts * 100).toFixed(1)}%`
+                    : '';
+                renderDonutChart('chart-gateways', gateways.map(g => g.gateway), gateways.map(g => g.amount), gateways.map(g => g.count), '单');
+                renderRevenueOrderCompositionChart();
                 renderDonutChart('chart-invoice-methods', (res.invoiceMethods || []).map(m => m.label), (res.invoiceMethods || []).map(m => m.amount), (res.invoiceMethods || []).map(m => m.count), '笔');
+
+                const regChannels = res.regChannels || [];
+                document.getElementById('tbl-reg-channels').innerHTML = regChannels.map(ch => `<tr>
+                    <td>${escHtml(ch.channel)}</td>
+                    <td class="text-end">${ch.registered}</td>
+                    <td class="text-end">${ch.paid}</td>
+                    <td class="text-end"><span class="badge bg-blue-lt">${Number(ch.conversionRate || 0).toFixed(1)}%</span></td>
+                </tr>`).join('');
+
+                document.getElementById('rev-balance-breakdown').textContent =
+                    `充值 ¥${Number(bh.topupIn || 0).toFixed(0)} · 卡密 ¥${Number(bh.giftCardIn || 0).toFixed(0)} · 返利 ¥${Number(bh.referralIn || 0).toFixed(0)} · 退回 ¥${Number(bh.refundIn || 0).toFixed(0)}`;
+                document.getElementById('tbl-gateway-funnel').innerHTML = gateways.length === 0
+                    ? '<tr><td colspan="4" class="text-center text-secondary py-3">期间暂无网关下单记录</td></tr>'
+                    : gateways.map(g => `<tr>
+                        <td>${escHtml(g.gateway)}</td>
+                        <td class="text-end">${g.attempts} / ${g.count}</td>
+                        <td class="text-end"><span class="badge ${g.successRate >= 60 ? 'bg-green-lt' : 'bg-orange-lt'}">${Number(g.successRate || 0).toFixed(1)}%</span></td>
+                        <td class="text-end">¥${Number(g.amount || 0).toFixed(2)}</td>
+                    </tr>`).join('');
 
                 document.getElementById('rev-coupon-summary').textContent = `用码 ${s.couponOrders || 0} 单 (¥${Number(s.couponRevenue || 0).toFixed(2)})`;
                 const coupons = res.topCoupons || [];
@@ -1657,17 +2236,7 @@
                         <td class="text-end">¥${Number(c.revenue || 0).toFixed(2)}</td>
                     </tr>`).join('');
 
-                const failedOrders = ar.failedOrders || [];
-                document.getElementById('tbl-autorenew-failed').innerHTML = failedOrders.length === 0
-                    ? '<tr><td colspan="5" class="text-center text-secondary py-3">当前无扣款失败订单</td></tr>'
-                    : failedOrders.map(o => `<tr>
-                        <td><a href="/admin/user/${o.user_id}/edit">${escHtml(o.user_name)}</a><div class="text-secondary small">${escHtml(o.email)}</div></td>
-                        <td><a href="/admin/order/${o.order_id}/view">${escHtml(o.product_name)}</a><div class="text-secondary small">#${o.order_id}</div></td>
-                        <td class="text-end">¥${Number(o.price || 0).toFixed(2)}</td>
-                        <td class="text-end text-danger">¥${Number(o.money || 0).toFixed(2)}</td>
-                        <td class="text-end small">${escHtml(o.class_expire)}</td>
-                    </tr>`).join('');
-
+                renderFailedAutoRenewTable();
                 loadedPeriod.revenue = key;
             } catch (err) {
                 console.error('Error loading revenue tab:', err);
@@ -1679,13 +2248,12 @@
             const res = cachedTrafficData;
             if (!res) return;
 
-            const isAvg = hourlyDisplayMode === 'avg';
-            document.getElementById('btn-hourly-avg').classList.toggle('active', isAvg);
-            document.getElementById('btn-hourly-avg').classList.toggle('btn-primary', isAvg);
-            document.getElementById('btn-hourly-avg').classList.toggle('btn-outline-primary', !isAvg);
-            document.getElementById('btn-hourly-total').classList.toggle('active', !isAvg);
-            document.getElementById('btn-hourly-total').classList.toggle('btn-primary', !isAvg);
-            document.getElementById('btn-hourly-total').classList.toggle('btn-outline-primary', isAvg);
+            const isSingleDay = currentMode === 'day';
+            const modeGroup = document.getElementById('hourly-mode-group');
+            if (modeGroup) modeGroup.classList.toggle('d-none', isSingleDay);
+
+            const isAvg = !isSingleDay && hourlyDisplayMode === 'avg';
+            setToggleGroup(isAvg ? 'btn-hourly-avg' : 'btn-hourly-total', ['btn-hourly-avg', 'btn-hourly-total']);
 
             const avgBytesArr = Array.isArray(res.hourlyAvgBytes)
                 ? res.hourlyAvgBytes.map(v => Math.max(0, Number(v) || 0))
@@ -1693,16 +2261,24 @@
             const totBytesArr = Array.isArray(res.hourlyBytes)
                 ? res.hourlyBytes.map(v => Math.max(0, Number(v) || 0))
                 : (res.hourlyGb || []).map(v => Math.max(0, Number(v) || 0) * 1073741824);
+            const avgBilledArr = Array.isArray(res.hourlyAvgBilledBytes)
+                ? res.hourlyAvgBilledBytes.map(v => Math.max(0, Number(v) || 0))
+                : avgBytesArr;
+            const totBilledArr = Array.isArray(res.hourlyBilledBytes)
+                ? res.hourlyBilledBytes.map(v => Math.max(0, Number(v) || 0))
+                : totBytesArr;
+
             const peakAvgBytesVal = res.peakAvgBytes !== undefined ? Number(res.peakAvgBytes || 0) : Number(res.peakAvgGb || 0) * 1073741824;
             const avgDailyTotalBytesVal = res.avgDailyTotalBytes !== undefined ? Number(res.avgDailyTotalBytes || 0) : Number(res.avgDailyTotalGb || 0) * 1073741824;
             const peakBytesVal = res.peakBytes !== undefined ? Number(res.peakBytes || 0) : Number(res.peakGb || 0) * 1073741824;
             const totalBytesVal = res.totalBytes !== undefined ? Number(res.totalBytes || 0) : Number(res.totalGb || 0) * 1073741824;
+            const totalBilledVal = Number(res.totalBilledBytes || totalBytesVal);
 
             const days = Number(res.daysCount || 0);
             const peakBadge = document.getElementById('peak-hour-badge');
             if (days === 0) {
                 peakBadge.textContent = '暂无峰值数据';
-            } else if (currentMode === 'day') {
+            } else if (isSingleDay) {
                 const hStr = String(res.peakTotalHour ?? 0).padStart(2, '0') + ':00';
                 peakBadge.textContent = `当日高峰 ${hStr} (${formatAnalyticsBytesAuto(peakBytesVal)}) · 当日总计 ${formatAnalyticsBytesAuto(totalBytesVal)}`;
             } else if (isAvg) {
@@ -1713,25 +2289,45 @@
                 peakBadge.textContent = `累计高峰 ${hStr} (${formatAnalyticsBytesAuto(peakBytesVal)}) · ${days} 天总计 ${formatAnalyticsBytesAuto(totalBytesVal)}`;
             }
 
+            const rateBadge = document.getElementById('traffic-rate-badge');
+            if (rateBadge) {
+                rateBadge.textContent = totalBytesVal > 0
+                    ? `实际 ${formatAnalyticsBytesAuto(totalBytesVal)} · 计费 ${formatAnalyticsBytesAuto(totalBilledVal)} (${Number(res.avgTrafficRate || 1).toFixed(2)}x)`
+                    : '暂无倍率数据';
+            }
+
             const srcNote = document.getElementById('hourly-source-note');
             srcNote.textContent = res.hasFallback ? '含近期日志补全' : '每日快照';
 
             const hourLabels = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0') + ':00');
             const activeBytesArr = isAvg ? avgBytesArr : totBytesArr;
+            const activeBilledArr = isAvg ? avgBilledArr : totBilledArr;
+            const hasDiff = activeBytesArr.some((v, idx) => Math.abs(v - (activeBilledArr[idx] || 0)) > 1024);
 
             renderZoomableChart('chart-hourly', hourLabels.length, slice => {
                 const mobile = isMobileView();
                 const slicedLabels = hourLabels.slice(slice.start, slice.end + 1);
                 const slicedBytes = activeBytesArr.slice(slice.start, slice.end + 1);
-                const scale = getAnalyticsSliceScale(slicedBytes);
-                const seriesData = slicedBytes.map(b => Number((b / scale.divisor).toFixed(4)));
+                const slicedBilled = activeBilledArr.slice(slice.start, slice.end + 1);
+                const scale = getAnalyticsSliceScale(hasDiff ? [...slicedBytes, ...slicedBilled] : slicedBytes);
+                const seriesList = [{
+                    name: isAvg ? '实际日均' : (isSingleDay ? '实际流量' : `实际累计 (${days}天)`),
+                    data: slicedBytes.map(b => Number((b / scale.divisor).toFixed(4)))
+                }];
+                if (hasDiff) {
+                    seriesList.push({
+                        name: isAvg ? '计费日均' : '计费扣量',
+                        data: slicedBilled.map(b => Number((b / scale.divisor).toFixed(4)))
+                    });
+                }
 
                 return {
                     chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                    plotOptions: { bar: { columnWidth: mobile ? '65%' : '60%', borderRadius: 2 } },
+                    plotOptions: { bar: { columnWidth: hasDiff ? '72%' : (mobile ? '65%' : '60%'), borderRadius: 2 } },
                     dataLabels: { enabled: false },
-                    series: [{ name: isAvg ? '日均流量' : `累计流量 (${days}天)`, data: seriesData }],
-                    colors: ['#f76707'],
+                    series: seriesList,
+                    colors: hasDiff ? ['#f76707', '#206bc4'] : ['#f76707'],
+                    legend: { show: hasDiff, position: 'top', horizontalAlign: 'right' },
                     grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
                     xaxis: buildTimeXAxis(slicedLabels, true),
                     yaxis: buildTrafficAxisConfig(scale, mobile),
@@ -1740,10 +2336,10 @@
                         y: {
                             formatter: (v, opt) => {
                                 const realIndex = slice.start + opt.dataPointIndex;
-                                if (currentMode === 'day') {
-                                    return `时段流量 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])}`;
+                                if (isSingleDay) {
+                                    return `实际 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])} · 计费 ${formatAnalyticsBytesAuto(totBilledArr[realIndex])}`;
                                 }
-                                return `日均 ${formatAnalyticsBytesAuto(avgBytesArr[realIndex])}/时 · ${days}天累计 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])}`;
+                                return `日均实际 ${formatAnalyticsBytesAuto(avgBytesArr[realIndex])}/时 · 累计 ${formatAnalyticsBytesAuto(totBytesArr[realIndex])}（计费 ${formatAnalyticsBytesAuto(totBilledArr[realIndex])}）`;
                             }
                         }
                     },
@@ -1752,60 +2348,166 @@
             });
         }
 
-        document.getElementById('btn-hourly-avg')?.addEventListener('click', () => {
-            hourlyDisplayMode = 'avg';
-            renderHourlyChart();
+        function renderClientsCard() {
+            const res = cachedTrafficData;
+            if (!res) return;
+
+            setToggleGroup(clientDimension === 'os' ? 'btn-client-dim-os' : 'btn-client-dim-app', ['btn-client-dim-app', 'btn-client-dim-os']);
+            setToggleGroup(clientDedupMode === 'daily' ? 'btn-client-dedup-daily' : 'btn-client-dedup-period', ['btn-client-dedup-period', 'btn-client-dedup-daily']);
+
+            let items = [];
+            let unit = clientDedupMode === 'daily' ? '人次' : '人';
+            if (clientDimension === 'os') {
+                items = clientDedupMode === 'daily' ? (res.osDaily || []) : (res.osPeriod || []);
+            } else {
+                items = clientDedupMode === 'daily' ? (res.clients || []) : (res.clientsPeriod || []);
+            }
+
+            const noteEl = document.getElementById('client-dedup-note');
+            if (clientDedupMode === 'period' && items.length === 0) {
+                const fallbackItems = clientDimension === 'os' ? (res.osDaily || []) : (res.clients || []);
+                if (fallbackItems.length > 0) {
+                    items = fallbackItems;
+                    unit = '人次(归档)';
+                }
+            }
+            if (noteEl) {
+                noteEl.textContent = clientDedupMode === 'period'
+                    ? (res.subWindowTruncated ? `期间唯一用户（仅最近 ${res.subRetainedDays} 天保留日志）` : '按所选时期唯一用户去重')
+                    : '按每日去重人数累加（含历史快照）';
+            }
+
+            renderDonutChart('chart-clients', items.map(c => c.name), items.map(c => c.count), null, unit, false);
+
+            const unknownUas = res.unknownUas || [];
+            const uBtn = document.getElementById('btn-toggle-unknown-ua');
+            if (uBtn) {
+                uBtn.classList.toggle('d-none', unknownUas.length === 0);
+                uBtn.textContent = `未知UA (${unknownUas.length})`;
+            }
+            document.getElementById('tbl-unknown-uas').innerHTML = unknownUas.length === 0
+                ? '<tr><td colspan="2" class="text-center text-secondary py-2">无未识别 UA</td></tr>'
+                : unknownUas.map(u => `<tr>
+                    <td class="text-break small"><code>${escHtml(u.ua)}</code> <span class="text-secondary">(${escHtml(u.type)})</span></td>
+                    <td class="text-end text-nowrap small">${u.users}人 / ${u.requests}次</td>
+                </tr>`).join('');
+        }
+
+        function renderNodesTable() {
+            const ns = cachedNodeData || {};
+            const nodes = ns.nodes || [];
+            const visible = showAllNodes ? nodes : nodes.slice(0, 20);
+            const btn = document.getElementById('btn-toggle-all-nodes');
+            if (btn) {
+                btn.classList.toggle('d-none', nodes.length <= 20);
+                btn.textContent = showAllNodes ? '仅看 Top 20' : `展开全部 (${nodes.length})`;
+            }
+            document.getElementById('tbl-nodes').innerHTML = visible.length === 0
+                ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无启用节点</td></tr>'
+                : visible.map(n => {
+                    const dot = n.online_status === 1 ? 'bg-green' : (n.online_status === 0 ? 'bg-orange' : 'bg-red');
+                    const pct = n.usage_percent;
+                    const barCls = pct !== null && pct >= 90 ? 'bg-red' : (pct !== null && pct >= 80 ? 'bg-orange' : 'bg-blue');
+                    const pctHtml = pct === null
+                        ? '<span class="text-secondary small">不限额</span>'
+                        : `<div class="d-flex align-items-center gap-2"><div class="progress progress-sm flex-fill"><div class="progress-bar ${barCls}" style="width:${Math.min(100, pct)}%"></div></div><span class="small">${pct}%</span></div>`;
+                    const blockBadge = n.gfw_block ? '<span class="badge bg-red-lt ms-1">被墙</span>' : '';
+                    const remarkHtml = n.remark ? `<div class="text-secondary small text-truncate" style="max-width:220px;" title="${escHtml(n.remark)}">${escHtml(n.remark)}</div>` : '';
+                    return `<tr>
+                        <td><span class="status-dot ${dot} me-1"></span><a href="/admin/node/${n.id}/edit">${escHtml(n.name)}</a>${blockBadge}${remarkHtml}</td>
+                        <td><span class="badge bg-secondary-lt me-1">组${n.node_group ?? 0}</span><span class="badge bg-blue-lt">${escHtml(n.protocol)}</span></td>
+                        <td class="text-end">${n.online_user}</td>
+                        <td class="text-end text-nowrap">${Number(n.used_gb).toFixed(2)} / ${n.limit_gb > 0 ? Number(n.limit_gb).toFixed(0) + ' GB' : '∞'}</td>
+                        <td>${pctHtml}</td>
+                    </tr>`;
+                }).join('');
+        }
+
+        document.getElementById('btn-hourly-avg')?.addEventListener('click', () => { hourlyDisplayMode = 'avg'; renderHourlyChart(); });
+        document.getElementById('btn-hourly-total')?.addEventListener('click', () => { hourlyDisplayMode = 'total'; renderHourlyChart(); });
+        document.getElementById('btn-client-dim-app')?.addEventListener('click', () => { clientDimension = 'app'; renderClientsCard(); });
+        document.getElementById('btn-client-dim-os')?.addEventListener('click', () => { clientDimension = 'os'; renderClientsCard(); });
+        document.getElementById('btn-client-dedup-period')?.addEventListener('click', () => { clientDedupMode = 'period'; renderClientsCard(); });
+        document.getElementById('btn-client-dedup-daily')?.addEventListener('click', () => { clientDedupMode = 'daily'; renderClientsCard(); });
+        document.getElementById('btn-toggle-unknown-ua')?.addEventListener('click', () => {
+            document.getElementById('wrap-unknown-uas')?.classList.toggle('d-none');
         });
-        document.getElementById('btn-hourly-total')?.addEventListener('click', () => {
-            hourlyDisplayMode = 'total';
-            renderHourlyChart();
+        document.getElementById('btn-toggle-all-nodes')?.addEventListener('click', () => {
+            showAllNodes = !showAllNodes;
+            renderNodesTable();
         });
 
         async function loadTrafficTab() {
             const key = getPeriodKey();
             try {
-                const res = await fetch(`/admin/analytics/ajax?type=traffic_clients&${buildQuery()}`).then(r => r.json());
-                const nodeRes = await fetch(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`).then(r => r.json());
+                const [res, nodeRes] = await Promise.all([
+                    fetch(`/admin/analytics/ajax?type=traffic_clients&${buildQuery()}`).then(r => r.json()),
+                    fetch(`/admin/analytics/ajax?type=node_retention&${buildQuery()}`).then(r => r.json()),
+                ]);
 
                 cachedTrafficData = res;
+                cachedRetentionData = nodeRes;
+                cachedNodeData = nodeRes.nodeStats || {};
+
                 renderHourlyChart();
+                renderClientsCard();
 
-                const clients = res.clients || [];
-                renderDonutChart('chart-clients', clients.map(c => c.name), clients.map(c => c.count), null, '人次', false);
+                const windowNote = res.trafficWindowTruncated
+                    ? `仅含近保留期 (${res.trafficWindowStart} ~ ${res.trafficWindowEnd})`
+                    : `${res.trafficWindowStart || ''} ~ ${res.trafficWindowEnd || ''}`;
+                document.getElementById('top-traffic-note').textContent = windowNote;
+                document.getElementById('class-eff-note').textContent = res.trafficWindowTruncated ? '用流基于保留日志，营收为完整周期' : '实际成本 vs 计费效率';
 
-                const ns = nodeRes.nodeStats || {};
+                const topUsers = res.topTrafficUsers || [];
+                document.getElementById('tbl-top-traffic-users').innerHTML = topUsers.length === 0
+                    ? '<tr><td colspan="5" class="text-center text-secondary py-3">期间暂无用户耗流记录</td></tr>'
+                    : topUsers.map(u => `<tr>
+                        <td><a href="/admin/user/${u.user_id}/edit">${escHtml(u.user_name)}</a><div class="text-secondary small">${escHtml(u.email)}</div></td>
+                        <td><span class="badge bg-azure-lt">Lv.${u.class}</span></td>
+                        <td class="text-end text-nowrap">${formatAnalyticsBytesAuto(u.raw_bytes)}</td>
+                        <td class="text-end text-nowrap fw-medium">${formatAnalyticsBytesAuto(u.billed_bytes)}</td>
+                        <td class="text-end">${u.usage_percent === null ? '∞' : u.usage_percent + '%'}</td>
+                    </tr>`).join('');
+
+                const classEff = res.classTrafficEfficiency || [];
+                document.getElementById('tbl-class-efficiency').innerHTML = classEff.length === 0
+                    ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无等级效能数据</td></tr>'
+                    : classEff.map(c => `<tr>
+                        <td><span class="badge bg-azure-lt">Lv.${escHtml(c.class)}</span></td>
+                        <td class="text-end text-nowrap">${c.total_users} / ${c.active_users}</td>
+                        <td class="text-end text-nowrap">${Number(c.avg_raw_gb).toFixed(1)} / ${Number(c.avg_billed_gb).toFixed(1)} GB</td>
+                        <td class="text-end text-nowrap">¥${Number(c.revenue || 0).toFixed(2)}</td>
+                        <td class="text-end text-nowrap">${c.revenue_per_gb === null ? '—' : '¥' + Number(c.revenue_per_gb).toFixed(2)}</td>
+                    </tr>`).join('');
+
+                const ns = cachedNodeData;
                 const sum = ns.summary || {};
                 document.getElementById('node-summary-badges').innerHTML = `
                     <span class="badge bg-green-lt">在线 ${sum.onlineNodes || 0}/${sum.totalNodes || 0}</span>
-                    <span class="badge bg-blue-lt">在线连接 ${sum.totalOnlineUsers || 0}</span>
-                    <span class="badge bg-orange-lt">近限额(≥80%) ${sum.nearLimitCount || 0}</span>
-                    <span class="badge bg-secondary-lt">闲置零流量 ${sum.idleNodesCount || 0}</span>
+                    <span class="badge bg-red-lt">离线 ${sum.offlineNodes || 0} · 被墙 ${sum.blockedNodes || 0}</span>
+                    <span class="badge bg-blue-lt">连接 ${sum.totalOnlineUsers || 0}</span>
+                    <span class="badge bg-orange-lt">近限额 ${sum.nearLimitCount || 0}</span>
+                    <span class="badge bg-secondary-lt">闲置 ${sum.idleNodesCount || 0}${sum.hiddenNodes ? ' · 隐藏 ' + sum.hiddenNodes : ''}</span>
                 `;
 
                 const protocols = ns.protocols || [];
                 renderDonutChart('chart-protocols', protocols.map(p => p.protocol), protocols.map(p => p.used_gb), protocols.map(p => p.nodes), '节点', false, ' GB');
 
-                const nodes = ns.nodes || [];
-                document.getElementById('tbl-nodes').innerHTML = nodes.length === 0
-                    ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无启用节点</td></tr>'
-                    : nodes.map(n => {
-                        const dot = n.online_status === 1 ? 'bg-green' : (n.online_status === 0 ? 'bg-orange' : 'bg-red');
-                        const pct = n.usage_percent;
-                        const barCls = pct !== null && pct >= 90 ? 'bg-red' : (pct !== null && pct >= 80 ? 'bg-orange' : 'bg-blue');
-                        const pctHtml = pct === null
-                            ? '<span class="text-secondary small">不限额</span>'
-                            : `<div class="d-flex align-items-center gap-2"><div class="progress progress-sm flex-fill"><div class="progress-bar ${barCls}" style="width:${Math.min(100, pct)}%"></div></div><span class="small">${pct}%</span></div>`;
-                        return `<tr>
-                            <td><span class="status-dot ${dot} me-1"></span><a href="/admin/node/${n.id}/edit">${escHtml(n.name)}</a></td>
-                            <td><span class="badge bg-blue-lt">${escHtml(n.protocol)}</span></td>
-                            <td class="text-end">${n.online_user}</td>
-                            <td class="text-end text-nowrap">${Number(n.used_gb).toFixed(2)} / ${n.limit_gb > 0 ? Number(n.limit_gb).toFixed(0) + ' GB' : '∞'}</td>
-                            <td>${pctHtml}</td>
-                        </tr>`;
-                    }).join('');
+                const nodeGroups = ns.nodeGroups || [];
+                document.getElementById('tbl-node-groups').innerHTML = nodeGroups.length === 0
+                    ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无分组数据</td></tr>'
+                    : nodeGroups.map(g => `<tr>
+                        <td>组 ${g.group}</td>
+                        <td class="text-end">${g.onlineNodes}/${g.nodes}</td>
+                        <td class="text-end ${g.blockedNodes > 0 ? 'text-danger fw-medium' : ''}">${g.blockedNodes}</td>
+                        <td class="text-end">${g.onlineUsers}</td>
+                        <td class="text-end text-nowrap">${Number(g.used_gb).toFixed(2)} GB</td>
+                    </tr>`).join('');
+
+                renderNodesTable();
 
                 loadedPeriod.traffic = key;
-                loadedPeriod.retention = key; // node_retention returns both node & retention data
+                loadedPeriod.retention = key;
                 renderRetentionData(nodeRes);
             } catch (err) {
                 console.error('Error loading traffic tab:', err);
@@ -1813,25 +2515,90 @@
         }
 
         // ── Tab 4: 留存与推广 ────────────────────────────────────────────
-        function renderRetentionData(nodeRes) {
-            const r = nodeRes.retention || {};
-            const ref = nodeRes.referrals || {};
-            const rs = ref.summary || {};
-
-            document.getElementById('ret-expiring-7d').textContent = (r.expiring7DaysCount || 0) + ' 人';
-            document.getElementById('ret-expiring-no-renew').textContent = `其中 ${r.expiringNoAutoRenewCount || 0} 人未开启自动续费`;
-            document.getElementById('ret-silent-paid').textContent = (r.silentPaidCount || 0) + ' 人';
-            document.getElementById('ret-ref-sales').textContent = '¥' + Number(rs.totalSales || 0).toFixed(2);
-            document.getElementById('ret-ref-detail').textContent = `${rs.orderCount || 0} 单 (${rs.invitedBuyers || 0} 人)，返利支出 ¥${Number(rs.totalReward || 0).toFixed(2)}`;
-
-            const expUsers = r.expiringUsers || [];
-            document.getElementById('tbl-expiring-users').innerHTML = expUsers.length === 0
+        function renderExpiringTable() {
+            const expUsers = cachedRetentionData?.retention?.expiringUsers || [];
+            const visible = showAllExpiring ? expUsers : expUsers.slice(0, 10);
+            const btn = document.getElementById('btn-toggle-expiring');
+            if (btn) {
+                btn.classList.toggle('d-none', expUsers.length <= 10);
+                btn.textContent = showAllExpiring ? '仅看前 10' : `展开全部 (${expUsers.length})`;
+            }
+            document.getElementById('tbl-expiring-users').innerHTML = visible.length === 0
                 ? '<tr><td colspan="4" class="text-center text-secondary py-3">未来 7 天暂无未续费到期用户</td></tr>'
-                : expUsers.map(u => `<tr>
+                : visible.map(u => `<tr>
                     <td><a href="/admin/user/${u.id}/edit">${escHtml(u.user_name)}</a><div class="text-secondary small">${escHtml(u.email)}</div></td>
                     <td><span class="badge bg-azure-lt">Lv.${u.class}</span></td>
                     <td class="small text-nowrap">${escHtml(u.class_expire)}</td>
                     <td class="text-end small">${u.last_use_days === null ? '从未' : u.last_use_days + ' 天前'}</td>
+                </tr>`).join('');
+        }
+
+        function renderRetentionActionTable() {
+            const r = cachedRetentionData?.retention || {};
+            const isExpiredSub = retActionMode === 'expired_sub';
+            setToggleGroup(isExpiredSub ? 'btn-ret-expired-sub' : 'btn-ret-never-used', ['btn-ret-expired-sub', 'btn-ret-never-used']);
+            document.getElementById('ret-action-title').textContent = isExpiredSub ? '高意向召回：已过期仍在拉订阅' : '新手流失风险：已付费从未使用';
+
+            const thead = document.getElementById('thead-ret-action');
+            const tbody = document.getElementById('tbl-ret-action');
+            if (isExpiredSub) {
+                thead.innerHTML = '<tr><th>用户</th><th>等级/过期日</th><th>最后拉订阅</th><th class="text-end">近7日次数</th></tr>';
+                const list = r.expiredSubUsers || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="4" class="text-center text-secondary py-3">近 7 天暂无已过期用户的订阅请求</td></tr>'
+                    : list.map(u => `<tr>
+                        <td><a href="/admin/user/${u.id}/edit">${escHtml(u.user_name)}</a><div class="text-secondary small">${escHtml(u.email)}</div></td>
+                        <td class="small"><span class="badge bg-secondary-lt">Lv.${u.class}</span> <span class="text-secondary">${escHtml(String(u.class_expire).slice(0, 10))}</span></td>
+                        <td class="small text-nowrap">${escHtml(u.last_sub_str)}</td>
+                        <td class="text-end fw-medium">${u.req_count} 次</td>
+                    </tr>`).join('');
+            } else {
+                thead.innerHTML = '<tr><th>用户</th><th>等级</th><th>到期时间</th><th class="text-end">注册时间</th></tr>';
+                const list = r.paidNeverUsedUsers || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="4" class="text-center text-secondary py-3">暂无已付费但从未使用用户</td></tr>'
+                    : list.map(u => `<tr>
+                        <td><a href="/admin/user/${u.id}/edit">${escHtml(u.user_name)}</a><div class="text-secondary small">${escHtml(u.email)}</div></td>
+                        <td><span class="badge bg-azure-lt">Lv.${u.class}</span></td>
+                        <td class="small text-nowrap">${escHtml(u.class_expire)}</td>
+                        <td class="text-end small text-nowrap">${escHtml(String(u.reg_date).slice(0, 10))}</td>
+                    </tr>`).join('');
+            }
+        }
+
+        document.getElementById('btn-toggle-expiring')?.addEventListener('click', () => { showAllExpiring = !showAllExpiring; renderExpiringTable(); });
+        document.getElementById('btn-ret-expired-sub')?.addEventListener('click', () => { retActionMode = 'expired_sub'; renderRetentionActionTable(); });
+        document.getElementById('btn-ret-never-used')?.addEventListener('click', () => { retActionMode = 'never_used'; renderRetentionActionTable(); });
+
+        function renderRetentionData(nodeRes) {
+            cachedRetentionData = nodeRes;
+            const r = nodeRes.retention || {};
+            const ref = nodeRes.referrals || {};
+            const rs = ref.summary || {};
+            const gc = nodeRes.giftCards || {};
+            const cohorts = nodeRes.cohorts || [];
+
+            document.getElementById('ret-expiring-7d').textContent = (r.expiring7DaysCount || 0) + ' 人';
+            document.getElementById('ret-expiring-no-renew').textContent = `其中 ${r.expiringNoAutoRenewCount || 0} 人未开启自动续费`;
+            document.getElementById('ret-silent-paid').textContent = (r.silentPaidCount || 0) + ' 人';
+            document.getElementById('ret-never-used').textContent = `其中已付费从未连接使用：${r.paidNeverUsedCount || 0} 人`;
+            document.getElementById('ret-expired-sub').textContent = (r.expiredSubCount || 0) + ' 人';
+
+            document.getElementById('ret-ref-sales').textContent = '¥' + Number(rs.totalSales || 0).toFixed(2);
+            document.getElementById('ret-ref-detail').textContent = `返利 ${rs.orderCount || 0} 单 (${rs.invitedBuyers || 0} 人)，支出 ¥${Number(rs.totalReward || 0).toFixed(2)}`;
+            document.getElementById('ret-giftcard-detail').textContent = `礼品卡期内核销 ${gc.usedCount || 0} 张 (¥${Number(gc.usedAmount || 0).toFixed(0)}) · 未用 ${gc.unusedCount || 0} 张 (¥${Number(gc.unusedAmount || 0).toFixed(0)})`;
+
+            renderExpiringTable();
+            renderRetentionActionTable();
+
+            document.getElementById('tbl-cohorts').innerHTML = cohorts.length === 0
+                ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无同期群数据</td></tr>'
+                : cohorts.map(c => `<tr>
+                    <td class="fw-medium">${escHtml(c.month)}</td>
+                    <td class="text-end">${c.regUsers}</td>
+                    <td class="text-end">${c.paidUsers} <span class="text-secondary small">(${Number(c.conversionRate).toFixed(1)}%)</span></td>
+                    <td class="text-end">${c.repeatBuyers} <span class="text-secondary small">(${Number(c.repeatRate).toFixed(1)}%)</span></td>
+                    <td class="text-end text-nowrap">¥${Number(c.totalLtv).toFixed(0)} <span class="text-secondary small">(¥${Number(c.avgLtv).toFixed(1)}/人)</span></td>
                 </tr>`).join('');
 
             const refs = ref.topReferrers || [];
@@ -1856,6 +2623,213 @@
             }
         }
 
+        // ── Tab 5: 安全与工单 ────────────────────────────────────────────
+        function renderSecurityDonut() {
+            const res = cachedSecurityData;
+            if (!res) return;
+            const isTickets = secDonutMode === 'tickets';
+            setToggleGroup(isTickets ? 'btn-sec-donut-tickets' : 'btn-sec-donut-sessions', ['btn-sec-donut-tickets', 'btn-sec-donut-sessions']);
+            if (isTickets) {
+                const list = res.tickets?.types || [];
+                renderDonutChart('chart-security-donut', list.map(x => x.label), list.map(x => x.count), null, '单', false);
+            } else {
+                const list = res.webSessions?.breakdown || [];
+                renderDonutChart('chart-security-donut', list.map(x => x.label), list.map(x => x.count), null, '个会话', false);
+            }
+        }
+
+        function renderSecurityDetailTable() {
+            const res = cachedSecurityData;
+            if (!res) return;
+            setToggleGroup('btn-sec-tbl-' + secTableMode, ['btn-sec-tbl-kicks', 'btn-sec-tbl-rules', 'btn-sec-tbl-bans', 'btn-sec-tbl-logins']);
+
+            const thead = document.getElementById('thead-sec-detail');
+            const tbody = document.getElementById('tbl-sec-detail');
+
+            if (secTableMode === 'rules') {
+                thead.innerHTML = '<tr><th>审计规则</th><th class="text-end">触发次数</th><th class="text-end">涉及用户</th></tr>';
+                const list = res.detect?.topRules || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="3" class="text-center text-secondary py-3">期间暂无审计规则命中明细</td></tr>'
+                    : list.map(r => `<tr>
+                        <td>${escHtml(r.name)} <span class="text-secondary small">#${r.rule_id}</span></td>
+                        <td class="text-end fw-medium">${r.hit_count}</td>
+                        <td class="text-end">${r.users} 人</td>
+                    </tr>`).join('');
+            } else if (secTableMode === 'bans') {
+                thead.innerHTML = '<tr><th>用户</th><th class="text-end">违规/累计</th><th class="text-end">封禁(分)</th><th class="text-end">时间</th></tr>';
+                const list = res.detect?.recentBans || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="4" class="text-center text-secondary py-3">期间暂无自动封禁记录</td></tr>'
+                    : list.map(b => `<tr>
+                        <td><a href="/admin/user/${b.user_id}/edit">${escHtml(b.user_name)}</a></td>
+                        <td class="text-end">${b.detect_number} / ${b.all_detect_number}</td>
+                        <td class="text-end">${b.ban_time}</td>
+                        <td class="text-end small text-nowrap">${escHtml(b.end_time_str)}</td>
+                    </tr>`).join('');
+            } else if (secTableMode === 'logins') {
+                thead.innerHTML = '<tr><th>异常登录 IP</th><th class="text-end">失败次数</th><th class="text-end">最近一次</th></tr>';
+                const list = res.loginSecurity?.topFailedIps || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="3" class="text-center text-secondary py-3">期间暂无登录失败记录</td></tr>'
+                    : list.map(ip => `<tr>
+                        <td><code>${escHtml(ip.ip)}</code></td>
+                        <td class="text-end text-danger fw-medium">${ip.fail_count}</td>
+                        <td class="text-end small text-nowrap">${escHtml(ip.last_time)}</td>
+                    </tr>`).join('');
+            } else {
+                thead.innerHTML = '<tr><th>用户</th><th>IP</th><th>节点</th><th class="text-end">踢出时间</th></tr>';
+                const list = res.ipSecurity?.recentKicks || [];
+                tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="4" class="text-center text-secondary py-3">期间暂无超IP被踢记录（近1日留存明细）</td></tr>'
+                    : list.map(k => `<tr>
+                        <td><a href="/admin/user/${k.user_id}/edit">${escHtml(k.user_name)}</a></td>
+                        <td><code>${escHtml(k.ip)}</code></td>
+                        <td class="small">${escHtml(k.node_name)}</td>
+                        <td class="text-end small text-nowrap">${escHtml(k.time_str)}</td>
+                    </tr>`).join('');
+            }
+        }
+
+        document.getElementById('btn-sec-donut-tickets')?.addEventListener('click', () => { secDonutMode = 'tickets'; renderSecurityDonut(); });
+        document.getElementById('btn-sec-donut-sessions')?.addEventListener('click', () => { secDonutMode = 'sessions'; renderSecurityDonut(); });
+        document.getElementById('btn-sec-tbl-kicks')?.addEventListener('click', () => { secTableMode = 'kicks'; renderSecurityDetailTable(); });
+        document.getElementById('btn-sec-tbl-rules')?.addEventListener('click', () => { secTableMode = 'rules'; renderSecurityDetailTable(); });
+        document.getElementById('btn-sec-tbl-bans')?.addEventListener('click', () => { secTableMode = 'bans'; renderSecurityDetailTable(); });
+        document.getElementById('btn-sec-tbl-logins')?.addEventListener('click', () => { secTableMode = 'logins'; renderSecurityDetailTable(); });
+
+        function renderSecurityData(res) {
+            cachedSecurityData = res;
+            const ip = res.ipSecurity || {};
+            const det = res.detect || {};
+            const lg = res.loginSecurity || {};
+            const tk = res.tickets || {};
+            const tr = res.trend || {};
+
+            document.getElementById('sec-kick-count').textContent = (ip.kickCountPeriod || 0) + ' 次踢出';
+            document.getElementById('sec-online-now').textContent = `当前实时活跃在线连接：${ip.activeOnlineNow || 0}`;
+            document.getElementById('sec-detect-hits').textContent = (det.hitsCount || 0) + ' 次触发';
+            document.getElementById('sec-detect-bans').textContent = `自动封禁：${det.bansCount || 0} 人次`;
+            document.getElementById('sec-login-fail-rate').textContent = Number(lg.failureRate || 0).toFixed(1) + '%';
+            document.getElementById('sec-login-detail').textContent = `总登录 ${lg.totalLogins || 0} · 失败 ${lg.failedLogins || 0} 次`;
+            document.getElementById('sec-ticket-backlog').textContent = (tk.backlogAdmin || 0) + ' 待回复';
+            document.getElementById('sec-ticket-detail').textContent = `待用户 ${tk.backlogUser || 0} · 期内新建 ${tk.periodTotal || 0} / 已关 ${tk.closedInPeriod || 0}`;
+
+            document.getElementById('sec-trend-note').textContent = currentMode === 'day' ? '24 小时分时统计' : '已按日归档持久化';
+            const xLabels = tr.labels || [];
+            renderZoomableChart('chart-security-trend', xLabels.length, slice => {
+                const mobile = isMobileView();
+                const slicedLabels = xLabels.slice(slice.start, slice.end + 1);
+                const kicksSlice = (tr.kicks || []).slice(slice.start, slice.end + 1);
+                const hitsSlice = (tr.detectHits || []).slice(slice.start, slice.end + 1);
+                return {
+                    chart: { type: 'line', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
+                    stroke: { curve: 'smooth', width: 2 },
+                    grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
+                    series: [
+                        { name: '超IP被踢', data: kicksSlice },
+                        { name: '审计命中', data: hitsSlice },
+                    ],
+                    colors: ['#f76707', '#d63939'],
+                    xaxis: buildTimeXAxis(slicedLabels, currentMode === 'day'),
+                    yaxis: buildIntAxisConfig([...kicksSlice, ...hitsSlice], mobile, v => Math.round(v)),
+                    tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 次' } },
+                    legend: { position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
+                    noData: { text: '暂无安全事件' }
+                };
+            }, 2);
+
+            renderSecurityDonut();
+            renderSecurityDetailTable();
+
+            const waiting = tk.waitingList || [];
+            document.getElementById('tbl-waiting-tickets').innerHTML = waiting.length === 0
+                ? '<tr><td colspan="4" class="text-center text-secondary py-3">当前无待管理员回复工单</td></tr>'
+                : waiting.map(w => `<tr>
+                    <td><a href="/admin/ticket/${w.id}/view">${escHtml(w.title || ('工单 #' + w.id))}</a></td>
+                    <td><a href="/admin/user/${w.user_id}/edit">${escHtml(w.user_name)}</a></td>
+                    <td><span class="badge bg-blue-lt">${escHtml(w.type)}</span></td>
+                    <td class="text-end small text-nowrap">${escHtml(w.time_str)}</td>
+                </tr>`).join('');
+        }
+
+        async function loadSecurityTab() {
+            const key = getPeriodKey();
+            try {
+                const res = await fetch(`/admin/analytics/ajax?type=security_tickets&${buildQuery()}`).then(r => r.json());
+                renderSecurityData(res);
+                loadedPeriod.security = key;
+            } catch (err) {
+                console.error('Error loading security tab:', err);
+            }
+        }
+
+        // ── CSV 导出 ─────────────────────────────────────────────────────
+        function exportAnalyticsCsv() {
+            const csvCell = v => {
+                const s = String(v ?? '');
+                return `"${s.replace(/"/g, '""')}"`;
+            };
+            const rows = [];
+            const periodStr = currentMode === 'day' ? currentDate : (currentMode === 'year' ? String(currentYear) : currentMonth);
+            rows.push(['运营分析导出', `模式: ${currentMode}`, `周期: ${periodStr}`, `当前分页: ${activeTab}`]);
+            rows.push([]);
+
+            if (cachedOverviewData?.siteData) {
+                const sd = cachedOverviewData.siteData;
+                const labels = currentMode === 'day' ? (sd.hours || []) : (currentMode === 'year' ? (sd.months || []) : (sd.dates || []));
+                rows.push(['时间点', '收入(¥)', '退款(¥)', '新增用户', '连接DAU', '未闲置存量', '签到人数', '实际流量(GB)', '计费流量(GB)']);
+                labels.forEach((lbl, i) => {
+                    rows.push([
+                        lbl,
+                        sd.income?.[i] ?? 0,
+                        sd.refundAmount?.[i] ?? 0,
+                        sd.newUsers?.[i] ?? 0,
+                        sd.activeTrafficUsers?.[i] ?? (sd.activeTrafficUsers?.[0] ?? 0),
+                        sd.activeUsers?.[i] ?? (sd.activeUsers?.[0] ?? 0),
+                        sd.checkinUsers?.[i] ?? (sd.checkinUsers?.[0] ?? 0),
+                        sd.trafficGb?.[i] ?? 0,
+                        sd.billedTrafficGb?.[i] ?? (sd.trafficGb?.[i] ?? 0),
+                    ]);
+                });
+                rows.push([]);
+            }
+
+            if (activeTab === 'revenue' && cachedRevenueData) {
+                rows.push(['支付网关', '发起次数', '成功单数', '成功率(%)', '净收(¥)']);
+                (cachedRevenueData.gateways || []).forEach(g => rows.push([g.gateway, g.attempts, g.count, g.successRate, g.amount]));
+                rows.push([]);
+                rows.push(['套餐周期', '单数', '营收(¥)']);
+                (cachedRevenueData.planCycles || []).forEach(c => rows.push([c.label, c.count, c.revenue]));
+            } else if (activeTab === 'traffic' && cachedTrafficData) {
+                rows.push(['耗流Top用户', '邮箱', '等级', '实际流量', '计费流量']);
+                (cachedTrafficData.topTrafficUsers || []).forEach(u => rows.push([u.user_name, u.email, u.class, formatAnalyticsBytesAuto(u.raw_bytes), formatAnalyticsBytesAuto(u.billed_bytes)]));
+                rows.push([]);
+                rows.push(['节点', '分组', '协议', '在线人数', '已用(GB)', '限额(GB)']);
+                (cachedNodeData?.nodes || []).forEach(n => rows.push([n.name, n.node_group, n.protocol, n.online_user, n.used_gb, n.limit_gb]));
+            } else if (activeTab === 'retention' && cachedRetentionData) {
+                rows.push(['注册同期群', '注册数', '首购人数', '首购率(%)', '复购人数', '复购率(%)', '总营收(¥)', '人均LTV(¥)']);
+                (cachedRetentionData.cohorts || []).forEach(c => rows.push([c.month, c.regUsers, c.paidUsers, c.conversionRate, c.repeatBuyers, c.repeatRate, c.totalLtv, c.avgLtv]));
+            } else if (activeTab === 'security' && cachedSecurityData) {
+                rows.push(['安全统计', '超IP被踢次数', cachedSecurityData.ipSecurity?.kickCountPeriod ?? 0, '审计触发', cachedSecurityData.detect?.hitsCount ?? 0, '封禁数', cachedSecurityData.detect?.bansCount ?? 0]);
+                rows.push(['待处理工单', '用户', '类型', '创建时间']);
+                (cachedSecurityData.tickets?.waitingList || []).forEach(w => rows.push([w.title, w.user_name, w.type, w.time_str]));
+            }
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `analytics-${currentMode}-${periodStr}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('btn-export-csv')?.addEventListener('click', exportAnalyticsCsv);
+
         // ── 切换控制 & 标签懒加载 ────────────────────────────────────────
         function loadActiveTab() {
             const key = getPeriodKey();
@@ -1868,16 +2842,23 @@
             if (activeTab === 'revenue' && loadedPeriod.revenue !== key) loadRevenueTab();
             if (activeTab === 'traffic' && loadedPeriod.traffic !== key) loadTrafficTab();
             if (activeTab === 'retention' && loadedPeriod.retention !== key) loadRetentionTab();
+            if (activeTab === 'security' && loadedPeriod.security !== key) loadSecurityTab();
         }
 
         function reloadAll() {
             Object.keys(loadedPeriod).forEach(k => { loadedPeriod[k] = ''; });
             cachedOverviewData = null;
+            cachedRevenueData = null;
+            cachedTrafficData = null;
+            cachedNodeData = null;
+            cachedRetentionData = null;
+            cachedSecurityData = null;
             clearAllZoomSlices();
+            syncUrlQuery();
             loadActiveTab();
         }
 
-        function switchMode(mode) {
+        function switchMode(mode, triggerReload = true) {
             currentMode = mode;
             const isDay   = mode === 'day';
             const isMonth = mode === 'month';
@@ -1895,7 +2876,7 @@
             document.getElementById('month-controls').classList.toggle('d-none', !isMonth);
             document.getElementById('year-controls').classList.toggle('d-none', !isYear);
             syncShortcutHighlights();
-            reloadAll();
+            if (triggerReload) reloadAll();
         }
 
         document.getElementById('btn-day').addEventListener('click', () => switchMode('day'));
@@ -1905,6 +2886,7 @@
         document.querySelectorAll('#analytics-tabs [data-bs-toggle="tab"]').forEach(tabEl => {
             tabEl.addEventListener('shown.bs.tab', e => {
                 activeTab = e.target.dataset.tab || 'overview';
+                syncUrlQuery();
                 loadActiveTab();
                 refreshVisibleChartsTheme(false);
             });
@@ -1978,25 +2960,36 @@
             }, 2);
         }
 
-        function renderAreaChart(id, name, labels, data, isBytes = false, forceAllXLabels = false) {
+        function renderMultiTrafficChart(id, labels, rawBytesInput, billedBytesInput, forceAllXLabels = false) {
             const safeLabels = Array.isArray(labels) ? labels : [];
-            const rawBytes = (Array.isArray(data) ? data : []).map(v => {
-                const n = Math.max(0, Number(v) || 0);
-                return isBytes ? n : n * 1073741824;
-            });
+            const rawBytes = (Array.isArray(rawBytesInput) ? rawBytesInput : []).map(v => Math.max(0, Number(v) || 0));
+            const billedBytes = (Array.isArray(billedBytesInput) ? billedBytesInput : []).map(v => Math.max(0, Number(v) || 0));
+            const hasDiff = billedBytes.length === rawBytes.length && rawBytes.some((v, idx) => Math.abs(v - (billedBytes[idx] || 0)) > 1024);
+
             renderZoomableChart(id, safeLabels.length, slice => {
                 const mobile = isMobileView();
                 const slicedLabels = safeLabels.slice(slice.start, slice.end + 1);
-                const slicedBytes = rawBytes.slice(slice.start, slice.end + 1);
-                const scale = getAnalyticsSliceScale(slicedBytes);
-                const seriesData = slicedBytes.map(b => Number((b / scale.divisor).toFixed(4)));
+                const slicedRaw = rawBytes.slice(slice.start, slice.end + 1);
+                const slicedBilled = billedBytes.slice(slice.start, slice.end + 1);
+                const scale = getAnalyticsSliceScale(hasDiff ? [...slicedRaw, ...slicedBilled] : slicedRaw);
+                const seriesList = [{
+                    name: '实际流量',
+                    data: slicedRaw.map(b => Number((b / scale.divisor).toFixed(4)))
+                }];
+                if (hasDiff) {
+                    seriesList.push({
+                        name: '计费扣量',
+                        data: slicedBilled.map(b => Number((b / scale.divisor).toFixed(4)))
+                    });
+                }
                 return {
                     chart: { type: 'area', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
                     stroke: { curve: 'smooth', width: 2 },
-                    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.45, opacityTo: 0.05, stops: [0, 90, 100] } },
+                    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05, stops: [0, 90, 100] } },
                     grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                    series: [{ name, data: seriesData }],
-                    colors: ['#f76707'],
+                    series: seriesList,
+                    colors: hasDiff ? ['#f76707', '#206bc4'] : ['#f76707'],
+                    legend: { show: hasDiff, position: 'top', horizontalAlign: mobile ? 'left' : 'right' },
                     xaxis: buildTimeXAxis(slicedLabels, forceAllXLabels),
                     yaxis: buildTrafficAxisConfig(scale, mobile),
                     tooltip: {
@@ -2004,7 +2997,8 @@
                         y: {
                             formatter: (v, opt) => {
                                 const realIdx = slice.start + opt.dataPointIndex;
-                                return formatAnalyticsBytesAuto(rawBytes[realIdx] ?? 0);
+                                const arr = opt.seriesIndex === 1 ? billedBytes : rawBytes;
+                                return formatAnalyticsBytesAuto(arr[realIdx] ?? 0);
                             }
                         }
                     },
@@ -2067,22 +3061,22 @@
             chartRenderers[id]();
         }
 
-        function renderActivitySnapshotBar(id, activeCount, checkinCount) {
-            const values = [Number(activeCount || 0), Number(checkinCount || 0)];
+        function renderActivitySnapshotBar(id, activeCount, dauCount, checkinCount) {
+            const values = [Number(activeCount || 0), Number(dauCount || 0), Number(checkinCount || 0)];
             chartRenderers[id] = () => {
                 const mobile = isMobileView();
                 destroyAndRender(id, {
                     chart: { type: 'bar', fontFamily: 'inherit', height: mobile ? 250 : 300, parentHeightOffset: 0, toolbar: { show: false } },
-                    plotOptions: { bar: { columnWidth: '35%', borderRadius: 4, distributed: true } },
+                    plotOptions: { bar: { columnWidth: '40%', borderRadius: 4, distributed: true } },
                     dataLabels: {
                         enabled: true,
                         formatter: v => (Number(v) > 0 ? Math.round(v) + ' 人' : ''),
                         dropShadow: { enabled: true, top: 0, left: 0, blur: 2, opacity: 0.45 }
                     },
                     series: [{ name: '人数', data: values }],
-                    colors: ['#206bc4', '#17a589'],
+                    colors: ['#206bc4', '#f76707', '#17a589'],
                     grid: { strokeDashArray: 4, padding: { top: -15, right: mobile ? 6 : 0, left: mobile ? 2 : 10, bottom: 0 } },
-                    xaxis: { categories: ['活跃用户', '当日签到'], labels: { style: { fontSize: mobile ? '11px' : '12px' } }, tooltip: { enabled: false } },
+                    xaxis: { categories: ['未闲置存量', '当日连接DAU', '当日签到'], labels: { style: { fontSize: mobile ? '11px' : '12px' } }, tooltip: { enabled: false } },
                     yaxis: buildIntAxisConfig(values, mobile, v => Math.round(v)),
                     legend: { show: false },
                     tooltip: { theme: 'dark', y: { formatter: v => Math.round(v) + ' 人' } },
@@ -2144,10 +3138,30 @@
         }
 
         // ── 初始化 ───────────────────────────────────────────────────────
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', reloadAll);
-        } else {
+        function bootAnalyticsPage() {
+            initStateFromUrl();
+            applyDate(currentDate, false);
+            applyMonth(currentMonth, false);
+            applyYear(currentYear, false);
+            switchMode(currentMode, false);
+
+            if (activeTab !== 'overview') {
+                const targetLink = document.querySelector(`#analytics-tabs a[data-tab="${activeTab}"]`);
+                const targetPane = document.getElementById('tab-' + activeTab);
+                if (targetLink && targetPane) {
+                    document.querySelectorAll('#analytics-tabs .nav-link').forEach(a => a.classList.remove('active'));
+                    document.querySelectorAll('.tab-content .tab-pane').forEach(p => p.classList.remove('active', 'show'));
+                    targetLink.classList.add('active');
+                    targetPane.classList.add('active', 'show');
+                }
+            }
             reloadAll();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootAnalyticsPage);
+        } else {
+            bootAnalyticsPage();
         }
         {/literal}
     </script>
