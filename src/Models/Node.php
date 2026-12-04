@@ -35,6 +35,7 @@ use const DNS_AAAA;
  * @property string $ipv4                    IPv4地址
  * @property string $ipv6                    IPv6地址
  * @property int    $node_group              节点群组
+ * @property string $remark                  节点备注
  * @property int    $online                  在线状态
  * @property int    $gfw_block               是否被GFW封锁
  * @property string $password                后端连接密码

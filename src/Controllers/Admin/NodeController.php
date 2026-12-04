@@ -19,6 +19,7 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use function htmlspecialchars;
 use function json_decode;
 use function json_encode;
+use function mb_substr;
 use function round;
 use function str_replace;
 use function trim;
@@ -229,6 +230,7 @@ final class NodeController extends BaseController
 
         $node->name = $name;
         $node->node_group = $request->getParam('node_group') ?? 0;
+        $node->remark = mb_substr((string) ($request->getParam('remark') ?? ''), 0, 1000);
         $node->server = $server;
         $node->traffic_rate = $request->getParam('traffic_rate') ?? 1;
         $node->is_dynamic_rate = $request->getParam('is_dynamic_rate') === 'true' ? 1 : 0;

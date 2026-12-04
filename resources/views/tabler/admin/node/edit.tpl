@@ -168,6 +168,12 @@
                                     <input id="node_group" type="text" class="form-control" value="{$node->node_group}">
                                 </div>
                             </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">备注</label>
+                                <div class="col">
+                                    <textarea id="remark" class="form-control" rows="2" maxlength="1000" placeholder="仅管理员可见">{$node->remark|default:''|escape}</textarea>
+                                </div>
+                            </div>
                             <div class="hr-text">
                                 <span>流量设置</span>
                             </div>
@@ -354,6 +360,7 @@
                 {foreach $update_field as $key}
                 {$key}: $('#{$key}').val(),
                 {/foreach}
+                remark: $('#remark').val(),
                 type: $("#type").is(":checked"),
                 is_dynamic_rate: $("#is_dynamic_rate").is(":checked"),
                 custom_config: JSON.stringify(editor.get()),
