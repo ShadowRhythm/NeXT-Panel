@@ -497,11 +497,12 @@ final class Analytics
                 $billedHours = $record->billed_usage !== null
                     ? json_decode((string) $record->billed_usage, true)
                     : null;
+                $hasBilled = is_array($billedHours) && count($billedHours) === 24;
                 $userRaw = 0;
                 $userBilled = 0;
                 for ($h = 0; $h < 24; $h++) {
                     $rb = (int) ($hours[$h] ?? 0);
-                    $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                    $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
                     $rawHourly[$h] += $rb;
                     $billedHourly[$h] += $bb;
                     $rawTotal += $rb;
@@ -684,7 +685,14 @@ final class Analytics
             $hourlyBytes = $usageDetail['rawHourly'];
         }
         $trafficGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $hourlyBytes);
-        $billedHourlyBytes = $usageDetail['billedTotal'] > 0 ? $usageDetail['billedHourly'] : $hourlyBytes;
+        if ($usageDetail['billedTotal'] > 0) {
+            $billedHourlyBytes = $usageDetail['billedHourly'];
+        } elseif ($stat !== null && (int) $stat->traffic > 0 && (int) ($stat->billed_traffic ?? 0) > 0) {
+            $ratio = (int) $stat->billed_traffic / (int) $stat->traffic;
+            $billedHourlyBytes = array_map(static fn (int $b): int => (int) round($b * $ratio), $hourlyBytes);
+        } else {
+            $billedHourlyBytes = $hourlyBytes;
+        }
         $billedTrafficGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $billedHourlyBytes);
 
         if ($stat !== null) {
@@ -1932,10 +1940,11 @@ final class Analytics
                     $billedHours = $record->billed_usage !== null
                         ? json_decode((string) $record->billed_usage, true)
                         : null;
+                    $hasBilled = is_array($billedHours) && count($billedHours) === 24;
                     $fallbackDates[$record->date] = true;
                     for ($h = 0; $h < 24; $h++) {
                         $rb = (int) ($hours[$h] ?? 0);
-                        $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                        $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
                         $hourlyBytes[$h] += $rb;
                         $hourlyBilledBytes[$h] += $bb;
                     }
@@ -2092,11 +2101,12 @@ final class Analytics
                         $billedHours = $record->billed_usage !== null
                             ? json_decode((string) $record->billed_usage, true)
                             : null;
+                        $hasBilled = is_array($billedHours) && count($billedHours) === 24;
                         $rawSum = 0;
                         $billedSum = 0;
                         for ($h = 0; $h < 24; $h++) {
                             $rb = (int) ($rawHours[$h] ?? 0);
-                            $bb = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $rb;
+                            $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
                             $rawSum += $rb;
                             $billedSum += $bb;
                         }
@@ -2457,41 +2467,35 @@ final class Analytics
             ];
         }
 
-        // 高意向召回：已过期 / 免费等级（class = 0 或 class_expire <= now），但近 7 天仍拉取过订阅的用户
+        // 高意向召回：直接在 SQL 层过滤已过期 / 免费等级（class = 0 或 class_expire <= now），避免活跃 VIP 占满前 N 名
         $subRecentCutoff = $now - 7 * 86400;
-        $subAgg = SubscribeLog::where('request_time', '>=', $subRecentCutoff)
-            ->groupBy('user_id')
-            ->selectRaw('user_id, COUNT(*) as req_count, MAX(request_time) as last_req')
+        $subRows = SubscribeLog::query()
+            ->join('user', 'user.id', '=', 'subscribe_log.user_id')
+            ->where('subscribe_log.request_time', '>=', $subRecentCutoff)
+            ->where(static function ($q) use ($nowStr): void {
+                $q->where('user.class', 0)
+                    ->orWhere('user.class_expire', '<=', $nowStr);
+            })
+            ->groupBy('user.id', 'user.user_name', 'user.email', 'user.class', 'user.class_expire')
+            ->selectRaw(
+                'user.id, user.user_name, user.email, user.class, user.class_expire, '
+                . 'COUNT(*) as req_count, MAX(subscribe_log.request_time) as last_req'
+            )
             ->orderByDesc('req_count')
-            ->limit(200)
+            ->limit(20)
             ->get();
 
-        $subUserMap = self::loadUserMap(
-            $subAgg->pluck('user_id')->all(),
-            ['id', 'user_name', 'email', 'class', 'class_expire', 'last_use_time']
-        );
         $expiredSubUsers = [];
-        foreach ($subAgg as $row) {
-            $u = $subUserMap[(int) $row->user_id] ?? null;
-            if ($u === null) {
-                continue;
-            }
-            $isExpiredOrFree = (int) $u->class === 0 || (string) $u->class_expire <= $nowStr;
-            if (! $isExpiredOrFree) {
-                continue;
-            }
+        foreach ($subRows as $row) {
             $expiredSubUsers[] = [
-                'id'           => (int) $u->id,
-                'user_name'    => (string) $u->user_name,
-                'email'        => (string) $u->email,
-                'class'        => (int) $u->class,
-                'class_expire' => (string) $u->class_expire,
+                'id'           => (int) $row->id,
+                'user_name'    => (string) $row->user_name,
+                'email'        => (string) $row->email,
+                'class'        => (int) $row->class,
+                'class_expire' => (string) $row->class_expire,
                 'req_count'    => (int) $row->req_count,
                 'last_sub_str' => date('Y-m-d H:i', (int) $row->last_req),
             ];
-            if (count($expiredSubUsers) >= 20) {
-                break;
-            }
         }
 
         return [

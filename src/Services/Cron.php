@@ -33,24 +33,34 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use Throwable;
+use function array_chunk;
 use function array_fill;
 use function array_merge;
 use function array_sum;
 use function array_unique;
 use function count;
 use function date;
+use function fclose;
 use function file_exists;
+use function fopen;
+use function fread;
 use function in_array;
 use function is_array;
+use function is_object;
+use function is_resource;
 use function json_decode;
 use function json_encode;
 use function max;
 use function mb_substr;
 use function min;
+use function rename;
 use function round;
 use function str_replace;
+use function strlen;
 use function strtotime;
 use function time;
+use function unlink;
+use function unpack;
 use const PHP_EOL;
 
 final class Cron
@@ -391,10 +401,12 @@ final class Cron
         }
 
         if (! empty($expiredUserIds)) {
-            Order::whereIn('user_id', $expiredUserIds)
-                ->whereIn('product_type', ['time', 'tabp'])
-                ->where('status', 'activated')
-                ->update(['status' => 'expired', 'auto_renew' => 0, 'update_time' => time()]);
+            foreach (array_chunk($expiredUserIds, 500) as $chunk) {
+                Order::whereIn('user_id', $chunk)
+                    ->whereIn('product_type', ['time', 'tabp'])
+                    ->where('status', 'activated')
+                    ->update(['status' => 'expired', 'auto_renew' => 0, 'update_time' => time()]);
+            }
         }
 
         echo Tools::toDateTime(time()) . ' 付费用户过期检测完成' . PHP_EOL;
@@ -434,11 +446,15 @@ final class Cron
 
                 if (Tools::isEmail($email_queue->to_email)) {
                     try {
+                        $mailVars = json_decode((string) $email_queue->array);
+                        if (! is_array($mailVars) && ! is_object($mailVars)) {
+                            $mailVars = [];
+                        }
                         Mail::send(
                             $email_queue->to_email,
                             $email_queue->subject,
                             $email_queue->template,
-                            json_decode($email_queue->array)
+                            $mailVars
                         );
                         $email_queue->delete();
                     } catch (Throwable $e) {
@@ -1023,11 +1039,11 @@ final class Cron
 
     public static function removeInactiveUserLinkAndInvite(): void
     {
-        $inactive_user_ids = (new User())->where('is_inactive', 1)->pluck('id');
+        $inactive_user_ids = (new User())->where('is_inactive', 1)->pluck('id')->all();
 
-        if ($inactive_user_ids->isNotEmpty()) {
-            Link::whereIn('userid', $inactive_user_ids)->delete();
-            InviteCode::whereIn('user_id', $inactive_user_ids)->delete();
+        foreach (array_chunk($inactive_user_ids, 500) as $chunk) {
+            Link::whereIn('userid', $chunk)->delete();
+            InviteCode::whereIn('user_id', $chunk)->delete();
         }
 
         echo Tools::toDateTime(time()) . ' Successfully removed inactive user\'s Link and Invite' . PHP_EOL;
@@ -1110,10 +1126,17 @@ final class Cron
     {
         $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 day', $today), $today])->get();
+            ->where('datetime', '>=', strtotime('-1 day', $today))
+            ->where('datetime', '<', $today)
+            ->get();
 
         if (count($paylists) > 0) {
-            $userNames = User::whereIn('id', $paylists->pluck('userid'))->pluck('user_name', 'id');
+            $userNames = [];
+            foreach (array_chunk($paylists->pluck('userid')->unique()->all(), 500) as $chunk) {
+                foreach (User::whereIn('id', $chunk)->pluck('user_name', 'id') as $uid => $name) {
+                    $userNames[$uid] = $name;
+                }
+            }
             $text_html = '<table><tr><td>金额</td><td>用户ID</td><td>用户名</td><td>充值时间</td></tr>';
 
             foreach ($paylists as $paylist) {
@@ -1165,7 +1188,8 @@ final class Cron
     {
         $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 week', $today), $today])
+            ->where('datetime', '>=', strtotime('-1 week', $today))
+            ->where('datetime', '<', $today)
             ->get();
 
         $text_html = '<br>上周总收入笔数：' . count($paylists) . '<br>上周总收入金额：' . $paylists->sum('total');
@@ -1188,7 +1212,8 @@ final class Cron
     {
         $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 month', $today), $today])
+            ->where('datetime', '>=', strtotime('-1 month', $today))
+            ->where('datetime', '<', $today)
             ->get();
 
         $text_html = '<br>上月总收入笔数：' . count($paylists) . '<br>上月总收入金额：' . $paylists->sum('total');
@@ -1401,11 +1426,12 @@ final class Cron
                 $billedHours = $record->billed_usage !== null
                     ? json_decode((string) $record->billed_usage, true)
                     : null;
+                $hasBilled = is_array($billedHours) && count($billedHours) === 24;
                 $userRaw = 0;
                 $userBilled = 0;
                 for ($h = 0; $h < 24; $h++) {
                     $bytes = (int) ($hours[$h] ?? 0);
-                    $billedBytes = is_array($billedHours) ? (int) ($billedHours[$h] ?? 0) : $bytes;
+                    $billedBytes = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $bytes;
                     $hourlyTraffic[$h] += $bytes;
                     $traffic += $bytes;
                     $billedTraffic += $billedBytes;
@@ -1475,19 +1501,29 @@ final class Cron
             'headers'         => ['User-Agent' => 'SSPanel-UIM/qqwry-ipdb-updater'],
         ]);
 
+        $fp = null;
         try {
             $client->get($url, ['sink' => $tmp]);
 
             $fp = @fopen($tmp, 'rb');
             if ($fp === false) {
-                throw new \Exception('Cannot open downloaded file.');
+                throw new Exception('Cannot open downloaded file.');
             }
-            $metaLen = unpack('N', fread($fp, 4))[1] ?? 0;
-            $meta    = json_decode(fread($fp, $metaLen), true);
+            $header = fread($fp, 4);
+            if ($header === false || strlen($header) !== 4) {
+                throw new Exception('Truncated ipdb header.');
+            }
+            $metaLen = (int) (unpack('N', $header)[1] ?? 0);
+            if ($metaLen <= 0 || $metaLen > 1048576) {
+                throw new Exception('Invalid ipdb metadata length.');
+            }
+            $metaRaw = fread($fp, $metaLen);
+            $meta    = $metaRaw !== false ? json_decode($metaRaw, true) : null;
             fclose($fp);
+            $fp = null;
 
-            if (! isset($meta['node_count'], $meta['fields'])) {
-                throw new \Exception('Not a valid ipdb file.');
+            if (! is_array($meta) || ! isset($meta['node_count'], $meta['fields'])) {
+                throw new Exception('Not a valid ipdb file.');
             }
 
             if (file_exists($dest)) {
@@ -1500,7 +1536,10 @@ final class Cron
             $p = $ref->getProperty('instance');
             $p->setAccessible(true);
             $p->setValue(null, null);
-        } catch (\Exception $e) {
+        } catch (Throwable $e) {
+            if (is_resource($fp)) {
+                fclose($fp);
+            }
             if (file_exists($tmp)) {
                 @unlink($tmp);
             }

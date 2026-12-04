@@ -1057,4 +1057,42 @@ final class AnalyticsTest extends TestCase
         $this->assertSame(1, $health['emailPendingCount']);
         $this->assertTrue($health['hasIssue']);
     }
+
+    public function testAggregateDailyStatFallsBackToRawWhenBilledUsageEmptyAndScalesHistoricalDay(): void
+    {
+        $yesterday = date('Y-m-d', strtotime('-1 day'));
+        $rawHours = array_fill(0, 24, 0);
+        $rawHours[8] = 2 * (1024 ** 3);
+        HourlyUsage::query()->create([
+            'user_id'      => 1,
+            'date'         => $yesterday,
+            'usage'        => json_encode($rawHours),
+            'billed_usage' => '{}',
+        ]);
+
+        (new Cron())->aggregateDailyStat();
+
+        $stat = SiteDailyStat::where('date', $yesterday)->first();
+        $this->assertNotNull($stat);
+        $this->assertSame(2 * (1024 ** 3), (int) $stat->traffic);
+        $this->assertSame(2 * (1024 ** 3), (int) $stat->billed_traffic);
+
+        // Older date beyond hourly_usage retention still scales hourly billed curve proportionally
+        $oldDate = date('Y-m-d', strtotime('-15 days'));
+        $oldHours = array_fill(0, 24, 0);
+        $oldHours[12] = 1024 ** 3;
+        SiteDailyStat::query()->create([
+            'date'            => $oldDate,
+            'traffic'         => 1024 ** 3,
+            'billed_traffic'  => 2 * (1024 ** 3),
+            'hourly_traffic'  => json_encode($oldHours),
+            'class_snapshot'  => '{}',
+            'client_snapshot' => '{}',
+        ]);
+
+        $day = Analytics::getSiteDailyStats($oldDate);
+        $this->assertSame(1.0, $day['trafficGb'][12]);
+        $this->assertSame(2.0, $day['billedTrafficGb'][12]);
+        $this->assertSame(2.0, $day['summary']['billedTrafficGb']);
+    }
 }

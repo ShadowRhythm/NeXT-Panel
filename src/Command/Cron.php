@@ -98,6 +98,12 @@ EOL;
             // 立即记录执行时间锁定当天，确保每天只触发一次，彻底杜绝非设置时间重复执行
             Config::set('last_daily_job_time', time());
             $this->failedDailyJobs = [];
+            $dailyJobCompleted = false;
+            register_shutdown_function(static function () use (&$dailyJobCompleted): void {
+                if (! $dailyJobCompleted) {
+                    Config::set('last_daily_job_status', 'aborted: daily job terminated unexpectedly');
+                }
+            });
 
             $this->runDailyJob('reset-node-bandwidth', static fn () => $jobs->resetNodeBandwidth());
             $this->runDailyJob('reset-free-user-bandwidth', static fn () => $jobs->resetFreeUserBandwidth());
@@ -147,44 +153,57 @@ EOL;
                     error_log('Failed to notify admin of daily job error: ' . $e->getMessage());
                 }
             }
+
+            $dailyJobCompleted = true;
         }
 
-        // Daily finance report
+        // Daily finance report (within 00:xx hour window, idempotent per day)
         if (Config::obtain('enable_daily_finance_mail')
             && $hour === 0
-            && $minute === 0
+            && Config::obtain('last_finance_daily_date') !== $today
         ) {
+            Config::set('last_finance_daily_date', $today);
             $this->runJob('daily-finance-report', static fn () => $jobs->sendDailyFinanceMail());
         }
 
-        // Weekly finance report
+        // Weekly finance report (within Monday 00:xx hour window, idempotent per ISO week)
+        $currentWeek = date('o-W');
         if (Config::obtain('enable_weekly_finance_mail')
             && $hour === 0
-            && $minute === 0
             && date('w') === '1'
+            && Config::obtain('last_finance_weekly_week') !== $currentWeek
         ) {
+            Config::set('last_finance_weekly_week', $currentWeek);
             $this->runJob('weekly-finance-report', static fn () => $jobs->sendWeeklyFinanceMail());
         }
 
-        // Monthly finance report
+        // Monthly finance report (within 1st-of-month 00:xx hour window, idempotent per month)
+        $currentMonth = date('Y-m');
         if (Config::obtain('enable_monthly_finance_mail')
             && $hour === 0
-            && $minute === 0
             && date('d') === '01'
+            && Config::obtain('last_finance_monthly_month') !== $currentMonth
         ) {
+            Config::set('last_finance_monthly_month', $currentMonth);
             $this->runJob('monthly-finance-report', static fn () => $jobs->sendMonthlyFinanceMail());
         }
 
-        // Detect GFW
-        if (Config::obtain('enable_detect_gfw') && $minute === 0
+        $currentHourKey = date('Y-m-d H');
+
+        // Detect GFW (once per hour, resilient to skipped :00 ticks or offset crontabs)
+        if (Config::obtain('enable_detect_gfw')
+            && Config::obtain('last_detect_gfw_hour') !== $currentHourKey
         ) {
+            Config::set('last_detect_gfw_hour', $currentHourKey);
             $detect = new Detect();
             $this->runJob('detect-gfw', static fn () => $detect->gfw());
         }
 
-        // Detect ban
-        if (Config::obtain('enable_detect_ban') && $minute === 0
+        // Detect ban (once per hour, resilient to skipped :00 ticks or offset crontabs)
+        if (Config::obtain('enable_detect_ban')
+            && Config::obtain('last_detect_ban_hour') !== $currentHourKey
         ) {
+            Config::set('last_detect_ban_hour', $currentHourKey);
             $detect = new Detect();
             $this->runJob('detect-ban', static fn () => $detect->ban());
         }
