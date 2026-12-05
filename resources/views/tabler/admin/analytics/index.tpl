@@ -2,11 +2,54 @@
 
 {literal}
 <style>
+    .analytics-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem 1.25rem;
+        flex-wrap: wrap;
+    }
+
+    .analytics-mode-group {
+        order: 1;
+    }
+
+    .analytics-period-controls {
+        order: 2;
+    }
+
     .analytics-kpi-grid {
+        order: 3;
+        margin-left: auto;
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 0.75rem 1.5rem;
+        gap: 0.65rem 1.25rem;
+    }
+
+    .analytics-export-wrap {
+        order: 4;
+    }
+
+    .analytics-kpi-item {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.2rem 0.35rem;
+    }
+
+    .analytics-kpi-label {
+        font-size: 0.8125rem;
+        color: var(--tblr-secondary-color, #6c7a91);
+    }
+
+    .analytics-kpi-value {
+        font-weight: 600;
+    }
+
+    .analytics-kpi-sub {
+        font-size: 0.75rem;
+        color: var(--tblr-secondary-color, #6c7a91);
+        line-height: 1.35;
     }
 
     .badge-wrap {
@@ -83,25 +126,91 @@
     }
 
     @media (max-width: 767.98px) {
-        .analytics-kpi-grid {
+        .page-header {
+            margin-top: 0.75rem;
+            margin-bottom: 0;
+        }
+
+        .page-header .page-pretitle {
+            margin-top: 0.25rem !important;
+            margin-bottom: 0.5rem !important;
+        }
+
+        .analytics-toolbar {
+            gap: 0.625rem 0.75rem;
+        }
+
+        .analytics-mode-group {
+            order: 1;
+        }
+
+        .analytics-export-wrap {
+            order: 2;
+            margin-left: auto;
+        }
+
+        .analytics-period-controls {
+            order: 3;
             width: 100%;
+            gap: 0.375rem !important;
+        }
+
+        .analytics-kpi-grid {
+            order: 4;
+            width: 100%;
+            margin-left: 0 !important;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 0.5rem 0.75rem;
-            padding-top: 0.5rem;
+            gap: 0.5rem;
+            padding-top: 0.625rem;
             border-top: 1px solid var(--tblr-border-color-translucent, rgba(0, 0, 0, 0.08));
         }
 
-        .analytics-kpi-grid > div {
+        .analytics-kpi-item {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            gap: 0.15rem;
             min-width: 0;
+            padding: 0.5rem 0.625rem;
+            border-radius: 6px;
+            background: var(--tblr-bg-surface-secondary, rgba(98, 105, 118, 0.06));
         }
 
-        .analytics-kpi-grid > div:first-child {
+        [data-bs-theme="dark"] .analytics-kpi-item {
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .analytics-kpi-item--income {
             grid-column: 1 / -1;
-            display: flex;
+            flex-direction: row;
             flex-wrap: wrap;
             align-items: center;
-            gap: 0.25rem;
+            gap: 0.25rem 0.45rem;
+        }
+
+        .analytics-kpi-label,
+        .analytics-kpi-value,
+        .analytics-kpi-sub {
+            margin: 0 !important;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+
+        .analytics-kpi-label {
+            font-size: 0.75rem;
+            line-height: 1.3;
+        }
+
+        .analytics-kpi-value {
+            font-size: 0.95rem;
+            line-height: 1.25;
+        }
+
+        .analytics-kpi-sub {
+            font-size: 0.72rem;
+            line-height: 1.3;
         }
 
         #analytics-tabs {
@@ -110,10 +219,16 @@
             overflow-y: hidden;
             -webkit-overflow-scrolling: touch;
             scrollbar-width: none;
+            scroll-snap-type: x proximity;
         }
 
         #analytics-tabs::-webkit-scrollbar {
             display: none;
+        }
+
+        #analytics-tabs .nav-link {
+            padding: 0.5rem 0.75rem;
+            font-size: 0.85rem;
         }
 
         .page-body .card-header {
@@ -130,6 +245,8 @@
         .page-body .card-header .card-actions {
             margin: 0 !important;
             width: 100%;
+            flex-wrap: wrap;
+            gap: 0.375rem;
             justify-content: flex-start;
         }
 
@@ -140,7 +257,25 @@
         #day-picker-panel,
         #month-picker-panel,
         #year-picker-panel {
+            min-width: min(260px, calc(100vw - 2rem)) !important;
             max-width: calc(100vw - 2rem);
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .page-body .card-header .btn-group {
+            flex-wrap: wrap;
+            max-width: 100%;
+        }
+
+        .page-body .card-header .btn-group .btn {
+            padding: 0.22rem 0.48rem;
+            font-size: 0.75rem;
+        }
+
+        .badge-wrap {
+            font-size: 0.72rem;
+            line-height: 1.35;
         }
     }
 </style>
@@ -175,16 +310,16 @@
 
             <!-- 全局时间维度切换器 + 核心 KPI 摘要 -->
             <div class="card mb-3">
-                <div class="card-body py-2">
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <div class="btn-group btn-group-sm" role="group" aria-label="时间维度">
+                <div class="card-body py-2 py-md-2">
+                    <div class="analytics-toolbar">
+                        <div class="btn-group btn-group-sm analytics-mode-group" role="group" aria-label="时间维度">
                             <button type="button" class="btn btn-outline-primary" id="btn-day">日</button>
                             <button type="button" class="btn btn-primary active" id="btn-month">月</button>
                             <button type="button" class="btn btn-outline-primary" id="btn-year">年</button>
                         </div>
 
                         <!-- 日视图：按某天查看 -->
-                        <div id="day-controls" class="d-flex align-items-center gap-2 flex-wrap d-none">
+                        <div id="day-controls" class="d-flex align-items-center gap-2 flex-wrap analytics-period-controls d-none">
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="day-btn-today">今天</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="day-btn-yesterday">昨天</button>
                             <div class="btn-group btn-group-sm" role="group">
@@ -225,7 +360,7 @@
                         </div>
 
                         <!-- 月视图：按某月查看 -->
-                        <div id="month-controls" class="d-flex align-items-center gap-2 flex-wrap">
+                        <div id="month-controls" class="d-flex align-items-center gap-2 flex-wrap analytics-period-controls">
                             <button type="button" class="btn btn-sm btn-secondary active" id="month-btn-current">本月</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="month-btn-last">上月</button>
                             <div class="btn-group btn-group-sm" role="group">
@@ -263,7 +398,7 @@
                         </div>
 
                         <!-- 年视图：按某年查看 -->
-                        <div id="year-controls" class="d-flex align-items-center gap-2 flex-wrap d-none">
+                        <div id="year-controls" class="d-flex align-items-center gap-2 flex-wrap analytics-period-controls d-none">
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="year-btn-current">今年</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="year-btn-last">去年</button>
                             <div class="btn-group btn-group-sm" role="group">
@@ -300,35 +435,37 @@
                             </div>
                         </div>
 
+                        <!-- 导出按钮（桌面居最右，手机紧邻 日/月/年 切换器） -->
+                        <div class="analytics-export-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-export-csv" title="导出当前周期报表 CSV">
+                                <i class="ti ti-download icon me-1"></i>导出 CSV
+                            </button>
+                        </div>
+
                         <!-- 右侧 KPI 摘要 -->
-                        <div class="ms-md-auto analytics-kpi-grid">
-                            <div>
-                                <span class="text-secondary small">期间流水</span>
-                                <span class="ms-1 fw-medium" id="kpi-income">—</span>
-                                <span class="ms-1 badge d-none" id="kpi-income-diff"></span>
-                                <span class="ms-1 text-secondary small d-none" id="kpi-refund-note"></span>
+                        <div class="analytics-kpi-grid">
+                            <div class="analytics-kpi-item analytics-kpi-item--income">
+                                <span class="analytics-kpi-label">期间流水</span>
+                                <span class="analytics-kpi-value" id="kpi-income">—</span>
+                                <span class="badge d-none" id="kpi-income-diff"></span>
+                                <span class="analytics-kpi-sub d-none" id="kpi-refund-note"></span>
                             </div>
-                            <div class="text-nowrap">
-                                <span class="text-secondary small">新增用户</span>
-                                <span class="ms-1 fw-medium" id="kpi-users">—</span>
+                            <div class="analytics-kpi-item">
+                                <span class="analytics-kpi-label">期间流量</span>
+                                <span class="analytics-kpi-value" id="kpi-traffic">—</span>
+                                <span class="analytics-kpi-sub d-none" id="kpi-billed-note"></span>
                             </div>
-                            <div class="text-nowrap">
-                                <span class="text-secondary small">期间流量</span>
-                                <span class="ms-1 fw-medium" id="kpi-traffic">—</span>
-                                <span class="ms-1 text-secondary small d-none" id="kpi-billed-note"></span>
+                            <div class="analytics-kpi-item">
+                                <span class="analytics-kpi-label" id="kpi-active-label">活跃 / 连接DAU</span>
+                                <span class="analytics-kpi-value" id="kpi-active">—</span>
                             </div>
-                            <div class="text-nowrap">
-                                <span class="text-secondary small" id="kpi-active-label">活跃 / 连接DAU</span>
-                                <span class="ms-1 fw-medium" id="kpi-active">—</span>
+                            <div class="analytics-kpi-item">
+                                <span class="analytics-kpi-label">新增用户</span>
+                                <span class="analytics-kpi-value" id="kpi-users">—</span>
                             </div>
-                            <div class="text-nowrap">
-                                <span class="text-secondary small">期间签到</span>
-                                <span class="ms-1 fw-medium" id="kpi-checkin">—</span>
-                            </div>
-                            <div class="text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-export-csv" title="导出当前周期报表 CSV">
-                                    <i class="ti ti-download icon me-1"></i>导出 CSV
-                                </button>
+                            <div class="analytics-kpi-item">
+                                <span class="analytics-kpi-label">期间签到</span>
+                                <span class="analytics-kpi-value" id="kpi-checkin">—</span>
                             </div>
                         </div>
                     </div>
@@ -2022,7 +2159,7 @@
                 const isUp = diff >= 0;
                 const compLabel = currentMode === 'day' ? '较前日' : (currentMode === 'year' ? '较上年' : '较上月');
                 diffEl.textContent = (isUp ? '+' : '') + diff + '% ' + compLabel;
-                diffEl.className = 'ms-1 badge ' + (isUp ? 'bg-green-lt text-green' : 'bg-red-lt text-red');
+                diffEl.className = 'badge ' + (isUp ? 'bg-green-lt text-green' : 'bg-red-lt text-red');
             }
         }
 
@@ -2903,6 +3040,9 @@
         document.querySelectorAll('#analytics-tabs [data-bs-toggle="tab"]').forEach(tabEl => {
             tabEl.addEventListener('shown.bs.tab', e => {
                 activeTab = e.target.dataset.tab || 'overview';
+                if (isMobileView() && typeof e.target.scrollIntoView === 'function') {
+                    e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }
                 syncUrlQuery();
                 loadActiveTab();
                 refreshVisibleChartsTheme(false);
@@ -3170,6 +3310,9 @@
                     document.querySelectorAll('.tab-content .tab-pane').forEach(p => p.classList.remove('active', 'show'));
                     targetLink.classList.add('active');
                     targetPane.classList.add('active', 'show');
+                    if (isMobileView() && typeof targetLink.scrollIntoView === 'function') {
+                        targetLink.scrollIntoView({ block: 'nearest', inline: 'center' });
+                    }
                 }
             }
             reloadAll();
