@@ -43,7 +43,7 @@
         {
             "name": "FlClash",
             "tagMethod": "github_release",
-            "gitRepo": "chen08209/FlClash",
+            "gitRepo": "concord-net/FlClash",
             "savePath": "public/clients/",
             "downloads": [
                 {
@@ -55,7 +55,7 @@
                     "saveName": "FlClash.dmg"
                 },
                 {
-                    "sourceName": "FlClash-%tagName1%-android-arm64-v8a.apk",
+                    "sourceName": "FlClash-%tagName1%-android-arm64.apk",
                     "saveName": "FlClash.apk"
                 },
                 {
@@ -119,7 +119,7 @@
         {
             "name": "Hiddify",
             "tagMethod": "github_release",
-            "gitRepo": "hiddify/hiddify-next",
+            "gitRepo": "hiddify/hiddify-app",
             "savePath": "public/clients/",
             "downloads": [
                 {
@@ -127,7 +127,7 @@
                     "saveName": "Hiddify.apk"
                 },
                 {
-                    "sourceName": "Hiddify-Linux-x64-AppImage.AppImage",
+                    "sourceName": "Hiddify-Linux-x64.AppImage",
                     "saveName": "Hiddify.AppImage"
                 },
                 {
