@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => '查看原始訂閱日誌',
     'last_sub_pull' => '最近更新訂閱',
     'no_sub_clients' => '暫無訂閱用戶端拉取記錄',
-    'tab_traffic_exchange' => '流量兌換等級',
+    'tab_traffic_exchange' => '兌換',
     'traffic_exchange_title' => '使用剩餘流量兌換等級',
     'traffic_exchange_desc' => '僅限目前為 0 等級或等級已過期，且無有效/待啟用方案的用戶參與兌換。',
     'traffic_exchange_current_unused' => '目前剩餘流量',

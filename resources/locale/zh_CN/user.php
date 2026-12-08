@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => '查看原始订阅日志',
     'last_sub_pull' => '最近更新订阅',
     'no_sub_clients' => '暂无订阅客户端拉取记录',
-    'tab_traffic_exchange' => '流量兑换等级',
+    'tab_traffic_exchange' => '兑换',
     'traffic_exchange_title' => '使用剩余流量兑换等级',
     'traffic_exchange_desc' => '仅限当前为 0 等级或等级已过期，且无有效/待激活套餐的用户参与兑换。',
     'traffic_exchange_current_unused' => '当前剩余流量',

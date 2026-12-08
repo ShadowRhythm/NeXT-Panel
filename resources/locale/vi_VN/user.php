@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Nhật ký gốc',
     'last_sub_pull' => 'Cập nhật gần nhất',
     'no_sub_clients' => 'Chưa có lịch sử ứng dụng đăng ký',
-    'tab_traffic_exchange' => 'Đổi lưu lượng lấy cấp',
+    'tab_traffic_exchange' => 'Đổi',
     'traffic_exchange_title' => 'Dùng lưu lượng còn lại để đổi cấp',
     'traffic_exchange_desc' => 'Chỉ áp dụng cho tài khoản cấp 0 hoặc đã hết hạn và không có gói đang hiệu lực/chờ kích hoạt.',
     'traffic_exchange_current_unused' => 'Lưu lượng còn lại',

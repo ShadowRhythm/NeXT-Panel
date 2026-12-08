@@ -608,7 +608,7 @@ return [
     'toggle_raw_sub_logs' => 'Roh-Protokolle',
     'last_sub_pull' => 'Zuletzt abgerufen',
     'no_sub_clients' => 'Noch keine Abo-Client-Einträge',
-    'tab_traffic_exchange' => 'Traffic gegen Stufe',
+    'tab_traffic_exchange' => 'Tausch',
     'traffic_exchange_title' => 'Rest-Traffic gegen Kontostufe eintauschen',
     'traffic_exchange_desc' => 'Nur für Konten der Stufe 0 oder abgelaufene Konten ohne aktive oder wartende Paketbestellungen.',
     'traffic_exchange_current_unused' => 'Verbleibender Traffic',

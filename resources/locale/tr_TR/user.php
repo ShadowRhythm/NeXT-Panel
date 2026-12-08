@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Ham Günlükler',
     'last_sub_pull' => 'Son güncelleme',
     'no_sub_clients' => 'Henüz abonelik istemcisi kaydı yok',
-    'tab_traffic_exchange' => 'Trafikle Seviye Al',
+    'tab_traffic_exchange' => 'Dönüşüm',
     'traffic_exchange_title' => 'Kalan Trafiği Seviyeye Dönüştür',
     'traffic_exchange_desc' => 'Yalnızca Seviye 0 veya süresi dolmuş, aktif/bekleyen paketi olmayan hesaplar içindir.',
     'traffic_exchange_current_unused' => 'Kalan Trafik',

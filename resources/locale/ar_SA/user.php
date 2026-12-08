@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'السجلات الخام',
     'last_sub_pull' => 'آخر تحديث',
     'no_sub_clients' => 'لا توجد سجلات لتطبيقات الاشتراك بعد',
-    'tab_traffic_exchange' => 'استبدال البيانات بالمستوى',
+    'tab_traffic_exchange' => 'استبدال',
     'traffic_exchange_title' => 'استبدال الرصيد المتبقي من البيانات بمستوى',
     'traffic_exchange_desc' => 'متاح فقط لحسابات المستوى 0 أو المنتهية دون باقات نشطة أو معلّقة.',
     'traffic_exchange_current_unused' => 'البيانات المتبقية',

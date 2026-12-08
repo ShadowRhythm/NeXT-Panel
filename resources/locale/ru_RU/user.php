@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Исходные логи',
     'last_sub_pull' => 'Последнее обновление',
     'no_sub_clients' => 'Записей клиентов подписки пока нет',
-    'tab_traffic_exchange' => 'Трафик на уровень',
+    'tab_traffic_exchange' => 'Обмен',
     'traffic_exchange_title' => 'Обмен остатка трафика на уровень',
     'traffic_exchange_desc' => 'Доступно только для аккаунтов уровня 0 или с истёкшим сроком без активных и ожидающих пакетов.',
     'traffic_exchange_current_unused' => 'Остаток трафика',

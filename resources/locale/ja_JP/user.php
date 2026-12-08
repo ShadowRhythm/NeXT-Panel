@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => '生ログを表示',
     'last_sub_pull' => '最終更新',
     'no_sub_clients' => 'サブスクリプション取得履歴がありません',
-    'tab_traffic_exchange' => '通信量でランク交換',
+    'tab_traffic_exchange' => '交換',
     'traffic_exchange_title' => '残り通信量でアカウントランクを交換',
     'traffic_exchange_desc' => 'レベル0または期限切れで、有効・待機中のプラン注文がないアカウントのみ利用できます。',
     'traffic_exchange_current_unused' => '現在の残り通信量',

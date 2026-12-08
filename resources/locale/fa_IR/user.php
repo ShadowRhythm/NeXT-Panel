@@ -608,7 +608,7 @@ return [
     'toggle_raw_sub_logs' => 'گزارش‌های خام',
     'last_sub_pull' => 'آخرین دریافت',
     'no_sub_clients' => 'هنوز گزارشی از کلاینت اشتراک ثبت نشده است',
-    'tab_traffic_exchange' => 'تبدیل ترافیک به سطح',
+    'tab_traffic_exchange' => 'تبدیل',
     'traffic_exchange_title' => 'تبدیل ترافیک باقی‌مانده به سطح کاربری',
     'traffic_exchange_desc' => 'فقط برای حساب‌های سطح ۰ یا منقضی‌شده بدون بسته فعال یا در صف انتظار در دسترس است.',
     'traffic_exchange_current_unused' => 'ترافیک باقی‌مانده',

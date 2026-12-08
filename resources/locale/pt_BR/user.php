@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Logs brutos',
     'last_sub_pull' => 'Última atualização',
     'no_sub_clients' => 'Nenhum registro de cliente ainda',
-    'tab_traffic_exchange' => 'Tráfego por Nível',
+    'tab_traffic_exchange' => 'Troca',
     'traffic_exchange_title' => 'Trocar tráfego restante por nível',
     'traffic_exchange_desc' => 'Disponível apenas para contas nível 0 ou expiradas sem pacotes ativos ou pendentes.',
     'traffic_exchange_current_unused' => 'Tráfego restante',

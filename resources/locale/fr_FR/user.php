@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Journaux bruts',
     'last_sub_pull' => 'Dernière mise à jour',
     'no_sub_clients' => 'Aucun client d’abonnement enregistré',
-    'tab_traffic_exchange' => 'Trafic contre Niveau',
+    'tab_traffic_exchange' => 'Échange',
     'traffic_exchange_title' => 'Échanger du trafic restant contre un niveau',
     'traffic_exchange_desc' => 'Réservé aux comptes de niveau 0 ou expirés sans forfait actif ou en attente.',
     'traffic_exchange_current_unused' => 'Trafic restant',

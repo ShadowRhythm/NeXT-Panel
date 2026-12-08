@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Raw Subscription Logs',
     'last_sub_pull' => 'Last pulled',
     'no_sub_clients' => 'No subscription client records yet',
-    'tab_traffic_exchange' => 'Traffic to Level',
+    'tab_traffic_exchange' => 'Exchange',
     'traffic_exchange_title' => 'Exchange Remaining Traffic for Level',
     'traffic_exchange_desc' => 'Only available to Level 0 or expired accounts with no active or pending package orders.',
     'traffic_exchange_current_unused' => 'Remaining Traffic',

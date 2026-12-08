@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Registros sin procesar',
     'last_sub_pull' => 'Última actualización',
     'no_sub_clients' => 'Sin registros de clientes de suscripción',
-    'tab_traffic_exchange' => 'Tráfico por Nivel',
+    'tab_traffic_exchange' => 'Canje',
     'traffic_exchange_title' => 'Canjear tráfico restante por nivel',
     'traffic_exchange_desc' => 'Solo disponible para cuentas de nivel 0 o caducadas sin paquetes activos ni pendientes.',
     'traffic_exchange_current_unused' => 'Tráfico restante',

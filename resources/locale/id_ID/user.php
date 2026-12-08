@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => 'Log Mentah',
     'last_sub_pull' => 'Terakhir ditarik',
     'no_sub_clients' => 'Belum ada catatan klien langganan',
-    'tab_traffic_exchange' => 'Tukar Kuota ke Level',
+    'tab_traffic_exchange' => 'Tukar',
     'traffic_exchange_title' => 'Tukar Sisa Kuota untuk Level',
     'traffic_exchange_desc' => 'Hanya tersedia untuk akun Level 0 atau kedaluwarsa tanpa paket aktif atau tertunda.',
     'traffic_exchange_current_unused' => 'Sisa Kuota',

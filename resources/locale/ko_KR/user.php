@@ -607,7 +607,7 @@ return [
     'toggle_raw_sub_logs' => '원본 구독 로그 보기',
     'last_sub_pull' => '마지막 갱신',
     'no_sub_clients' => '구독 클라이언트 기록이 없습니다',
-    'tab_traffic_exchange' => '트래픽 등급 교환',
+    'tab_traffic_exchange' => '교환',
     'traffic_exchange_title' => '남은 트래픽으로 등급 교환',
     'traffic_exchange_desc' => '등급 0 또는 만료된 계정이며 활성/대기 중인 패키지 주문이 없는 경우에만 교환할 수 있습니다.',
     'traffic_exchange_current_unused' => '현재 남은 트래픽',
