@@ -21,7 +21,6 @@ final class TrafficExchangeLogController extends BaseController
             'id' => '事件ID',
             'user_id' => '用户ID',
             'user_name' => '用户名',
-            'from_class' => '兑换前等级',
             'target_class' => '目标等级',
             'days' => '兑换天数',
             'cost_bytes' => '消耗流量',
@@ -55,7 +54,7 @@ final class TrafficExchangeLogController extends BaseController
             (new UserTrafficExchangeLog())->newQuery(),
             $request,
             ['id', 'user_id', 'target_class'],
-            ['id', 'user_id', 'from_class', 'target_class', 'days', 'cost_bytes', 'transfer_before', 'transfer_after', 'to_expire', 'created_at']
+            ['id', 'user_id', 'target_class', 'days', 'cost_bytes', 'transfer_before', 'transfer_after', 'to_expire', 'created_at']
         );
 
         $userIds = $logs['data']->pluck('user_id')->unique()->filter()->values();
@@ -63,22 +62,28 @@ final class TrafficExchangeLogController extends BaseController
             ? User::whereIn('id', $userIds)->pluck('user_name', 'id')->all()
             : [];
 
+        $rows = [];
         foreach ($logs['data'] as $log) {
             $uid = (int) $log->user_id;
-            $log->user_name = (string) ($userNames[$uid] ?? '已注销');
-            $log->from_class = 'Lv. ' . (int) $log->from_class;
-            $log->target_class = 'Lv. ' . (int) $log->target_class;
-            $log->days = (int) $log->days . ' 天';
-            $log->cost_bytes = Tools::autoBytes((int) $log->cost_bytes);
-            $log->transfer_before = Tools::autoBytes((int) $log->transfer_before);
-            $log->transfer_after = Tools::autoBytes((int) $log->transfer_after);
-            $log->to_expire = (string) $log->to_expire;
-            $log->created_at = Tools::toDateTime((int) $log->created_at);
+            $rows[] = [
+                'id' => (int) $log->id,
+                'user_id' => $uid,
+                'user_name' => (string) ($userNames[$uid] ?? '已注销'),
+                'target_class' => 'Lv. ' . (int) $log->target_class,
+                'days' => (int) $log->days . ' 天',
+                'cost_bytes' => Tools::autoBytes((int) $log->cost_bytes),
+                'transfer_before' => Tools::autoBytes((int) $log->transfer_before),
+                'transfer_after' => Tools::autoBytes((int) $log->transfer_after),
+                'to_expire' => (string) $log->to_expire,
+                'created_at' => Tools::toDateTime((int) $log->created_at),
+            ];
         }
 
-        $logs['exchange_logs'] = $logs['data'];
-        unset($logs['data']);
-
-        return $response->withJson($logs);
+        return $response->withJson([
+            'draw' => $logs['draw'],
+            'recordsTotal' => $logs['recordsTotal'],
+            'recordsFiltered' => $logs['recordsFiltered'],
+            'exchange_logs' => $rows,
+        ]);
     }
 }
