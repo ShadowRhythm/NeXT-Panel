@@ -2374,5 +2374,59 @@
         "type": "int",
         "default": "10",
         "mark": "R2下载超时(秒)"
+    },
+    {
+        "item": "enable_traffic_exchange_class",
+        "value": "0",
+        "class": "feature",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "启用流量兑换等级"
+    },
+    {
+        "item": "traffic_exchange_class_rates",
+        "value": "{\"1\":{\"gb_per_day\":10,\"speed_limit\":0,\"ip_limit\":0,\"node_group\":0}}",
+        "class": "feature",
+        "is_public": 0,
+        "type": "string",
+        "default": "{\"1\":{\"gb_per_day\":10,\"speed_limit\":0,\"ip_limit\":0,\"node_group\":0}}",
+        "mark": "流量兑换等级规则(JSON)"
+    },
+    {
+        "item": "traffic_exchange_min_days",
+        "value": "1",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "1",
+        "mark": "单次流量兑换最少天数"
+    },
+    {
+        "item": "traffic_exchange_max_days",
+        "value": "30",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "30",
+        "mark": "单次流量兑换最多天数"
+    },
+    {
+        "item": "traffic_exchange_min_remain_gb",
+        "value": "1",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "1",
+        "mark": "流量兑换后保底保留流量(GB)"
+    },
+    {
+        "item": "traffic_exchange_cooldown_days",
+        "value": "0",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "两次流量兑换冷却天数(0不限制)"
     }
 ]

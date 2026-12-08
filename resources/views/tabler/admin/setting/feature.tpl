@@ -45,6 +45,9 @@
                                 <li class="nav-item">
                                     <a href="#login_security" class="nav-link" data-bs-toggle="tab">登录安全</a>
                                 </li>
+                                <li class="nav-item">
+                                    <a href="#traffic_exchange" class="nav-link" data-bs-toggle="tab">流量兑换等级</a>
+                                </li>
                             </ul>
                         </div>
                         <div class="card-body">
@@ -312,6 +315,63 @@
                                             <div class="col">
                                                 <input id="rememberMeDuration" type="text" class="form-control"
                                                        value="{$settings['rememberMeDuration']}">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="traffic_exchange">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">启用流量兑换等级</label>
+                                            <div class="col">
+                                                <select id="enable_traffic_exchange_class" class="col form-select"
+                                                        value="{$settings['enable_traffic_exchange_class']}">
+                                                    <option value="0"
+                                                            {if ! $settings['enable_traffic_exchange_class']}selected{/if}>关闭
+                                                    </option>
+                                                    <option value="1"
+                                                            {if $settings['enable_traffic_exchange_class']}selected{/if}>开启
+                                                    </option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">等级兑换规则（JSON）</label>
+                                            <div class="col">
+                                                <textarea id="traffic_exchange_class_rates" class="form-control font-monospace"
+                                                          rows="4">{$settings['traffic_exchange_class_rates']|escape}</textarea>
+                                                <div class="form-hint">
+                                                    支持按等级配置每日消耗流量与限速/IP/分组，例如：
+                                                    <code>{literal}{"1":{"gb_per_day":10,"speed_limit":0,"ip_limit":0,"node_group":0}}{/literal}</code>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">单次兑换最少天数</label>
+                                            <div class="col">
+                                                <input id="traffic_exchange_min_days" type="number" min="1" class="form-control"
+                                                       value="{$settings['traffic_exchange_min_days']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">单次兑换最多天数</label>
+                                            <div class="col">
+                                                <input id="traffic_exchange_max_days" type="number" min="1" class="form-control"
+                                                       value="{$settings['traffic_exchange_max_days']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">兑换后保底保留流量（GB）</label>
+                                            <div class="col">
+                                                <input id="traffic_exchange_min_remain_gb" type="number" min="0" class="form-control"
+                                                       value="{$settings['traffic_exchange_min_remain_gb']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">两次兑换冷却天数（0不限制）</label>
+                                            <div class="col">
+                                                <input id="traffic_exchange_cooldown_days" type="number" min="0" class="form-control"
+                                                       value="{$settings['traffic_exchange_cooldown_days']}">
                                             </div>
                                         </div>
                                     </div>

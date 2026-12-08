@@ -102,6 +102,7 @@ return static function (Slim\App $app): void {
         $group->post('/giftcard', App\Controllers\User\MoneyController::class . ':applyGiftCard');
         // 产品页面
         $group->get('/product', App\Controllers\User\ProductController::class . ':index');
+        $group->post('/product/traffic_exchange', App\Controllers\User\ProductController::class . ':exchangeTrafficForClass');
         // 订单页面
         $group->get('/order', App\Controllers\User\OrderController::class . ':index');
         $group->get('/order/create', App\Controllers\User\OrderController::class . ':create');

@@ -297,6 +297,7 @@ final class User extends Model
         (new LoginIp())->where('userid', $uid)->delete();
         (new SubscribeLog())->where('user_id', $uid)->delete();
         (new MFADevice())->where('userid', $uid)->delete();
+        (new UserTrafficExchangeLog())->where('user_id', $uid)->delete();
 
         return $this->delete();
     }
