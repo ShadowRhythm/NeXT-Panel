@@ -33,7 +33,7 @@ return new class() implements MigrationInterface {
                 'item' => 'enable_traffic_exchange_class',
                 'value' => '0',
                 'class' => 'feature',
-                'is_public' => 0,
+                'is_public' => 1,
                 'type' => 'bool',
                 'default' => '0',
                 'mark' => '启用流量兑换等级',

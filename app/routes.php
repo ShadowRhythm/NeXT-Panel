@@ -102,7 +102,9 @@ return static function (Slim\App $app): void {
         $group->post('/giftcard', App\Controllers\User\MoneyController::class . ':applyGiftCard');
         // 产品页面
         $group->get('/product', App\Controllers\User\ProductController::class . ':index');
-        $group->post('/product/traffic_exchange', App\Controllers\User\ProductController::class . ':exchangeTrafficForClass');
+        // 流量兑换等级
+        $group->get('/traffic_exchange', App\Controllers\User\TrafficExchangeController::class . ':index');
+        $group->post('/traffic_exchange', App\Controllers\User\TrafficExchangeController::class . ':exchange');
         // 订单页面
         $group->get('/order', App\Controllers\User\OrderController::class . ':index');
         $group->get('/order/create', App\Controllers\User\OrderController::class . ':create');
@@ -266,6 +268,9 @@ return static function (Slim\App $app): void {
         // 支付网关日志
         $group->get('/gateway', App\Controllers\Admin\PaylistController::class . ':index');
         $group->post('/gateway/ajax', App\Controllers\Admin\PaylistController::class . ':ajax');
+        // 流量兑换日志
+        $group->get('/traffic_exchange', App\Controllers\Admin\TrafficExchangeLogController::class . ':index');
+        $group->post('/traffic_exchange/ajax', App\Controllers\Admin\TrafficExchangeLogController::class . ':ajax');
         // 系统日志
         $group->get('/syslog', App\Controllers\Admin\SysLogController::class . ':index');
         $group->get('/syslog/{id:[0-9]+}/view', App\Controllers\Admin\SysLogController::class . ':detail');

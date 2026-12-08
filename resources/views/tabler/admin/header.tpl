@@ -215,6 +215,10 @@
                                     <i class="ti ti-router"></i>&nbsp;
                                     在线IP
                                 </a>
+                                <a class="dropdown-item" href="/admin/traffic_exchange">
+                                    <i class="ti ti-arrows-exchange"></i>&nbsp;
+                                    流量兑换
+                                </a>
                             </div>
                         </li>
                         <li class="nav-item dropdown">

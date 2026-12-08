@@ -253,6 +253,12 @@
                                             <i class="ti ti-list"></i>&nbsp;
                                             {trans key='common.product'}
                                         </a>
+                                        {if ! empty($public_setting['enable_traffic_exchange_class'])}
+                                            <a class="dropdown-item" href="/user/traffic_exchange">
+                                                <i class="ti ti-arrows-exchange"></i>&nbsp;
+                                                {trans key='user.tab_traffic_exchange'}
+                                            </a>
+                                        {/if}
                                         <a class="dropdown-item" href="/user/order">
                                             <i class="ti ti-file-invoice"></i>&nbsp;
                                             {trans key='common.order'}
