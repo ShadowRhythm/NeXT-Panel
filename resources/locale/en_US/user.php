@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Days must be an integer between %min% and %max%',
     'traffic_exchange_insufficient_traffic' => 'Insufficient remaining traffic (must keep at least %min_remain% GB)',
     'traffic_exchange_success' => 'Exchange successful! Upgraded to Lv.%class% for %days% days (expires %expire%).',
+    'rollover_remaining_notice' => 'Includes %traffic% rolled-over traffic (consumed first, valid only in this cycle)',
+    'rollover_pending_notice' => 'Eligible rollover base: %eligible% at %rate%% (~%estimated% on next plan activation)',
+    'rollover_shop_hint' => 'Traffic rollover enabled: %eligible% eligible base (including bandwidth packs) at %rate%%, estimated %estimated% rolled over when your next plan activates (upgrades excluded).',
 ];

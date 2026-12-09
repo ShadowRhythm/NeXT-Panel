@@ -8,6 +8,7 @@ use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Product;
 use App\Services\I18n;
+use App\Services\TrafficRollover;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -240,6 +241,14 @@ final class ProductController extends BaseController
             $time->content = json_decode($time->content);
         }
 
+        $rolloverConfig = TrafficRollover::getConfig();
+        $rolloverEligibleBytes = TrafficRollover::getPreviewEligibleBytes($this->user, $hasActiveTabp, time());
+        $rolloverEstimatedBytes = TrafficRollover::calculateRolloverGrant(
+            $rolloverEligibleBytes,
+            $rolloverConfig['rate'],
+            $rolloverConfig['max_gb']
+        );
+
         return $response->write(
             $this->view()
                 ->assign('tabps', $tabps)
@@ -249,6 +258,11 @@ final class ProductController extends BaseController
                 ->assign('has_active_tabp', $hasActiveTabp)
                 ->assign('active_tabp_order', $activeTabpOrder)
                 ->assign('active_tabp_summary', $activeTabpSummary)
+                ->assign('traffic_rollover_enabled', $rolloverConfig['enabled'] && $rolloverConfig['rate'] > 0)
+                ->assign('traffic_rollover_eligible_bytes', $rolloverEligibleBytes)
+                ->assign('traffic_rollover_eligible_text', Tools::autoBytes($rolloverEligibleBytes))
+                ->assign('traffic_rollover_estimated_text', Tools::autoBytes($rolloverEstimatedBytes))
+                ->assign('traffic_rollover_rate_percent', round($rolloverConfig['rate'] * 100, 2))
                 ->fetch('user/product.tpl')
         );
     }

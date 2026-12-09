@@ -448,6 +448,17 @@
                                             <span>{trans key='user.remaining_traffic' traffic=$user->unusedTraffic()}</span>
                                         </div>
                                     </div>
+                                    {if $rollover_remaining_bytes > 0}
+                                        <div class="small text-info mt-2">
+                                            <i class="ti ti-rotate-clockwise-2 icon me-1"></i>
+                                            {trans key='user.rollover_remaining_notice' traffic=$rollover_remaining_text}
+                                        </div>
+                                    {elseif $rollover_pending_estimated_bytes > 0}
+                                        <div class="small text-info mt-2">
+                                            <i class="ti ti-rotate-clockwise-2 icon me-1"></i>
+                                            {trans key='user.rollover_pending_notice' eligible=$rollover_pending_eligible_text rate=$rollover_rate_percent estimated=$rollover_pending_estimated_text}
+                                        </div>
+                                    {/if}
                                     <p class="my-3">
                                         {if $user->class === 0}
                                         {trans key='user.go_to'}

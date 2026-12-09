@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Количество дней должно быть целым от %min% до %max%',
     'traffic_exchange_insufficient_traffic' => 'Недостаточно трафика (нужно оставить минимум %min_remain% GB)',
     'traffic_exchange_success' => 'Успешно! Уровень Lv.%class% выдан на %days% дн. (до %expire%).',
+    'rollover_remaining_notice' => 'Включает %traffic% перенесённого трафика (расходуется первым, действует только в этом пакете)',
+    'rollover_pending_notice' => 'База для переноса: %eligible% по %rate%% (~%estimated% при активации следующего пакета)',
+    'rollover_shop_hint' => 'Перенос трафика включён: база %eligible% (включая пакеты трафика) по %rate%%, ориентировочно %estimated% перенесётся при активации следующего пакета (кроме апгрейда).',
 ];

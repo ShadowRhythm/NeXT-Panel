@@ -279,6 +279,42 @@
         "mark": "TABP 升级最高折抵比例 (1-100%)"
     },
     {
+        "item": "enable_traffic_rollover",
+        "value": "0",
+        "class": "billing",
+        "is_public": 1,
+        "type": "bool",
+        "default": "0",
+        "mark": "启用套餐流量结转"
+    },
+    {
+        "item": "traffic_rollover_rate",
+        "value": "0.5",
+        "class": "billing",
+        "is_public": 0,
+        "type": "string",
+        "default": "0.5",
+        "mark": "套餐剩余流量结转倍率(如 0.5 表示 50%)"
+    },
+    {
+        "item": "traffic_rollover_max_gb",
+        "value": "0",
+        "class": "billing",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "单次结转上限(GB，0不限制)"
+    },
+    {
+        "item": "traffic_rollover_grace_days",
+        "value": "-1",
+        "class": "billing",
+        "is_public": 0,
+        "type": "int",
+        "default": "-1",
+        "mark": "套餐过期后保留结转天数(-1不限制，0仅无缝续费)"
+    },
+    {
         "item": "email_driver",
         "value": "none",
         "class": "email",

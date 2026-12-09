@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'يجب أن تكون الأيام عدداً صحيحاً بين %min% و %max%',
     'traffic_exchange_insufficient_traffic' => 'البيانات المتبقية غير كافية (يجب إبقاء %min_remain% GB على الأقل)',
     'traffic_exchange_success' => 'تم الاستبدال بنجاح! Lv.%class% لمدة %days% يوم (ينتهي في %expire%).',
+    'rollover_remaining_notice' => 'يتضمن %traffic% رصيداً مرحّلاً (يُستهلك أولاً وصالح لهذه الباقة فقط)',
+    'rollover_pending_notice' => 'الرصيد المؤهل للترحيل: %eligible% بنسبة %rate%% (~%estimated% عند تفعيل الباقة التالية)',
+    'rollover_shop_hint' => 'ترحيل البيانات مفعّل: %eligible% (شامل باقات البيانات) بنسبة %rate%%، يُقدّر بـ %estimated% عند تفعيل الباقة التالية (باستثناء الترقيات).',
 ];

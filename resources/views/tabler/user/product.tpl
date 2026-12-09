@@ -70,6 +70,12 @@
                                             </div>
                                         </div>
                                     {/if}
+                                    {if $traffic_rollover_enabled && $traffic_rollover_eligible_bytes > 0}
+                                        <div class="alert alert-success mb-3" role="alert">
+                                            <i class="ti ti-rotate-clockwise-2 icon me-1"></i>
+                                            {trans key='user.rollover_shop_hint' eligible=$traffic_rollover_eligible_text rate=$traffic_rollover_rate_percent estimated=$traffic_rollover_estimated_text}
+                                        </div>
+                                    {/if}
                                     <div class="row row-cards">
                                         {foreach $tabp_groups as $group}
                                             {assign var="initialSku" value=$group->skus[$group->default_index]}

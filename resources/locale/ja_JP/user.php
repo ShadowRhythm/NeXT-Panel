@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => '日数は %min% 〜 %max% の整数で指定してください',
     'traffic_exchange_insufficient_traffic' => '残り通信量が不足しています（最低 %min_remain% GB の保持が必要です）',
     'traffic_exchange_success' => '交換完了！Lv.%class%（%days% 日間、期限：%expire%）になりました',
+    'rollover_remaining_notice' => 'うち繰越通信量残り %traffic%（優先消費・今期のみ有効）',
+    'rollover_pending_notice' => '繰越対象 %eligible%（倍率 %rate%%）：次回プラン有効化時に約 %estimated% 繰越予定',
+    'rollover_shop_hint' => '通信量繰越が有効です：繰越対象 %eligible%（追加パック含む）× %rate%%、次回プラン有効化時に約 %estimated% 繰越予定（アップグレード割引注文は対象外）。',
 ];

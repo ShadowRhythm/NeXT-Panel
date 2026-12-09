@@ -38,6 +38,10 @@ use const PHP_EOL;
  * @property int    $transfer_today 账户今日所用流量
  * @property int    $transfer_total 账户累计使用流量
  * @property int    $transfer_enable 账户当前可用流量
+ * @property int    $rollover_traffic 当前套餐内结转流量(优先消耗)
+ * @property int    $rollover_base_traffic 当前套餐可结转基础流量(套餐+流量包，不含签到/结转)
+ * @property int    $pending_rollover_traffic 过期后待结转基础流量
+ * @property int    $pending_rollover_expire_at 待结转流量过期时间戳(0不限制)
  * @property int    $port 端口
  * @property string $last_detect_ban_time 最后一次被封禁的时间
  * @property int    $all_detect_number 累计违规次数
@@ -198,6 +202,35 @@ final class User extends Model
         return Tools::autoBytes($this->transfer_enable - ($this->u + $this->d));
     }
 
+    /**
+     * 当前套餐内尚未消耗完的结转流量（bytes）
+     */
+    public function rolloverRemainingBytes(): int
+    {
+        $totalUnused = max(0, (int) $this->transfer_enable - ((int) $this->u + (int) $this->d));
+        $rolloverUnused = max(0, (int) ($this->rollover_traffic ?? 0) - ((int) $this->u + (int) $this->d));
+
+        return min($totalUnused, $rolloverUnused);
+    }
+
+    /**
+     * 当前套餐内尚未消耗完的结转流量（自动单位）
+     */
+    public function rolloverRemainingTraffic(): string
+    {
+        return Tools::autoBytes($this->rolloverRemainingBytes());
+    }
+
+    /**
+     * 当前套餐自身剩余流量（不含未用完的上期结转，bytes）
+     */
+    public function ownRemainingBytes(): int
+    {
+        $totalUnused = max(0, (int) $this->transfer_enable - ((int) $this->u + (int) $this->d));
+
+        return max(0, $totalUnused - $this->rolloverRemainingBytes());
+    }
+
     /*
      * 剩余流量占总流量的百分比
      */
@@ -298,6 +331,7 @@ final class User extends Model
         (new SubscribeLog())->where('user_id', $uid)->delete();
         (new MFADevice())->where('userid', $uid)->delete();
         (new UserTrafficExchangeLog())->where('user_id', $uid)->delete();
+        (new UserTrafficRolloverLog())->where('user_id', $uid)->delete();
 
         return $this->delete();
     }

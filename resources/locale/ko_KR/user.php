@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => '일수는 %min%에서 %max% 사이의 정수여야 합니다',
     'traffic_exchange_insufficient_traffic' => '트래픽이 부족합니다 (최소 %min_remain% GB 유지 필요)',
     'traffic_exchange_success' => '교환 완료! Lv.%class%(%days%일, 만료: %expire%)로 업그레이드되었습니다.',
+    'rollover_remaining_notice' => '이 중 이월 트래픽 잔여 %traffic% (우선 차감, 현재 요금제에서만 유효)',
+    'rollover_pending_notice' => '이월 가능 기준 %eligible% (%rate%% 적용 시 다음 요금제 활성화 때 약 %estimated% 이월)',
+    'rollover_shop_hint' => '트래픽 이월 활성화됨: 이월 기준 %eligible%(추가 트래픽 포함) × %rate%%, 다음 요금제 활성화 시 약 %estimated% 이월 예정(업그레이드 할인 주문 제외).',
 ];

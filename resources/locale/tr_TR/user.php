@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Gün sayısı %min% ile %max% arasında bir tam sayı olmalıdır',
     'traffic_exchange_insufficient_traffic' => 'Yetersiz trafik (en az %min_remain% GB kalmalıdır)',
     'traffic_exchange_success' => 'Başarılı! %days% gün için Lv.%class% etkinleştirildi (bitiş: %expire%).',
+    'rollover_remaining_notice' => 'Devredilen %traffic% trafik içerir (önce kullanılır, yalnızca bu pakette geçerlidir)',
+    'rollover_pending_notice' => 'Devre uygun taban: %eligible% (%rate%% oranla sonraki pakette yaklaşık %estimated%)',
+    'rollover_shop_hint' => 'Trafik devri etkin: %eligible% (ek paketler dahil) × %rate%%, sonraki pakette tahmini %estimated% devredilir (yükseltmeler hariç).',
 ];

@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => '兑换天数必须为 %min% 到 %max% 之间的整数',
     'traffic_exchange_insufficient_traffic' => '可用流量不足（兑换后需至少保留 %min_remain% GB）',
     'traffic_exchange_success' => '兑换成功！已升级至 Lv.%class%（%days% 天），到期时间：%expire%',
+    'rollover_remaining_notice' => '其中结转流量剩余 %traffic%（优先消耗，仅当前套餐有效）',
+    'rollover_pending_notice' => '上期可结转基数 %eligible%，按 %rate%% 结转，下次激活套餐预计获赠 %estimated%',
+    'rollover_shop_hint' => '已开启流量结转：当前可结转基数 %eligible%（含流量包），按 %rate%% 结转，下个套餐激活时预计可结转 %estimated%（折抵升级订单不结转）。',
 ];

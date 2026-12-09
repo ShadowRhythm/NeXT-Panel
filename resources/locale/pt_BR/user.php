@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Os dias devem ser um inteiro entre %min% e %max%',
     'traffic_exchange_insufficient_traffic' => 'Tráfego insuficiente (mantenha pelo menos %min_remain% GB)',
     'traffic_exchange_success' => 'Troca concluída! Lv.%class% por %days% dias (expira em %expire%).',
+    'rollover_remaining_notice' => 'Inclui %traffic% de tráfego acumulado (consumido primeiro, válido apenas neste ciclo)',
+    'rollover_pending_notice' => 'Base acumulável: %eligible% a %rate%% (~%estimated% na próxima ativação)',
+    'rollover_shop_hint' => 'Acúmulo de tráfego ativo: base de %eligible% (incluindo pacotes extras) a %rate%%, estimado %estimated% ao ativar o próximo plano (exceto upgrades).',
 ];

@@ -17,6 +17,7 @@ use App\Services\Config\ClientConfig;
 use App\Services\I18n;
 use App\Services\Reward;
 use App\Services\Subscribe;
+use App\Services\TrafficRollover;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
@@ -160,6 +161,18 @@ final class UserController extends BaseController
             $r2Enabled
         );
 
+        $rolloverConfig = TrafficRollover::getConfig();
+        $rolloverRemainingBytes = $this->user->rolloverRemainingBytes();
+        $rolloverEligibleBytes = 0;
+        if ($rolloverConfig['enabled'] && $rolloverConfig['rate'] > 0 && (int) $this->user->class === 0) {
+            $rolloverEligibleBytes = TrafficRollover::getPreviewEligibleBytes($this->user, false, time());
+        }
+        $rolloverEstimatedBytes = TrafficRollover::calculateRolloverGrant(
+            $rolloverEligibleBytes,
+            $rolloverConfig['rate'],
+            $rolloverConfig['max_gb']
+        );
+
         return $response->write(
             $this->view()
                 ->assign('ann', $ann)
@@ -192,6 +205,13 @@ final class UserController extends BaseController
                 ->assign('user_money', $this->user->money)
                 ->assign('ip_limit', $this->user->node_iplimit)
                 ->assign('speed_limit', $this->user->node_speedlimit)
+                ->assign('rollover_remaining_bytes', $rolloverRemainingBytes)
+                ->assign('rollover_remaining_text', Tools::autoBytes($rolloverRemainingBytes))
+                ->assign('rollover_pending_eligible_bytes', $rolloverEligibleBytes)
+                ->assign('rollover_pending_estimated_bytes', $rolloverEstimatedBytes)
+                ->assign('rollover_pending_eligible_text', Tools::autoBytes($rolloverEligibleBytes))
+                ->assign('rollover_pending_estimated_text', Tools::autoBytes($rolloverEstimatedBytes))
+                ->assign('rollover_rate_percent', round($rolloverConfig['rate'] * 100, 2))
                 ->fetch('user/index.tpl')
         );
     }

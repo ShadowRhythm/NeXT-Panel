@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Số ngày phải là số nguyên từ %min% đến %max%',
     'traffic_exchange_insufficient_traffic' => 'Lưu lượng không đủ (phải giữ lại ít nhất %min_remain% GB)',
     'traffic_exchange_success' => 'Đổi thành công! Đã lên Lv.%class% (%days% ngày, hết hạn: %expire%).',
+    'rollover_remaining_notice' => 'Bao gồm %traffic% lưu lượng chuyển tiếp (trừ trước, chỉ hiệu lực trong gói này)',
+    'rollover_pending_notice' => 'Lưu lượng đủ điều kiện: %eligible% với tỷ lệ %rate%% (~%estimated% khi kích hoạt gói tiếp theo)',
+    'rollover_shop_hint' => 'Chuyển tiếp lưu lượng đang bật: %eligible% (gồm gói dung lượng) × %rate%%, dự kiến +%estimated% khi kích hoạt gói kế tiếp (trừ nâng cấp).',
 ];

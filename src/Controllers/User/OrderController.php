@@ -95,7 +95,8 @@ final class OrderController extends BaseController
 
         $totalBandwidth = Tools::gbToB($activeContent->bandwidth ?? 0);
         $usedTraffic = (int) ($user->u + $user->d);
-        $trafficRemaining = max(0, $totalBandwidth - $usedTraffic);
+        $ownUsedTraffic = max(0, $usedTraffic - (int) ($user->rollover_traffic ?? 0));
+        $trafficRemaining = max(0, $totalBandwidth - $ownUsedTraffic);
         $trafficRatio = $totalBandwidth > 0 ? min(1.0, max(0.0, $trafficRemaining / $totalBandwidth)) : 0.0;
 
         $ratio = min($timeRatio, $trafficRatio);

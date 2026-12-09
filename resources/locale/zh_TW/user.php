@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => '兌換天數必須為 %min% 到 %max% 之間的整數',
     'traffic_exchange_insufficient_traffic' => '可用流量不足（兌換後須至少保留 %min_remain% GB）',
     'traffic_exchange_success' => '兌換成功！已升級至 Lv.%class%（%days% 天），到期時間：%expire%',
+    'rollover_remaining_notice' => '其中結轉流量剩餘 %traffic%（優先消耗，僅目前方案有效）',
+    'rollover_pending_notice' => '上期可結轉基數 %eligible%，依 %rate%% 結轉，下次啟用方案預計獲贈 %estimated%',
+    'rollover_shop_hint' => '已開啟流量結轉：目前可結轉基數 %eligible%（含流量包），依 %rate%% 結轉，下個方案啟用時預計可結轉 %estimated%（折抵升級訂單不結轉）。',
 ];

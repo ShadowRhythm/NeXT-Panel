@@ -640,4 +640,7 @@ return [
     'traffic_exchange_invalid_days' => 'Tage müssen eine ganze Zahl zwischen %min% und %max% sein',
     'traffic_exchange_insufficient_traffic' => 'Nicht genügend Traffic (mindestens %min_remain% GB erforderlich)',
     'traffic_exchange_success' => 'Erfolgreich! Lv.%class% für %days% Tage aktiviert (Ablauf: %expire%).',
+    'rollover_remaining_notice' => 'Enthält %traffic% übertragenen Traffic (wird zuerst verbraucht, nur in diesem Paket gültig)',
+    'rollover_pending_notice' => 'Übertragbare Basis: %eligible% zu %rate%% (~%estimated% bei nächster Paketaktivierung)',
+    'rollover_shop_hint' => 'Traffic-Übertrag aktiv: %eligible% Basis (inkl. Datenpakete) zu %rate%%, ca. %estimated% beim nächsten Paket (ohne Upgrade-Rabatt).',
 ];

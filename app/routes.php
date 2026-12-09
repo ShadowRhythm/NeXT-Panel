@@ -271,6 +271,9 @@ return static function (Slim\App $app): void {
         // 流量兑换日志
         $group->get('/traffic_exchange', App\Controllers\Admin\TrafficExchangeLogController::class . ':index');
         $group->post('/traffic_exchange/ajax', App\Controllers\Admin\TrafficExchangeLogController::class . ':ajax');
+        // 流量结转日志
+        $group->get('/traffic_rollover', App\Controllers\Admin\TrafficRolloverLogController::class . ':index');
+        $group->post('/traffic_rollover/ajax', App\Controllers\Admin\TrafficRolloverLogController::class . ':ajax');
         // 系统日志
         $group->get('/syslog', App\Controllers\Admin\SysLogController::class . ':index');
         $group->get('/syslog/{id:[0-9]+}/view', App\Controllers\Admin\SysLogController::class . ':detail');

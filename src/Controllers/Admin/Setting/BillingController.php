@@ -16,6 +16,8 @@ use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 use Stripe\WebhookEndpoint;
 use Throwable;
+use function is_numeric;
+use function trim;
 
 final class BillingController extends BaseController
 {
@@ -46,6 +48,14 @@ final class BillingController extends BaseController
 
     public function save(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $rolloverRateRaw = trim((string) ($request->getParam('traffic_rollover_rate') ?? '0'));
+        if ($rolloverRateRaw !== '' && (! is_numeric($rolloverRateRaw) || (float) $rolloverRateRaw < 0)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '流量结转倍率必须为大于等于 0 的数字',
+            ]);
+        }
+
         $active_gateway = [];
 
         foreach ($this->returnGatewaysList() as $key => $value) {

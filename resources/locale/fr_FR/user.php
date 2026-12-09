@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'La durée doit être un entier entre %min% et %max%',
     'traffic_exchange_insufficient_traffic' => 'Trafic insuffisant (minimum %min_remain% Go requis)',
     'traffic_exchange_success' => 'Échange réussi ! Lv.%class% activé pour %days% jours (expire le %expire%).',
+    'rollover_remaining_notice' => 'Inclut %traffic% de trafic reporté (consommé en priorité, valable uniquement sur ce cycle)',
+    'rollover_pending_notice' => 'Base reportable : %eligible% à %rate%% (~%estimated% à la prochaine activation)',
+    'rollover_shop_hint' => 'Report de trafic activé : base de %eligible% (packs inclus) à %rate%%, environ %estimated% reportés à la prochaine activation (hors mise à niveau).',
 ];

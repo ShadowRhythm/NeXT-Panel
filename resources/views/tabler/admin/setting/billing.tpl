@@ -37,6 +37,9 @@
                                     <a href="#tabp_upgrade" class="nav-link" data-bs-toggle="tab">套餐升级</a>
                                 </li>
                                 <li class="nav-item">
+                                    <a href="#traffic_rollover" class="nav-link" data-bs-toggle="tab">流量结转</a>
+                                </li>
+                                <li class="nav-item">
                                     <a href="#f2f" class="nav-link" data-bs-toggle="tab">支付宝当面付</a>
                                 </li>
                                 <li class="nav-item">
@@ -93,6 +96,45 @@
                                                 <input id="tabp_upgrade_credit_max_ratio" type="number" min="0" max="100" class="form-control"
                                                        value="{$settings['tabp_upgrade_credit_max_ratio']}">
                                                 <small class="form-hint">设置旧套餐剩余价值最多可折抵的比例上限。默认为 100（即不设限制，按实际剩余全额折抵）；若设为 80 则旧套餐折抵金额最高不超过其实付价的 80%</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="traffic_rollover">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">启用套餐流量结转</label>
+                                            <div class="col">
+                                                <select id="enable_traffic_rollover" class="col form-select"
+                                                        value="{$settings['enable_traffic_rollover']}">
+                                                    <option value="0" {if ! $settings['enable_traffic_rollover']}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['enable_traffic_rollover']}selected{/if}>开启</option>
+                                                </select>
+                                                <small class="form-hint">开启后，激活下一个 TABP 套餐时，会把上个套餐自身剩余流量按倍率结转至下个套餐（折抵升级订单不结转，结转流量优先消耗且仅在下个套餐内有效）</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">流量结转倍率</label>
+                                            <div class="col">
+                                                <input id="traffic_rollover_rate" type="number" step="0.01" min="0" class="form-control"
+                                                       value="{$settings['traffic_rollover_rate']}">
+                                                <small class="form-hint">例如：<code>0.5</code> 表示按 50% 结转，<code>1</code> 表示 100% 全额结转</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">单次结转上限（GB，0 不限制）</label>
+                                            <div class="col">
+                                                <input id="traffic_rollover_max_gb" type="number" min="0" class="form-control"
+                                                       value="{$settings['traffic_rollover_max_gb']}">
+                                                <small class="form-hint">限制每次激活新套餐时最多可结转的流量大小，填 0 表示不限制上限</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">过期后保留结转天数</label>
+                                            <div class="col">
+                                                <input id="traffic_rollover_grace_days" type="number" min="-1" class="form-control"
+                                                       value="{$settings['traffic_rollover_grace_days']}">
+                                                <small class="form-hint"><code>-1</code> = 不限制断档时间（过期多久再买都能结转）；<code>0</code> = 仅限到期前续费或排队无缝衔接；<code>&gt; 0</code> = 过期后保留 N 天</small>
                                             </div>
                                         </div>
                                     </div>

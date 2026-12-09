@@ -362,50 +362,91 @@ final class Cron
 
     public static function expirePaidUserAccount(): void
     {
-        $paidUsers = (new User())->where('class', '>', 0)
+        $expiredIds = (new User())->where('class', '>', 0)
             ->where('class_expire', '<', date('Y-m-d H:i:s'))
-            ->get();
+            ->pluck('id');
 
-        $expiredUserIds = [];
+        $anyExpired = false;
 
-        foreach ($paidUsers as $user) {
+        foreach ($expiredIds as $userId) {
             try {
-                $locale = I18n::getCurrentLocale($user);
-                $text = I18n::trans('email.class_expired_body', $locale);
-                $reset_traffic = (int) Config::obtain('class_expire_reset_traffic');
+                $notifyPayload = DB::transaction(static function () use ($userId): ?array {
+                    $user = User::where('id', (int) $userId)->lockForUpdate()->first();
+                    if ($user === null || (int) $user->class <= 0) {
+                        return null;
+                    }
 
-                if ($reset_traffic >= 0) {
-                    $user->transfer_enable = Tools::gbToB($reset_traffic);
-                    $text .= ' ' . I18n::trans('email.class_expired_reset_body', $locale, ['bandwidth' => $reset_traffic]);
+                    $now = time();
+                    $expireTs = strtotime((string) ($user->class_expire ?? ''));
+                    if ($expireTs === false || $expireTs >= $now) {
+                        return null;
+                    }
+
+                    $locale = I18n::getCurrentLocale($user);
+                    $text = I18n::trans('email.class_expired_body', $locale);
+                    $reset_traffic = (int) Config::obtain('class_expire_reset_traffic');
+
+                    $hasActiveTabpOrder = Order::where('user_id', $user->id)
+                        ->where('product_type', 'tabp')
+                        ->where('status', 'activated')
+                        ->exists();
+
+                    if ($hasActiveTabpOrder) {
+                        TrafficRollover::snapshotOnTabpExpire($user, $now, false);
+                    } else {
+                        TrafficRollover::stripUnusedRollover($user);
+                        $rolloverConfig = TrafficRollover::getConfig();
+                        if ($rolloverConfig['grace_days'] === 0) {
+                            $user->pending_rollover_traffic = 0;
+                            $user->pending_rollover_expire_at = 0;
+                        }
+                    }
+
+                    if ($reset_traffic >= 0) {
+                        $user->transfer_enable = Tools::gbToB($reset_traffic);
+                        $text .= ' ' . I18n::trans('email.class_expired_reset_body', $locale, ['bandwidth' => $reset_traffic]);
+                    }
+
+                    $user->class = 0;
+                    $user->node_group = 0;
+                    $user->node_speedlimit = (int) Config::obtain('reg_speed_limit');
+                    $user->node_iplimit = (int) Config::obtain('reg_ip_limit');
+                    $user->save();
+
+                    Order::where('user_id', $user->id)
+                        ->whereIn('product_type', ['time', 'tabp'])
+                        ->where('status', 'activated')
+                        ->update(['status' => 'expired', 'auto_renew' => 0, 'update_time' => $now]);
+
+                    return [
+                        'user' => $user,
+                        'subject' => I18n::trans('email.class_expired_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'text' => $text,
+                    ];
+                });
+
+                if ($notifyPayload !== null) {
+                    $anyExpired = true;
+                    try {
+                        Notification::notifyUser(
+                            $notifyPayload['user'],
+                            $notifyPayload['subject'],
+                            $notifyPayload['text']
+                        );
+                    } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
+                        echo $e->getMessage() . PHP_EOL;
+                    }
                 }
-
-                try {
-                    Notification::notifyUser(
-                        $user,
-                        I18n::trans('email.class_expired_subject', $locale, ['app_name' => $_ENV['appName']]),
-                        $text
-                    );
-                } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                    echo $e->getMessage() . PHP_EOL;
-                }
-
-                $user->class = 0;
-                $user->node_group = 0;
-                $user->node_speedlimit = (int) Config::obtain('reg_speed_limit');
-                $user->node_iplimit = (int) Config::obtain('reg_ip_limit');
-                $user->save();
-                $expiredUserIds[] = $user->id;
             } catch (Throwable $e) {
-                echo 'Cron expirePaidUserAccount failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
+                echo 'Cron expirePaidUserAccount failed for user #' . $userId . ': ' . $e->getMessage() . PHP_EOL;
             }
         }
 
-        if (! empty($expiredUserIds)) {
-            foreach (array_chunk($expiredUserIds, 500) as $chunk) {
-                Order::whereIn('user_id', $chunk)
-                    ->whereIn('product_type', ['time', 'tabp'])
-                    ->where('status', 'activated')
-                    ->update(['status' => 'expired', 'auto_renew' => 0, 'update_time' => time()]);
+        if ($anyExpired) {
+            try {
+                NodeTrafficService::invalidateNodeUsersCache();
+            } catch (Throwable) {
+                // Ignore cache invalidation errors if Redis is unavailable
             }
         }
 
@@ -476,8 +517,9 @@ final class Cron
     public static function activateOrder(int|Order $order): bool
     {
         $orderId = $order instanceof Order ? $order->id : $order;
+        $invalidateCache = false;
 
-        return (bool) DB::transaction(static function () use ($orderId): bool {
+        $activated = (bool) DB::transaction(static function () use ($orderId, &$invalidateCache): bool {
             $order = Order::where('id', $orderId)->lockForUpdate()->first();
             if ($order === null || $order->status !== 'pending_activation') {
                 return false;
@@ -509,11 +551,20 @@ final class Cron
                     return true;
 
                 case 'bandwidth':
-                    $user->transfer_enable += Tools::gbToB($content->bandwidth);
+                    $addedBytes = Tools::gbToB($content->bandwidth);
+                    $user->transfer_enable += $addedBytes;
+                    if (Order::where('user_id', $user->id)
+                        ->where('product_type', 'tabp')
+                        ->where('status', 'activated')
+                        ->exists()
+                    ) {
+                        $user->rollover_base_traffic = (int) ($user->rollover_base_traffic ?? 0) + $addedBytes;
+                    }
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = time();
                     $order->save();
+                    $invalidateCache = true;
                     echo "流量包订单 #{$order->id} 已激活。\n";
                     return true;
 
@@ -548,7 +599,11 @@ final class Cron
                     return true;
 
                 case 'tabp':
-                    if ($content->is_upgrade ?? false) {
+                    $now = time();
+                    $isUpgrade = (bool) ($content->is_upgrade ?? false);
+                    $supersedingActiveOrder = null;
+
+                    if ($isUpgrade) {
                         $targetOldOrderId = (int) ($content->supersedes_order_id ?? 0);
                         $activeTabpOrder = Order::where('user_id', $user->id)
                             ->where('product_type', 'tabp')
@@ -560,16 +615,16 @@ final class Cron
                             if ($activeTabpOrder->id === $targetOldOrderId) {
                                 $activeTabpOrder->status = 'superseded';
                                 $activeTabpOrder->auto_renew = 0;
-                                $activeTabpOrder->update_time = time();
+                                $activeTabpOrder->update_time = $now;
                                 $activeTabpOrder->save();
                             } else {
                                 $activeContent = json_decode($activeTabpOrder->product_content);
                                 $expireTime = $activeTabpOrder->update_time + ((int) ($activeContent->time ?? $activeContent->class_time ?? 0)) * 86400;
-                                if ($expireTime > time()) {
+                                if ($expireTime > $now) {
                                     return false;
                                 }
                                 $activeTabpOrder->status = 'expired';
-                                $activeTabpOrder->update_time = time();
+                                $activeTabpOrder->update_time = $now;
                                 $activeTabpOrder->save();
                             }
                         }
@@ -585,23 +640,34 @@ final class Cron
                             $activeContent = json_decode($activeTabpOrder->product_content);
                             $duration = (int) ($activeContent->time ?? $activeContent->class_time ?? 0);
                             $expireTime = $activeTabpOrder->update_time + $duration * 86400;
-                            if ($expireTime > time()) {
+                            if ($expireTime > $now) {
                                 // Current active TABP is still running, keep this order in pending_activation queue
                                 return false;
                             }
+                            $supersedingActiveOrder = $activeTabpOrder;
                             // Expire all old activated TABP orders
                             Order::where('user_id', $user->id)
                                 ->where('product_type', 'tabp')
                                 ->where('status', 'activated')
                                 ->where('id', '!=', $order->id)
-                                ->update(['status' => 'expired', 'update_time' => time()]);
+                                ->update(['status' => 'expired', 'update_time' => $now]);
                         }
                     }
 
+                    $rolloverGrant = TrafficRollover::consumeForNewTabp(
+                        $user,
+                        $order,
+                        $supersedingActiveOrder,
+                        $isUpgrade,
+                        $now
+                    );
+
+                    $baseBandwidthBytes = Tools::gbToB($content->bandwidth);
                     $user->u = 0;
                     $user->d = 0;
                     $user->transfer_today = 0;
-                    $user->transfer_enable = Tools::gbToB($content->bandwidth);
+                    $user->rollover_base_traffic = $baseBandwidthBytes;
+                    $user->transfer_enable = $baseBandwidthBytes + $rolloverGrant;
                     $user->class = $content->class;
                     $user->class_expire = (new DateTime())->modify('+' . $content->class_time . ' days')->format('Y-m-d H:i:s');
                     $user->node_group = $content->node_group;
@@ -609,8 +675,9 @@ final class Cron
                     $user->node_iplimit = $content->ip_limit;
                     $user->save();
                     $order->status = 'activated';
-                    $order->update_time = time();
+                    $order->update_time = $now;
                     $order->save();
+                    $invalidateCache = true;
                     echo "TABP订单 #{$order->id} 已激活。\n";
                     return true;
 
@@ -618,6 +685,16 @@ final class Cron
                     return false;
             }
         });
+
+        if ($activated && $invalidateCache) {
+            try {
+                NodeTrafficService::invalidateNodeUsersCache();
+            } catch (Throwable) {
+                // Ignore cache invalidation errors if Redis is unavailable
+            }
+        }
+
+        return $activated;
     }
 
     public static function processTabpOrderActivation(): void
@@ -632,9 +709,35 @@ final class Cron
                 $duration = (int) ($content->time ?? $content->class_time ?? 0);
 
                 if ($order->update_time + $duration * 86400 < time()) {
-                    $order->status = 'expired';
-                    $order->update_time = time();
-                    $order->save();
+                    $orderId = (int) $order->id;
+                    $userId = (int) $order->user_id;
+
+                    DB::transaction(static function () use ($orderId, $userId, $duration): void {
+                        $lockedOrder = Order::where('id', $orderId)->lockForUpdate()->first();
+                        if ($lockedOrder === null || $lockedOrder->status !== 'activated') {
+                            return;
+                        }
+
+                        $now = time();
+                        if ($lockedOrder->update_time + $duration * 86400 >= $now) {
+                            return;
+                        }
+
+                        $lockedOrder->status = 'expired';
+                        $lockedOrder->update_time = $now;
+                        $lockedOrder->save();
+
+                        $user = User::where('id', $userId)->lockForUpdate()->first();
+                        if ($user !== null) {
+                            $hasPendingReplacement = Order::where('user_id', $userId)
+                                ->where('product_type', 'tabp')
+                                ->where('status', 'pending_activation')
+                                ->exists();
+                            TrafficRollover::snapshotOnTabpExpire($user, $now, $hasPendingReplacement);
+                            $user->save();
+                        }
+                    });
+
                     echo "TABP订单 #{$order->id} 已过期。\n";
                 }
             } catch (Throwable $e) {

@@ -640,4 +640,7 @@ return [
     'traffic_exchange_invalid_days' => 'تعداد روز باید عدد صحیح بین %min% تا %max% باشد',
     'traffic_exchange_insufficient_traffic' => 'ترافیک کافی نیست (حداقل %min_remain% GB باید باقی بماند)',
     'traffic_exchange_success' => 'تبدیل انجام شد! سطح Lv.%class% به مدت %days% روز فعال شد (انقضا: %expire%).',
+    'rollover_remaining_notice' => 'شامل %traffic% ترافیک منتقل‌شده (اولویت مصرف، فقط در همین دوره معتبر)',
+    'rollover_pending_notice' => 'ترافیک قابل انتقال: %eligible% با نرخ %rate%% (حدود %estimated% در فعال‌سازی بسته بعدی)',
+    'rollover_shop_hint' => 'انتقال ترافیک فعال است: %eligible% (شامل بسته‌های حجم) با نرخ %rate%%، حدود %estimated% در بسته بعدی منتقل می‌شود (به‌جز ارتقا).',
 ];

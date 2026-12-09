@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Los días deben ser un entero entre %min% y %max%',
     'traffic_exchange_insufficient_traffic' => 'Tráfico insuficiente (debes conservar al menos %min_remain% GB)',
     'traffic_exchange_success' => '¡Canje exitoso! Nivel Lv.%class% por %days% días (expira %expire%).',
+    'rollover_remaining_notice' => 'Incluye %traffic% de tráfico acumulado (se consume primero, válido solo en este ciclo)',
+    'rollover_pending_notice' => 'Base acumulable: %eligible% al %rate%% (~%estimated% al activar el próximo plan)',
+    'rollover_shop_hint' => 'Acumulación de tráfico activa: base de %eligible% (incluye paquetes de datos) al %rate%%, ~%estimated% al activar el siguiente plan (sin incluir mejoras).',
 ];

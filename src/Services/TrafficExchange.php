@@ -360,6 +360,10 @@ final class TrafficExchange
             $transferAfter = $transferBefore - $costBytes;
 
             $user->transfer_enable = $transferAfter;
+            if ((int) ($user->pending_rollover_traffic ?? 0) > 0) {
+                $remainingAfter = max(0, $transferAfter - ((int) $user->u + (int) $user->d));
+                $user->pending_rollover_traffic = min((int) $user->pending_rollover_traffic, $remainingAfter);
+            }
             $user->class = $targetClass;
             $user->class_expire = $newExpire;
             $user->node_speedlimit = (int) $rate['speed_limit'];

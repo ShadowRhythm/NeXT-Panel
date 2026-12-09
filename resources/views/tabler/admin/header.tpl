@@ -219,6 +219,10 @@
                                     <i class="ti ti-arrows-exchange"></i>&nbsp;
                                     流量兑换
                                 </a>
+                                <a class="dropdown-item" href="/admin/traffic_rollover">
+                                    <i class="ti ti-rotate-clockwise-2"></i>&nbsp;
+                                    流量结转
+                                </a>
                             </div>
                         </li>
                         <li class="nav-item dropdown">

@@ -639,4 +639,7 @@ return [
     'traffic_exchange_invalid_days' => 'Jumlah hari harus bilangan bulat antara %min% dan %max%',
     'traffic_exchange_insufficient_traffic' => 'Kuota tidak mencukupi (minimal sisakan %min_remain% GB)',
     'traffic_exchange_success' => 'Penukaran berhasil! Lv.%class% selama %days% hari (berakhir %expire%).',
+    'rollover_remaining_notice' => 'Termasuk %traffic% kuota akumulasi (dipakai lebih dulu, hanya berlaku di paket ini)',
+    'rollover_pending_notice' => 'Basis akumulasi: %eligible% pada %rate%% (~%estimated% saat paket berikutnya aktif)',
+    'rollover_shop_hint' => 'Akumulasi kuota aktif: basis %eligible% (termasuk paket kuota) × %rate%%, perkiraan %estimated% saat paket berikutnya aktif (tidak termasuk upgrade).',
 ];
