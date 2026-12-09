@@ -162,7 +162,17 @@ final class UserController extends BaseController
         );
 
         $rolloverConfig = TrafficRollover::getConfig();
-        $rolloverRemainingBytes = $this->user->rolloverRemainingBytes();
+        $usedBytes = (int) $this->user->u + (int) $this->user->d;
+        $rolloverTotalBytes = max(0, (int) ($this->user->rollover_traffic ?? 0));
+        $rolloverRemainingBytes = TrafficRollover::calculateUnusedRolloverBytes(
+            (int) $this->user->transfer_enable,
+            $usedBytes,
+            $rolloverTotalBytes
+        );
+        $rolloverUsedBytes = max(0, $rolloverTotalBytes - $rolloverRemainingBytes);
+        $rolloverUsedPercent = $rolloverTotalBytes > 0
+            ? min(100.0, round($rolloverUsedBytes / $rolloverTotalBytes * 100, 1))
+            : 0.0;
         $rolloverEligibleBytes = 0;
         if ($rolloverConfig['enabled'] && $rolloverConfig['rate'] > 0 && (int) $this->user->class === 0) {
             $rolloverEligibleBytes = TrafficRollover::getPreviewEligibleBytes($this->user, false, time());
@@ -205,6 +215,11 @@ final class UserController extends BaseController
                 ->assign('user_money', $this->user->money)
                 ->assign('ip_limit', $this->user->node_iplimit)
                 ->assign('speed_limit', $this->user->node_speedlimit)
+                ->assign('rollover_total_bytes', $rolloverTotalBytes)
+                ->assign('rollover_total_text', Tools::autoBytes($rolloverTotalBytes))
+                ->assign('rollover_used_bytes', $rolloverUsedBytes)
+                ->assign('rollover_used_text', Tools::autoBytes($rolloverUsedBytes))
+                ->assign('rollover_used_percent', $rolloverUsedPercent)
                 ->assign('rollover_remaining_bytes', $rolloverRemainingBytes)
                 ->assign('rollover_remaining_text', Tools::autoBytes($rolloverRemainingBytes))
                 ->assign('rollover_pending_eligible_bytes', $rolloverEligibleBytes)

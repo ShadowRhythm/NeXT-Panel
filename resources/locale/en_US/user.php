@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Includes %traffic% rolled-over traffic (consumed first, valid only in this cycle)',
     'rollover_pending_notice' => 'Eligible rollover base: %eligible% at %rate%% (~%estimated% on next plan activation)',
     'rollover_shop_hint' => 'Traffic rollover enabled: %eligible% eligible base (including bandwidth packs) at %rate%%, estimated %estimated% rolled over when your next plan activates (upgrades excluded).',
+    'rollover_usage_title' => 'Rolled-over Traffic Usage',
+    'rollover_priority_badge' => 'Used First · Current Cycle Only',
+    'rollover_used_label' => 'Rolled-over Used: %traffic%',
+    'rollover_remain_label' => 'Rolled-over Remaining: %traffic%',
+    'rollover_total_label' => 'Total Rolled-over: %traffic%',
+    'rollover_exhausted' => 'Exhausted',
 ];

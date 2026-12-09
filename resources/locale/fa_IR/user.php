@@ -643,4 +643,10 @@ return [
     'rollover_remaining_notice' => 'شامل %traffic% ترافیک منتقل‌شده (اولویت مصرف، فقط در همین دوره معتبر)',
     'rollover_pending_notice' => 'ترافیک قابل انتقال: %eligible% با نرخ %rate%% (حدود %estimated% در فعال‌سازی بسته بعدی)',
     'rollover_shop_hint' => 'انتقال ترافیک فعال است: %eligible% (شامل بسته‌های حجم) با نرخ %rate%%، حدود %estimated% در بسته بعدی منتقل می‌شود (به‌جز ارتقا).',
+    'rollover_usage_title' => 'وضعیت مصرف ترافیک منتقل‌شده',
+    'rollover_priority_badge' => 'مصرف اولویت‌دار · فقط همین دوره',
+    'rollover_used_label' => 'مصرف منتقل‌شده: %traffic%',
+    'rollover_remain_label' => 'باقی‌مانده منتقل‌شده: %traffic%',
+    'rollover_total_label' => 'کل منتقل‌شده: %traffic%',
+    'rollover_exhausted' => 'پایان‌یافته',
 ];

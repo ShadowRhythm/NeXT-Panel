@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Inclui %traffic% de tráfego acumulado (consumido primeiro, válido apenas neste ciclo)',
     'rollover_pending_notice' => 'Base acumulável: %eligible% a %rate%% (~%estimated% na próxima ativação)',
     'rollover_shop_hint' => 'Acúmulo de tráfego ativo: base de %eligible% (incluindo pacotes extras) a %rate%%, estimado %estimated% ao ativar o próximo plano (exceto upgrades).',
+    'rollover_usage_title' => 'Uso do tráfego acumulado',
+    'rollover_priority_badge' => 'Consumido primeiro · apenas neste ciclo',
+    'rollover_used_label' => 'Acumulado usado: %traffic%',
+    'rollover_remain_label' => 'Acumulado restante: %traffic%',
+    'rollover_total_label' => 'Total acumulado: %traffic%',
+    'rollover_exhausted' => 'Esgotado',
 ];

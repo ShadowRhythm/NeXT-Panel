@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Bao gồm %traffic% lưu lượng chuyển tiếp (trừ trước, chỉ hiệu lực trong gói này)',
     'rollover_pending_notice' => 'Lưu lượng đủ điều kiện: %eligible% với tỷ lệ %rate%% (~%estimated% khi kích hoạt gói tiếp theo)',
     'rollover_shop_hint' => 'Chuyển tiếp lưu lượng đang bật: %eligible% (gồm gói dung lượng) × %rate%%, dự kiến +%estimated% khi kích hoạt gói kế tiếp (trừ nâng cấp).',
+    'rollover_usage_title' => 'Tình trạng lưu lượng chuyển tiếp',
+    'rollover_priority_badge' => 'Trừ trước · chỉ hiệu lực gói này',
+    'rollover_used_label' => 'Đã dùng chuyển tiếp: %traffic%',
+    'rollover_remain_label' => 'Còn lại chuyển tiếp: %traffic%',
+    'rollover_total_label' => 'Tổng chuyển tiếp: %traffic%',
+    'rollover_exhausted' => 'Đã hết',
 ];

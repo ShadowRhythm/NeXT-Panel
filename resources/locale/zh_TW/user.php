@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => '其中結轉流量剩餘 %traffic%（優先消耗，僅目前方案有效）',
     'rollover_pending_notice' => '上期可結轉基數 %eligible%，依 %rate%% 結轉，下次啟用方案預計獲贈 %estimated%',
     'rollover_shop_hint' => '已開啟流量結轉：目前可結轉基數 %eligible%（含流量包），依 %rate%% 結轉，下個方案啟用時預計可結轉 %estimated%（折抵升級訂單不結轉）。',
+    'rollover_usage_title' => '結轉流量使用情況',
+    'rollover_priority_badge' => '優先消耗 · 僅本期有效',
+    'rollover_used_label' => '結轉已用: %traffic%',
+    'rollover_remain_label' => '結轉剩餘: %traffic%',
+    'rollover_total_label' => '總結轉: %traffic%',
+    'rollover_exhausted' => '已用完',
 ];

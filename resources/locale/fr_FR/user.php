@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Inclut %traffic% de trafic reporté (consommé en priorité, valable uniquement sur ce cycle)',
     'rollover_pending_notice' => 'Base reportable : %eligible% à %rate%% (~%estimated% à la prochaine activation)',
     'rollover_shop_hint' => 'Report de trafic activé : base de %eligible% (packs inclus) à %rate%%, environ %estimated% reportés à la prochaine activation (hors mise à niveau).',
+    'rollover_usage_title' => 'Utilisation du trafic reporté',
+    'rollover_priority_badge' => 'Consommé en priorité · ce cycle uniquement',
+    'rollover_used_label' => 'Report utilisé : %traffic%',
+    'rollover_remain_label' => 'Report restant : %traffic%',
+    'rollover_total_label' => 'Total reporté : %traffic%',
+    'rollover_exhausted' => 'Épuisé',
 ];

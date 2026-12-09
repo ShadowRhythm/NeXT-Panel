@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'يتضمن %traffic% رصيداً مرحّلاً (يُستهلك أولاً وصالح لهذه الباقة فقط)',
     'rollover_pending_notice' => 'الرصيد المؤهل للترحيل: %eligible% بنسبة %rate%% (~%estimated% عند تفعيل الباقة التالية)',
     'rollover_shop_hint' => 'ترحيل البيانات مفعّل: %eligible% (شامل باقات البيانات) بنسبة %rate%%، يُقدّر بـ %estimated% عند تفعيل الباقة التالية (باستثناء الترقيات).',
+    'rollover_usage_title' => 'استهلاك البيانات المرحّلة',
+    'rollover_priority_badge' => 'تُستهلك أولاً · لهذه الدورة فقط',
+    'rollover_used_label' => 'المستخدم المرحّل: %traffic%',
+    'rollover_remain_label' => 'المتبقي المرحّل: %traffic%',
+    'rollover_total_label' => 'إجمالي المرحّل: %traffic%',
+    'rollover_exhausted' => 'نفد',
 ];

@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Devredilen %traffic% trafik içerir (önce kullanılır, yalnızca bu pakette geçerlidir)',
     'rollover_pending_notice' => 'Devre uygun taban: %eligible% (%rate%% oranla sonraki pakette yaklaşık %estimated%)',
     'rollover_shop_hint' => 'Trafik devri etkin: %eligible% (ek paketler dahil) × %rate%%, sonraki pakette tahmini %estimated% devredilir (yükseltmeler hariç).',
+    'rollover_usage_title' => 'Devredilen Trafik Kullanımı',
+    'rollover_priority_badge' => 'Önce kullanılır · yalnızca bu dönem',
+    'rollover_used_label' => 'Kullanılan devir: %traffic%',
+    'rollover_remain_label' => 'Kalan devir: %traffic%',
+    'rollover_total_label' => 'Toplam devir: %traffic%',
+    'rollover_exhausted' => 'Tükendi',
 ];

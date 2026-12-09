@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => '이 중 이월 트래픽 잔여 %traffic% (우선 차감, 현재 요금제에서만 유효)',
     'rollover_pending_notice' => '이월 가능 기준 %eligible% (%rate%% 적용 시 다음 요금제 활성화 때 약 %estimated% 이월)',
     'rollover_shop_hint' => '트래픽 이월 활성화됨: 이월 기준 %eligible%(추가 트래픽 포함) × %rate%%, 다음 요금제 활성화 시 약 %estimated% 이월 예정(업그레이드 할인 주문 제외).',
+    'rollover_usage_title' => '이월 트래픽 사용 현황',
+    'rollover_priority_badge' => '우선 차감 · 이번 주기만 유효',
+    'rollover_used_label' => '이월 사용: %traffic%',
+    'rollover_remain_label' => '이월 잔여: %traffic%',
+    'rollover_total_label' => '총 이월: %traffic%',
+    'rollover_exhausted' => '소진됨',
 ];

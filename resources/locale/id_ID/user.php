@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Termasuk %traffic% kuota akumulasi (dipakai lebih dulu, hanya berlaku di paket ini)',
     'rollover_pending_notice' => 'Basis akumulasi: %eligible% pada %rate%% (~%estimated% saat paket berikutnya aktif)',
     'rollover_shop_hint' => 'Akumulasi kuota aktif: basis %eligible% (termasuk paket kuota) × %rate%%, perkiraan %estimated% saat paket berikutnya aktif (tidak termasuk upgrade).',
+    'rollover_usage_title' => 'Penggunaan Kuota Akumulasi',
+    'rollover_priority_badge' => 'Dipakai lebih dulu · khusus siklus ini',
+    'rollover_used_label' => 'Akumulasi terpakai: %traffic%',
+    'rollover_remain_label' => 'Akumulasi tersisa: %traffic%',
+    'rollover_total_label' => 'Total akumulasi: %traffic%',
+    'rollover_exhausted' => 'Habis',
 ];

@@ -643,4 +643,10 @@ return [
     'rollover_remaining_notice' => 'Enthält %traffic% übertragenen Traffic (wird zuerst verbraucht, nur in diesem Paket gültig)',
     'rollover_pending_notice' => 'Übertragbare Basis: %eligible% zu %rate%% (~%estimated% bei nächster Paketaktivierung)',
     'rollover_shop_hint' => 'Traffic-Übertrag aktiv: %eligible% Basis (inkl. Datenpakete) zu %rate%%, ca. %estimated% beim nächsten Paket (ohne Upgrade-Rabatt).',
+    'rollover_usage_title' => 'Nutzung des übertragenen Traffics',
+    'rollover_priority_badge' => 'Zuerst verbraucht · nur aktuelles Paket',
+    'rollover_used_label' => 'Übertrag verbraucht: %traffic%',
+    'rollover_remain_label' => 'Übertrag übrig: %traffic%',
+    'rollover_total_label' => 'Gesamt übertragen: %traffic%',
+    'rollover_exhausted' => 'Aufgebraucht',
 ];

@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => '其中结转流量剩余 %traffic%（优先消耗，仅当前套餐有效）',
     'rollover_pending_notice' => '上期可结转基数 %eligible%，按 %rate%% 结转，下次激活套餐预计获赠 %estimated%',
     'rollover_shop_hint' => '已开启流量结转：当前可结转基数 %eligible%（含流量包），按 %rate%% 结转，下个套餐激活时预计可结转 %estimated%（折抵升级订单不结转）。',
+    'rollover_usage_title' => '结转流量使用情况',
+    'rollover_priority_badge' => '优先消耗 · 仅本期有效',
+    'rollover_used_label' => '结转已用: %traffic%',
+    'rollover_remain_label' => '结转剩余: %traffic%',
+    'rollover_total_label' => '总结转: %traffic%',
+    'rollover_exhausted' => '已用完',
 ];

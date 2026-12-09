@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'Включает %traffic% перенесённого трафика (расходуется первым, действует только в этом пакете)',
     'rollover_pending_notice' => 'База для переноса: %eligible% по %rate%% (~%estimated% при активации следующего пакета)',
     'rollover_shop_hint' => 'Перенос трафика включён: база %eligible% (включая пакеты трафика) по %rate%%, ориентировочно %estimated% перенесётся при активации следующего пакета (кроме апгрейда).',
+    'rollover_usage_title' => 'Использование перенесённого трафика',
+    'rollover_priority_badge' => 'Списывается первым · только в этом пакете',
+    'rollover_used_label' => 'Израсходовано переноса: %traffic%',
+    'rollover_remain_label' => 'Остаток переноса: %traffic%',
+    'rollover_total_label' => 'Всего перенесено: %traffic%',
+    'rollover_exhausted' => 'Исчерпан',
 ];

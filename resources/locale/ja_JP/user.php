@@ -642,4 +642,10 @@ return [
     'rollover_remaining_notice' => 'うち繰越通信量残り %traffic%（優先消費・今期のみ有効）',
     'rollover_pending_notice' => '繰越対象 %eligible%（倍率 %rate%%）：次回プラン有効化時に約 %estimated% 繰越予定',
     'rollover_shop_hint' => '通信量繰越が有効です：繰越対象 %eligible%（追加パック含む）× %rate%%、次回プラン有効化時に約 %estimated% 繰越予定（アップグレード割引注文は対象外）。',
+    'rollover_usage_title' => '繰越通信量の利用状況',
+    'rollover_priority_badge' => '優先消費・今期のみ有効',
+    'rollover_used_label' => '繰越使用済み: %traffic%',
+    'rollover_remain_label' => '繰越残り: %traffic%',
+    'rollover_total_label' => '繰越合計: %traffic%',
+    'rollover_exhausted' => '使い切り',
 ];

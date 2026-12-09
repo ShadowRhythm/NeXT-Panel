@@ -448,10 +448,37 @@
                                             <span>{trans key='user.remaining_traffic' traffic=$user->unusedTraffic()}</span>
                                         </div>
                                     </div>
-                                    {if $rollover_remaining_bytes > 0}
-                                        <div class="small text-info mt-2">
-                                            <i class="ti ti-rotate-clockwise-2 icon me-1"></i>
-                                            {trans key='user.rollover_remaining_notice' traffic=$rollover_remaining_text}
+                                    {if $rollover_total_bytes > 0}
+                                        <div class="mt-3 pt-3 border-top">
+                                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                                <div class="small fw-semibold">
+                                                    <i class="ti ti-rotate-clockwise-2 icon me-1 text-azure"></i>
+                                                    {trans key='user.rollover_usage_title'}
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <span class="badge bg-azure-lt">{trans key='user.rollover_priority_badge'}</span>
+                                                    {if $rollover_remaining_bytes === 0}
+                                                        <span class="badge bg-secondary-lt">{trans key='user.rollover_exhausted'}</span>
+                                                    {/if}
+                                                </div>
+                                            </div>
+                                            <div class="progress progress-sm mb-2">
+                                                <div class="progress-bar bg-azure" role="progressbar"
+                                                     style="width: {$rollover_used_percent}%"></div>
+                                            </div>
+                                            <div class="row small">
+                                                <div class="col-auto d-flex align-items-center pe-2">
+                                                    <span class="legend me-2 bg-azure"></span>
+                                                    <span>{trans key='user.rollover_used_label' traffic=$rollover_used_text}</span>
+                                                </div>
+                                                <div class="col-auto d-flex align-items-center px-2">
+                                                    <span class="legend me-2"></span>
+                                                    <span>{trans key='user.rollover_remain_label' traffic=$rollover_remaining_text}</span>
+                                                </div>
+                                                <div class="col-auto d-flex align-items-center ps-2 text-secondary">
+                                                    <span>{trans key='user.rollover_total_label' traffic=$rollover_total_text}</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     {elseif $rollover_pending_estimated_bytes > 0}
                                         <div class="small text-info mt-2">
