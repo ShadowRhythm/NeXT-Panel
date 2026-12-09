@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => '結轉剩餘: %traffic%',
     'rollover_total_label' => '總結轉: %traffic%',
     'rollover_exhausted' => '已用完',
+    'rollover_active_notice' => '本期可結轉基數 %eligible%，依 %rate%% 結轉，下個方案啟用時預計結轉 %estimated%',
 ];

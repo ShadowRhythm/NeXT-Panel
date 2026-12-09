@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => '繰越残り: %traffic%',
     'rollover_total_label' => '繰越合計: %traffic%',
     'rollover_exhausted' => '使い切り',
+    'rollover_active_notice' => '今期の繰越対象 %eligible%（倍率 %rate%%）：次回プラン有効化時に約 %estimated% 繰越予定',
 ];

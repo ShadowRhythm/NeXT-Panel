@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Akumulasi tersisa: %traffic%',
     'rollover_total_label' => 'Total akumulasi: %traffic%',
     'rollover_exhausted' => 'Habis',
+    'rollover_active_notice' => 'Basis siklus saat ini: %eligible% pada %rate%% (~%estimated% saat paket berikutnya aktif)',
 ];

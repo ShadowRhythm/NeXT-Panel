@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Kalan devir: %traffic%',
     'rollover_total_label' => 'Toplam devir: %traffic%',
     'rollover_exhausted' => 'Tükendi',
+    'rollover_active_notice' => 'Mevcut dönem tabanı: %eligible% (%rate%% oranla sonraki pakette yaklaşık %estimated%)',
 ];

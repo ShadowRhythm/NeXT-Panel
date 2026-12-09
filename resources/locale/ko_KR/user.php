@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => '이월 잔여: %traffic%',
     'rollover_total_label' => '총 이월: %traffic%',
     'rollover_exhausted' => '소진됨',
+    'rollover_active_notice' => '이번 주기 이월 기준 %eligible% (%rate%% 적용 시 다음 요금제 활성화 때 약 %estimated% 이월)',
 ];

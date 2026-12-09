@@ -649,4 +649,5 @@ return [
     'rollover_remain_label' => 'باقی‌مانده منتقل‌شده: %traffic%',
     'rollover_total_label' => 'کل منتقل‌شده: %traffic%',
     'rollover_exhausted' => 'پایان‌یافته',
+    'rollover_active_notice' => 'ترافیک قابل انتقال دوره فعلی: %eligible% با نرخ %rate%% (حدود %estimated% در بسته بعدی)',
 ];

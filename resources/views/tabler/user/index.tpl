@@ -448,7 +448,7 @@
                                             <span>{trans key='user.remaining_traffic' traffic=$user->unusedTraffic()}</span>
                                         </div>
                                     </div>
-                                    {if $rollover_total_bytes > 0}
+                                    {if $rollover_enabled || $rollover_total_bytes > 0}
                                         <div class="mt-3 pt-3 border-top">
                                             <div class="d-flex align-items-center justify-content-between mb-2">
                                                 <div class="small fw-semibold">
@@ -457,7 +457,7 @@
                                                 </div>
                                                 <div class="d-flex align-items-center gap-1">
                                                     <span class="badge bg-azure-lt">{trans key='user.rollover_priority_badge'}</span>
-                                                    {if $rollover_remaining_bytes === 0}
+                                                    {if $rollover_total_bytes > 0 && $rollover_remaining_bytes === 0}
                                                         <span class="badge bg-secondary-lt">{trans key='user.rollover_exhausted'}</span>
                                                     {/if}
                                                 </div>
@@ -479,11 +479,16 @@
                                                     <span>{trans key='user.rollover_total_label' traffic=$rollover_total_text}</span>
                                                 </div>
                                             </div>
-                                        </div>
-                                    {elseif $rollover_pending_estimated_bytes > 0}
-                                        <div class="small text-info mt-2">
-                                            <i class="ti ti-rotate-clockwise-2 icon me-1"></i>
-                                            {trans key='user.rollover_pending_notice' eligible=$rollover_pending_eligible_text rate=$rollover_rate_percent estimated=$rollover_pending_estimated_text}
+                                            {if $rollover_pending_estimated_bytes > 0}
+                                                <div class="small text-info mt-2">
+                                                    <i class="ti ti-arrow-forward-up icon me-1"></i>
+                                                    {if $rollover_has_active_tabp}
+                                                        {trans key='user.rollover_active_notice' eligible=$rollover_pending_eligible_text rate=$rollover_rate_percent estimated=$rollover_pending_estimated_text}
+                                                    {else}
+                                                        {trans key='user.rollover_pending_notice' eligible=$rollover_pending_eligible_text rate=$rollover_rate_percent estimated=$rollover_pending_estimated_text}
+                                                    {/if}
+                                                </div>
+                                            {/if}
                                         </div>
                                     {/if}
                                     <p class="my-3">

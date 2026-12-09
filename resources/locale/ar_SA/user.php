@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'المتبقي المرحّل: %traffic%',
     'rollover_total_label' => 'إجمالي المرحّل: %traffic%',
     'rollover_exhausted' => 'نفد',
+    'rollover_active_notice' => 'رصيد الدورة الحالية المؤهل: %eligible% بنسبة %rate%% (~%estimated% عند تفعيل الباقة التالية)',
 ];

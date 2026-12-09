@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Остаток переноса: %traffic%',
     'rollover_total_label' => 'Всего перенесено: %traffic%',
     'rollover_exhausted' => 'Исчерпан',
+    'rollover_active_notice' => 'База этого цикла: %eligible% по %rate%% (~%estimated% при активации следующего пакета)',
 ];

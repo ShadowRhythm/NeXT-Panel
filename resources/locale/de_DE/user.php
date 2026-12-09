@@ -649,4 +649,5 @@ return [
     'rollover_remain_label' => 'Übertrag übrig: %traffic%',
     'rollover_total_label' => 'Gesamt übertragen: %traffic%',
     'rollover_exhausted' => 'Aufgebraucht',
+    'rollover_active_notice' => 'Aktuelle Basis: %eligible% zu %rate%% (~%estimated% bei nächster Paketaktivierung)',
 ];

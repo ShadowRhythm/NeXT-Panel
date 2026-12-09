@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Còn lại chuyển tiếp: %traffic%',
     'rollover_total_label' => 'Tổng chuyển tiếp: %traffic%',
     'rollover_exhausted' => 'Đã hết',
+    'rollover_active_notice' => 'Lưu lượng chu kỳ hiện tại: %eligible% với tỷ lệ %rate%% (~%estimated% khi kích hoạt gói tiếp theo)',
 ];

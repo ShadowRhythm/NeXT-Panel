@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Acumulado restante: %traffic%',
     'rollover_total_label' => 'Total acumulado: %traffic%',
     'rollover_exhausted' => 'Agotado',
+    'rollover_active_notice' => 'Base del ciclo actual: %eligible% al %rate%% (~%estimated% al activar el próximo plan)',
 ];

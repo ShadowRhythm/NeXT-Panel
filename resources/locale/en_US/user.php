@@ -648,4 +648,5 @@ return [
     'rollover_remain_label' => 'Rolled-over Remaining: %traffic%',
     'rollover_total_label' => 'Total Rolled-over: %traffic%',
     'rollover_exhausted' => 'Exhausted',
+    'rollover_active_notice' => 'Current cycle eligible base: %eligible% at %rate%% (~%estimated% on next plan activation)',
 ];
