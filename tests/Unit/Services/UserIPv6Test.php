@@ -306,6 +306,20 @@ final class UserIPv6Test extends TestCase
         self::assertSame(UserIPv6::deriveUserIPv6('2a13:edc0:1:8::/64', 'node-key', 101, 1), $newPrefixRow->ip);
         self::assertSame(1, NodeUserIPv6Allocation::where('node_id', $node->id)->where('active', 1)->count());
 
+        // Heartbeat with user_ipv6_status=fallback keeps active allocations intact.
+        $hbReqFallback = $reqFactory->createServerRequest('PUT', '/api/server/v1/heartbeat')
+            ->withAttribute('node', $node);
+        $hbReqFallback->getBody()->write((string) json_encode([
+            'online_user' => 1,
+            'version' => 'v1.4.0',
+            'user_ipv6_prefix' => '2a13:edc0:1:8::/64',
+            'user_ipv6_status' => 'fallback',
+        ]));
+        $hbReqFallback->getBody()->rewind();
+        $hbFallbackRes = $nodeCtrl->heartbeat($hbReqFallback, $resFactory->createResponse(), []);
+        self::assertSame(200, $hbFallbackRes->getStatusCode());
+        self::assertSame(1, NodeUserIPv6Allocation::where('node_id', $node->id)->where('active', 1)->count());
+
         // Heartbeat clearing prefix deactivates active allocations.
         $hbReqClear = $reqFactory->createServerRequest('PUT', '/api/server/v1/heartbeat')
             ->withAttribute('node', $node);

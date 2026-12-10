@@ -773,6 +773,67 @@ final class UserIPv6
         return self::DEFAULT_ROTATE_DAILY_LIMIT;
     }
 
+    public static function statusCacheKey(int $nodeId): string
+    {
+        return 'node_user_ipv6_status_' . $nodeId;
+    }
+
+    public static function clearStatusCache(int $nodeId): void
+    {
+        Cache::forget(self::statusCacheKey($nodeId));
+    }
+
+    public static function syncStatusFromHeartbeat(Node $node, mixed $body): void
+    {
+        if (($node->user_ipv6_prefix ?? '') === '') {
+            self::clearStatusCache((int) $node->id);
+            return;
+        }
+        if (! is_array($body) || ! isset($body['user_ipv6_status'])) {
+            return;
+        }
+
+        self::handleStatusHeartbeat($node, trim((string) $body['user_ipv6_status']));
+    }
+
+    /**
+     * Track node user_ipv6_status transitions in cache and notify admins once per transition.
+     */
+    public static function handleStatusHeartbeat(Node $node, string $status): void
+    {
+        if ($status !== 'ok' && $status !== 'fallback') {
+            return;
+        }
+        if (Cache::client() === null) {
+            return;
+        }
+
+        $key = self::statusCacheKey((int) $node->id);
+        $previous = Cache::get($key);
+        Cache::set($key, $status, 86400);
+
+        if ($status === 'fallback' && $previous !== 'fallback') {
+            self::sendStatusNotification($node, true);
+        } elseif ($status === 'ok' && $previous === 'fallback') {
+            self::sendStatusNotification($node, false);
+        }
+    }
+
+    private static function sendStatusNotification(Node $node, bool $isFallback): void
+    {
+        $appName = (string) ($_ENV['appName'] ?? 'NeXT-Panel');
+        $title = $appName . ($isFallback ? '-系统警告' : '-系统提示');
+        $message = $isFallback
+            ? '管理员你好，系统发现节点 ' . $node->name . ' 的独立 IPv6 出站异常，已自动回退到主 IP，请你及时检查。'
+            : '管理员你好，节点 ' . $node->name . ' 的独立 IPv6 出站已恢复正常。';
+
+        try {
+            Notification::notifyAdmin($title, $message);
+        } catch (Throwable) {
+            // Do not fail heartbeat when notification delivery errors.
+        }
+    }
+
     private static function acquireLock(string $key, int $ttl): bool
     {
         try {

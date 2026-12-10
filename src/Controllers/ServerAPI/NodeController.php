@@ -108,6 +108,8 @@ final class NodeController extends BaseController
             NodeTrafficService::invalidateNodeIpv6UsersCache((int) $node->id);
         }
 
+        UserIPv6::syncStatusFromHeartbeat($node, $body);
+
         if ($shouldUpgrade) {
             Node::where('id', $node->id)->update(['upgrade_pending' => 0]);
         }
