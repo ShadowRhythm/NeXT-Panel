@@ -2464,5 +2464,23 @@
         "type": "int",
         "default": "0",
         "mark": "两次流量兑换冷却天数(0不限制)"
+    },
+    {
+        "item": "user_ipv6_rotate_cooldown",
+        "value": "60",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "60",
+        "mark": "用户单节点更换独立IPv6冷却时间(秒，0不限制)"
+    },
+    {
+        "item": "user_ipv6_rotate_daily_limit",
+        "value": "5",
+        "class": "feature",
+        "is_public": 0,
+        "type": "int",
+        "default": "5",
+        "mark": "用户单节点每日更换独立IPv6次数上限(0不限制)"
     }
 ]

@@ -100,6 +100,40 @@
     .server-node-card .card-body {
         padding: 0.75rem;
     }
+
+    .btn-rotate-ipv6 {
+        --tblr-btn-padding-y: 0.25em;
+        --tblr-btn-padding-x: 0.5em;
+        --tblr-btn-font-size: 0.75em;
+        --tblr-btn-line-height: 1;
+        --tblr-btn-border-radius: 4px;
+        padding: 0.25em 0.5em;
+        font-size: 0.75em;
+        line-height: 1;
+        font-weight: 600;
+        border-radius: 4px;
+    }
+
+    .server-user-ipv6-badge {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .server-user-ipv6-head {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 0 1 auto;
+        min-width: 4ch;
+    }
+
+    .server-user-ipv6-tail {
+        white-space: nowrap;
+        flex: 0 0 auto;
+    }
 </style>
 
 <div class="page-wrapper">
@@ -233,6 +267,24 @@
                                                                 <span class="badge bg-blue-lt">IPv6</span>
                                                             {/if}
                                                         </div>
+                                                        {if $server['user_ipv6'] !== ''}
+                                                            <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between gap-2">
+                                                                <div class="d-flex align-items-center gap-1 min-w-0 flex-grow-1">
+                                                                    <span class="badge bg-indigo-lt flex-shrink-0">{trans key='user.server_user_ipv6'}</span>
+                                                                    <span class="badge bg-blue-lt server-user-ipv6-badge"
+                                                                          dir="ltr"
+                                                                          id="user-ipv6-text-{$server['id']}"
+                                                                          title="{$server['user_ipv6']|escape}"><span class="server-user-ipv6-head" id="user-ipv6-head-{$server['id']}">{$server['user_ipv6_head']|escape}</span><span class="server-user-ipv6-tail" id="user-ipv6-tail-{$server['id']}">{$server['user_ipv6_tail']|escape}</span></span>
+                                                                </div>
+                                                                <button type="button"
+                                                                        class="btn btn-primary btn-rotate-ipv6 flex-shrink-0"
+                                                                        data-node-id="{$server['id']}"
+                                                                        data-node-name="{$server['name']|escape}"
+                                                                        data-today-used="{$server['user_ipv6_today_used']}">
+                                                                    <i class="ti ti-refresh me-1"></i><span>{trans key='user.server_rotate_ipv6'}</span>
+                                                                </button>
+                                                            </div>
+                                                        {/if}
                                                     </div>
                                                 </div>
                                             </div>
@@ -957,6 +1009,167 @@
             }
         })();
         {/literal}
+    </script>
+    <div class="modal modal-blur fade" id="rotate-ipv6-confirm-modal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{trans key='user.server_rotate_ipv6_confirm_title'}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="rotate-ipv6-confirm-text" class="text-secondary mb-0"></p>
+                    <div id="rotate-ipv6-confirm-limits" class="mt-2 pt-2 border-top text-secondary small d-flex flex-column gap-1"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn me-auto" data-bs-dismiss="modal">{trans key='common.cancel'}</button>
+                    <button type="button" class="btn btn-primary" id="rotate-ipv6-confirm-btn">{trans key='common.confirm'}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const rotateLabelIdle = '{trans key="user.server_rotate_ipv6" escape="js"}';
+            const rotateLabelBusy = '{trans key="user.server_rotate_ipv6_loading" escape="js"}';
+            const rotateFailedMsg = '{trans key="user.server_rotate_ipv6_failed" escape="js"}';
+            const rotateConfirmDesc = '{trans key="user.server_rotate_ipv6_confirm_desc" node="__NODE__" escape="js"}';
+            const rotateCooldownSec = {$ipv6_rotate_cooldown|default:60};
+            const rotateDailyLimit = {$ipv6_rotate_daily_limit|default:5};
+            const rotateLimitCooldownTpl = '{trans key="user.server_rotate_ipv6_limit_cooldown" seconds="__SECONDS__" escape="js"}';
+            const rotateLimitCooldownNone = '{trans key="user.server_rotate_ipv6_limit_cooldown_none" escape="js"}';
+            const rotateLimitDailyTpl = '{trans key="user.server_rotate_ipv6_limit_daily" used="__USED__" limit="__LIMIT__" escape="js"}';
+            const rotateLimitDailyNoneTpl = '{trans key="user.server_rotate_ipv6_limit_daily_none" used="__USED__" escape="js"}';
+            {literal}
+            const confirmModalEl = document.getElementById('rotate-ipv6-confirm-modal');
+            const confirmTextEl = document.getElementById('rotate-ipv6-confirm-text');
+            const confirmLimitsEl = document.getElementById('rotate-ipv6-confirm-limits');
+            const confirmBtn = document.getElementById('rotate-ipv6-confirm-btn');
+            let confirmModal = null;
+            let pendingRotate = null;
+
+            function getConfirmModal() {
+                if (!confirmModal && confirmModalEl && typeof tabler !== 'undefined') {
+                    const Modal = tabler.Modal || (tabler.bootstrap && tabler.bootstrap.Modal);
+                    if (Modal) {
+                        confirmModal = new Modal(confirmModalEl);
+                    }
+                }
+                return confirmModal;
+            }
+
+            function splitIpv6Display(ip) {
+                const str = String(ip || '');
+                const parts = str.split(':');
+                if (parts.length < 5) {
+                    return [str, ''];
+                }
+                const tail = ':' + parts.slice(-3).join(':');
+                return [str.slice(0, str.length - tail.length), tail];
+            }
+
+            function getLimitLines(todayUsed) {
+                const cooldownText = rotateCooldownSec > 0
+                    ? rotateLimitCooldownTpl.replace('__SECONDS__', String(rotateCooldownSec))
+                    : rotateLimitCooldownNone;
+                const dailyText = rotateDailyLimit > 0
+                    ? rotateLimitDailyTpl.replace('__USED__', String(todayUsed)).replace('__LIMIT__', String(rotateDailyLimit))
+                    : rotateLimitDailyNoneTpl.replace('__USED__', String(todayUsed));
+                return [cooldownText, dailyText];
+            }
+
+            function renderConfirmLimits(todayUsed) {
+                if (!confirmLimitsEl) return;
+                const lines = getLimitLines(todayUsed);
+                confirmLimitsEl.innerHTML = '';
+
+                const icons = ['ti-clock', 'ti-repeat'];
+                lines.forEach(function (text, idx) {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex align-items-center';
+                    const icon = document.createElement('i');
+                    icon.className = 'ti ' + icons[idx] + ' me-1 flex-shrink-0';
+                    const span = document.createElement('span');
+                    span.textContent = text;
+                    row.appendChild(icon);
+                    row.appendChild(span);
+                    confirmLimitsEl.appendChild(row);
+                });
+            }
+
+            function executeRotate(nodeId, btn) {
+                const labelEl = btn ? btn.querySelector('span') : null;
+                if (btn) btn.disabled = true;
+                if (labelEl) labelEl.textContent = rotateLabelBusy;
+
+                fetch('/user/server/' + encodeURIComponent(nodeId) + '/rotate_ipv6', {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json' },
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (data && data.ret === 1 && data.ip) {
+                            const wrapEl = document.getElementById('user-ipv6-text-' + nodeId);
+                            const headEl = document.getElementById('user-ipv6-head-' + nodeId);
+                            const tailEl = document.getElementById('user-ipv6-tail-' + nodeId);
+                            const parts = splitIpv6Display(data.ip);
+                            if (wrapEl) wrapEl.setAttribute('title', data.ip);
+                            if (headEl) headEl.textContent = parts[0];
+                            if (tailEl) tailEl.textContent = parts[1];
+                            if (btn && data.today_used !== undefined) {
+                                btn.dataset.todayUsed = String(data.today_used);
+                            }
+                            if (typeof showToast === 'function') {
+                                showToast(data.msg || '');
+                            }
+                        } else if (typeof showToast === 'function') {
+                            showToast((data && data.msg) ? data.msg : rotateFailedMsg, 'danger');
+                        }
+                    })
+                    .catch(function () {
+                        if (typeof showToast === 'function') {
+                            showToast(rotateFailedMsg, 'danger');
+                        }
+                    })
+                    .finally(function () {
+                        if (btn) btn.disabled = false;
+                        if (labelEl) labelEl.textContent = rotateLabelIdle;
+                    });
+            }
+
+            document.addEventListener('click', function (e) {
+                const btn = e.target.closest('.btn-rotate-ipv6');
+                if (!btn || btn.disabled) return;
+                const nodeId = btn.dataset.nodeId;
+                if (!nodeId) return;
+                const nodeName = btn.dataset.nodeName || ('#' + nodeId);
+                const todayUsed = Number(btn.dataset.todayUsed || 0);
+                const msg = rotateConfirmDesc.replace('__NODE__', nodeName);
+                const modal = getConfirmModal();
+
+                if (modal && confirmTextEl) {
+                    pendingRotate = { nodeId: nodeId, btn: btn };
+                    confirmTextEl.textContent = msg;
+                    renderConfirmLimits(todayUsed);
+                    modal.show();
+                } else if (window.confirm(msg + '\n' + getLimitLines(todayUsed).join('\n'))) {
+                    executeRotate(nodeId, btn);
+                }
+            });
+
+            if (confirmBtn) {
+                confirmBtn.addEventListener('click', function () {
+                    if (!pendingRotate) return;
+                    const target = pendingRotate;
+                    pendingRotate = null;
+                    const modal = getConfirmModal();
+                    if (modal) modal.hide();
+                    executeRotate(target.nodeId, target.btn);
+                });
+            }
+            {/literal}
+        })();
     </script>
     {/if}
 

@@ -52,6 +52,7 @@ return static function (Slim\App $app): void {
         $group->get('/banned', App\Controllers\UserController::class . ':banned');
         // 节点
         $group->get('/server', App\Controllers\User\ServerController::class . ':index');
+        $group->post('/server/{id:[0-9]+}/rotate_ipv6', App\Controllers\User\ServerController::class . ':rotateIpv6');
         //流媒体解锁
         $group->get('/media', App\Controllers\UserController::class . ':media');
         // 动态倍率
@@ -256,6 +257,11 @@ return static function (Slim\App $app): void {
         // 在线IP日志
         $group->get('/online', App\Controllers\Admin\OnlineLogController::class . ':index');
         $group->post('/online/ajax', App\Controllers\Admin\OnlineLogController::class . ':ajax');
+        // IPv6 分配记录
+        $group->get('/ipv6_allocations', App\Controllers\Admin\IPv6AllocationController::class . ':index');
+        $group->post('/ipv6_allocations/ajax', App\Controllers\Admin\IPv6AllocationController::class . ':ajax');
+        $group->post('/ipv6_allocations/lookup', App\Controllers\Admin\IPv6AllocationController::class . ':lookup');
+        $group->post('/ipv6_allocations/sync', App\Controllers\Admin\IPv6AllocationController::class . ':sync');
         // 订阅日志
         $group->get('/subscribe', App\Controllers\Admin\SubLogController::class . ':index');
         $group->post('/subscribe/ajax', App\Controllers\Admin\SubLogController::class . ':ajax');

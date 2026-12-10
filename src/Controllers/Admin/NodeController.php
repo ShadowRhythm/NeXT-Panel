@@ -8,7 +8,9 @@ use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Node;
 use App\Services\I18n;
+use App\Services\NodeTrafficService;
 use App\Services\Notification;
+use App\Services\UserIPv6;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
@@ -44,6 +46,7 @@ final class NodeController extends BaseController
             'node_bandwidth_limit' => '流量限制/GB',
             'node_bandwidth' => '已用流量/GB',
             'bandwidthlimit_resetday' => '重置日',
+            'user_ipv6_prefix' => '独立 IPv6',
             'backend_version' => '后端版本',
             'backend_action' => '后端操作',
         ],
@@ -304,6 +307,11 @@ final class NodeController extends BaseController
         $node->password = Tools::genRandomChar(32);
         $node->save();
         Node::forgetTokenCache($oldPassword);
+        UserIPv6::deactivateNodeAllocations((int) $node->id);
+        if (($node->user_ipv6_prefix ?? '') !== '') {
+            UserIPv6::syncNodeAllocations($node);
+        }
+        NodeTrafficService::invalidateNodeIpv6UsersCache((int) $node->id);
 
         return $response->withJson([
             'ret' => 1,
@@ -408,6 +416,7 @@ final class NodeController extends BaseController
             ]);
         }
 
+        $nodeId = (int) $node->id;
         $password = (string) $node->password;
 
         if (! $node->delete()) {
@@ -418,6 +427,8 @@ final class NodeController extends BaseController
         }
 
         Node::forgetTokenCache($password);
+        UserIPv6::deactivateNodeAllocations($nodeId);
+        NodeTrafficService::invalidateNodeIpv6UsersCache($nodeId);
 
         if (Config::obtain('im_bot_group_notify_delete_node')) {
             try {
@@ -455,9 +466,11 @@ final class NodeController extends BaseController
 
         $new_node = $old_node->replicate([
             'node_bandwidth',
+            'user_ipv6_prefix',
         ]);
         $new_node->name .= ' (副本)';
         $new_node->node_bandwidth = 0;
+        $new_node->user_ipv6_prefix = null;
         $new_node->password = Tools::genRandomChar(32);
 
         if (! $new_node->save()) {
@@ -517,6 +530,14 @@ final class NodeController extends BaseController
             $node->dynamic_rate_type = $node->dynamicRateType();
             $node->node_bandwidth = round(Tools::bToGB($node->node_bandwidth), 2);
             $node->node_bandwidth_limit = Tools::bToGB($node->node_bandwidth_limit);
+
+            if ($node->user_ipv6_prefix !== null && $node->user_ipv6_prefix !== '') {
+                $node->user_ipv6_prefix = '<span class="badge bg-indigo-lt font-monospace">'
+                    . htmlspecialchars((string) $node->user_ipv6_prefix, ENT_QUOTES, 'UTF-8')
+                    . '</span>';
+            } else {
+                $node->user_ipv6_prefix = '<span class="text-secondary">-</span>';
+            }
 
             if ($node->backend_version !== '') {
                 $node->backend_version = '<span class="badge bg-blue-lt">' . htmlspecialchars((string) $node->backend_version) . '</span>';

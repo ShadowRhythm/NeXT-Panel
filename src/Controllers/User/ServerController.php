@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
+use App\Models\Node;
 use App\Services\I18n;
 use App\Services\Subscribe;
+use App\Services\UserIPv6;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -19,6 +21,10 @@ use function ksort;
 use function mb_strtolower;
 use function preg_match;
 use function strcmp;
+use function strlen;
+use function strrpos;
+use function substr;
+use function substr_count;
 use function trim;
 use function usort;
 use const JSON_UNESCAPED_UNICODE;
@@ -218,6 +224,8 @@ final class ServerController extends BaseController
         $nodes = Subscribe::getUserNodes($this->user, true);
         $node_list = [];
         $country_stats = [];
+        $ipv6Snapshot = null;
+        $ipv6TodayCounts = null;
 
         foreach ($nodes as $node) {
             $country = self::resolveNodeCountry((string) $node->name);
@@ -233,6 +241,27 @@ final class ServerController extends BaseController
                 ];
             }
             $country_stats[$countryKey]['count']++;
+
+            $userIpv6 = '';
+            $userIpv6Head = '';
+            $userIpv6Tail = '';
+            $userIpv6Epoch = 0;
+            $userIpv6TodayUsed = 0;
+            if (
+                ($node->user_ipv6_prefix ?? '') !== ''
+                && ($node->password ?? '') !== ''
+                && ((int) $this->user->is_admin === 1 || (int) $this->user->class >= (int) $node->node_class)
+            ) {
+                $ipv6Snapshot ??= UserIPv6::getUserNodesSnapshot((int) $this->user->id);
+                $ipv6TodayCounts ??= UserIPv6::getUserTodayRotateCounts((int) $this->user->id);
+                $allocation = UserIPv6::syncUserAllocation($node, (int) $this->user->id, null, $ipv6Snapshot);
+                if ($allocation !== null) {
+                    $userIpv6 = (string) $allocation->ip;
+                    $userIpv6Epoch = (int) $allocation->ipv6_epoch;
+                    $userIpv6TodayUsed = (int) ($ipv6TodayCounts[(int) $node->id] ?? 0);
+                    [$userIpv6Head, $userIpv6Tail] = self::splitIpv6Display($userIpv6);
+                }
+            }
 
             $node_list[] = [
                 'id' => $node->id,
@@ -250,6 +279,11 @@ final class ServerController extends BaseController
                 'node_bandwidth' => Tools::autoBytes($node->node_bandwidth),
                 'node_bandwidth_limit' => $node->node_bandwidth_limit === 0 ? I18n::trans('user.unlimited', $locale) :
                     Tools::autoBytes($node->node_bandwidth_limit),
+                'user_ipv6' => $userIpv6,
+                'user_ipv6_head' => $userIpv6Head,
+                'user_ipv6_tail' => $userIpv6Tail,
+                'user_ipv6_epoch' => $userIpv6Epoch,
+                'user_ipv6_today_used' => $userIpv6TodayUsed,
             ];
         }
 
@@ -288,7 +322,81 @@ final class ServerController extends BaseController
                 ->assign('total_server_count', count($node_list))
                 ->assign('map_countries', $map_countries)
                 ->assign('map_countries_json', json_encode($map_countries, JSON_UNESCAPED_UNICODE))
+                ->assign('ipv6_rotate_cooldown', UserIPv6::getCooldownSeconds())
+                ->assign('ipv6_rotate_daily_limit', UserIPv6::getDailyLimit())
                 ->fetch('user/server.tpl')
         );
+    }
+
+    /**
+     * Split an IPv6 string before its last 3 colon-separated segments so CSS middle-ellipsis preserves ":xxx:xxx:xxx".
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function splitIpv6Display(string $ip): array
+    {
+        if (substr_count($ip, ':') < 4) {
+            return [$ip, ''];
+        }
+
+        $pos = strlen($ip);
+        for ($i = 0; $i < 3; $i++) {
+            $found = strrpos(substr($ip, 0, $pos), ':');
+            if ($found === false) {
+                return [$ip, ''];
+            }
+            $pos = $found;
+        }
+
+        return [substr($ip, 0, $pos), substr($ip, $pos)];
+    }
+
+    /**
+     * Rotate a user's dedicated outbound IPv6 on a single node.
+     */
+    public function rotateIpv6(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $locale = I18n::getCurrentLocale($this->user);
+        $nodeId = (int) ($args['id'] ?? 0);
+        $node = $nodeId > 0 ? Node::find($nodeId) : null;
+
+        if ($node === null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.server_rotate_ipv6_unavailable', $locale),
+            ]);
+        }
+
+        $result = UserIPv6::rotateUserIp($node, $this->user);
+
+        return match ($result['code']) {
+            'ok' => $response->withJson([
+                'ret' => 1,
+                'msg' => I18n::trans('user.server_rotate_ipv6_success', $locale, [
+                    'ip' => $result['ip'],
+                ]),
+                'ip' => $result['ip'],
+                'ipv6_epoch' => $result['epoch'],
+                'today_used' => $result['today_used'],
+            ]),
+            'cooldown' => $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.server_rotate_ipv6_cooldown', $locale, [
+                    'seconds' => $result['retry_after'],
+                ]),
+                'retry_after' => $result['retry_after'],
+            ]),
+            'daily_limit' => $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.server_rotate_ipv6_daily_limit', $locale, [
+                    'limit' => $result['limit'],
+                ]),
+                'limit' => $result['limit'],
+            ]),
+            default => $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.server_rotate_ipv6_unavailable', $locale),
+            ]),
+        };
     }
 }

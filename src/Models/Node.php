@@ -34,6 +34,7 @@ use const DNS_AAAA;
  * @property int    $online_user             节点在线用户
  * @property string $ipv4                    IPv4地址
  * @property string $ipv6                    IPv6地址
+ * @property ?string $user_ipv6_prefix       节点心跳上报的独立IPv6前缀
  * @property int    $node_group              节点群组
  * @property string $remark                  节点备注
  * @property int    $online                  在线状态

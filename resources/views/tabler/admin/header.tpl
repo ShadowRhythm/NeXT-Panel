@@ -215,6 +215,10 @@
                                     <i class="ti ti-router"></i>&nbsp;
                                     在线IP
                                 </a>
+                                <a class="dropdown-item" href="/admin/ipv6_allocations">
+                                    <i class="ti ti-network"></i>&nbsp;
+                                    IPv6 分配
+                                </a>
                                 <a class="dropdown-item" href="/admin/traffic_exchange">
                                     <i class="ti ti-arrows-exchange"></i>&nbsp;
                                     流量兑换

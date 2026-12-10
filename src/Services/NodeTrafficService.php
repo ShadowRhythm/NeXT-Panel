@@ -23,6 +23,7 @@ final class NodeTrafficService
 {
     public const NODE_USERS_CACHE_TTL = 10;
     private const NODE_USERS_VERSION_KEY = 'next:node_users:ver';
+    private const NODE_IPV6_VERSION_PREFIX = 'next:node_ipv6_ver:';
 
     public static function resolveNodeRate(Node $node): float|int
     {
@@ -254,6 +255,22 @@ final class NodeTrafficService
         Cache::set(self::NODE_USERS_VERSION_KEY, $ver + 1, 86400);
     }
 
+    public static function invalidateNodeIpv6UsersCache(int $nodeId): void
+    {
+        if ($nodeId <= 0) {
+            return;
+        }
+
+        $key = self::NODE_IPV6_VERSION_PREFIX . $nodeId;
+        $ver = (int) (Cache::get($key) ?? 1);
+        Cache::set($key, $ver + 1, 86400);
+    }
+
+    private static function getNodeIpv6UsersVersion(int $nodeId): int
+    {
+        return (int) (Cache::get(self::NODE_IPV6_VERSION_PREFIX . $nodeId) ?? 1);
+    }
+
     private static function buildNodeUsersCacheKey(
         string $scope,
         Node $node,
@@ -261,6 +278,10 @@ final class NodeTrafficService
         string $method
     ): string {
         $ver = (int) (Cache::get(self::NODE_USERS_VERSION_KEY) ?? 1);
+        $hasUserIpv6 = $scope === 'server' && (($node->user_ipv6_prefix ?? '') !== '');
+        $nodeScope = $hasUserIpv6
+            ? ':n' . (int) $node->id . ':e' . self::getNodeIpv6UsersVersion((int) $node->id)
+            : '';
 
         return 'next:node_users:' . $scope
             . ':v' . $ver
@@ -268,7 +289,8 @@ final class NodeTrafficService
             . ':g' . (int) $node->node_group
             . ':s' . (int) $node->sort
             . ':k' . ($keepConnect ? 1 : 0)
-            . ':m' . hash('xxh64', $method);
+            . ':m' . hash('xxh64', $method)
+            . $nodeScope;
     }
 
     private static function writeEtagJson(

@@ -261,6 +261,15 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">独立 IPv6 前缀</label>
+                                <div class="col">
+                                    <input type="text" class="form-control font-monospace"
+                                           value="{if $node->user_ipv6_prefix}{$node->user_ipv6_prefix|escape}{else}未上报（未开启）{/if}"
+                                           disabled="">
+                                    <div class="form-hint">由节点心跳自动上报，不可手动修改</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

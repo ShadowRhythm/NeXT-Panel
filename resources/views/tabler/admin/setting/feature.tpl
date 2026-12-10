@@ -48,6 +48,9 @@
                                 <li class="nav-item">
                                     <a href="#traffic_exchange" class="nav-link" data-bs-toggle="tab">流量兑换等级</a>
                                 </li>
+                                <li class="nav-item">
+                                    <a href="#user_ipv6" class="nav-link" data-bs-toggle="tab">独立 IPv6</a>
+                                </li>
                             </ul>
                         </div>
                         <div class="card-body">
@@ -372,6 +375,24 @@
                                             <div class="col">
                                                 <input id="traffic_exchange_cooldown_days" type="number" min="0" class="form-control"
                                                        value="{$settings['traffic_exchange_cooldown_days']}">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="user_ipv6">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">更换 IP 冷却时间（秒，0不限制）</label>
+                                            <div class="col">
+                                                <input id="user_ipv6_rotate_cooldown" type="number" min="0" class="form-control"
+                                                       value="{$settings['user_ipv6_rotate_cooldown']|default:60}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">单节点每日更换次数上限（0不限制）</label>
+                                            <div class="col">
+                                                <input id="user_ipv6_rotate_daily_limit" type="number" min="0" class="form-control"
+                                                       value="{$settings['user_ipv6_rotate_daily_limit']|default:5}">
                                             </div>
                                         </div>
                                     </div>

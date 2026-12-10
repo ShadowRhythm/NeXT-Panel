@@ -10,6 +10,7 @@ use App\Models\DetectLog;
 use App\Models\Node;
 use App\Services\GlobalIpLimit;
 use App\Services\NodeTrafficService;
+use App\Services\UserIPv6;
 use App\Utils\Tools;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -71,6 +72,9 @@ final class UserController extends BaseController
                     'uuid',
                 ]);
 
+                $hasUserIpv6 = ($node->user_ipv6_prefix ?? '') !== '';
+                $ipv6Epochs = $hasUserIpv6 ? UserIPv6::getNodeEpochs((int) $node->id) : [];
+
                 $users = [];
 
                 foreach ($users_raw as $user_raw) {
@@ -100,6 +104,13 @@ final class UserController extends BaseController
                         'node_speedlimit' => $user_raw->node_speedlimit,
                         'node_iplimit' => (int) $user_raw->node_iplimit,
                     ];
+
+                    if ($hasUserIpv6) {
+                        $ipv6Epoch = (int) ($ipv6Epochs[(int) $user_raw->id] ?? 0);
+                        if ($ipv6Epoch > 0) {
+                            $user_entry['ipv6_epoch'] = $ipv6Epoch;
+                        }
+                    }
 
                     $user_entry = match ($node->sort) {
                         1, 4, 5 => $user_entry + ['passwd' => $user_raw->passwd],
