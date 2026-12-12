@@ -78,6 +78,8 @@ final class UserIPv6Test extends TestCase
             $table->text('custom_config')->nullable();
             $table->string('password')->default('node-key');
             $table->string('user_ipv6_prefix')->nullable();
+            $table->integer('user_ipv6_status')->default(0);
+            $table->integer('user_ipv6_status_updated_at')->default(0);
             $table->string('backend_version')->default('');
             $table->integer('node_heartbeat')->default(0);
             $table->integer('online_user')->default(0);
@@ -247,6 +249,7 @@ final class UserIPv6Test extends TestCase
             'online_user' => 1,
             'version' => 'v1.4.0',
             'user_ipv6_prefix' => '2a13:edc0:1:7:8000::/65',
+            'user_ipv6_status' => 'ok',
         ]));
         $hbReq->getBody()->rewind();
 
@@ -256,6 +259,8 @@ final class UserIPv6Test extends TestCase
 
         $node->refresh();
         self::assertSame('2a13:edc0:1:7:8000::/65', $node->user_ipv6_prefix);
+        self::assertSame(UserIPv6::STATUS_OK, (int) $node->user_ipv6_status);
+        self::assertGreaterThan(0, (int) $node->user_ipv6_status_updated_at);
         // Heartbeat enabling/changing prefix proactively populates active allocations for eligible users.
         $autoAllocated = NodeUserIPv6Allocation::where('node_id', $node->id)
             ->where('user_id', $user->id)
@@ -292,11 +297,13 @@ final class UserIPv6Test extends TestCase
             'online_user' => 1,
             'version' => 'v1.4.0',
             'user_ipv6_prefix' => '2a13:edc0:1:8::/64',
+            'user_ipv6_status' => 'fallback',
         ]));
         $hbReqRotatePrefix->getBody()->rewind();
         $nodeCtrl->heartbeat($hbReqRotatePrefix, $resFactory->createResponse(), []);
         $node->refresh();
         self::assertSame('2a13:edc0:1:8::/64', $node->user_ipv6_prefix);
+        self::assertSame(UserIPv6::STATUS_FALLBACK, (int) $node->user_ipv6_status);
         $newPrefixRow = NodeUserIPv6Allocation::where('node_id', $node->id)
             ->where('user_id', $user->id)
             ->where('active', 1)
@@ -328,6 +335,8 @@ final class UserIPv6Test extends TestCase
         $nodeCtrl->heartbeat($hbReqClear, $resFactory->createResponse(), []);
         $node->refresh();
         self::assertNull($node->user_ipv6_prefix);
+        self::assertSame(UserIPv6::STATUS_UNKNOWN, (int) $node->user_ipv6_status);
+        self::assertSame(0, (int) $node->user_ipv6_status_updated_at);
         self::assertSame(0, NodeUserIPv6Allocation::where('node_id', $node->id)->where('active', 1)->count());
     }
 

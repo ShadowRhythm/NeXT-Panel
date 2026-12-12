@@ -18,7 +18,6 @@ use function is_array;
 use function json_decode;
 use function max;
 use function time;
-use function trim;
 
 final class NodeController extends BaseController
 {
@@ -78,22 +77,10 @@ final class NodeController extends BaseController
             $update['backend_version'] = (string) $body['version'];
         }
 
-        $currentPrefix = ($node->user_ipv6_prefix ?? '') !== '' ? (string) $node->user_ipv6_prefix : null;
-        $rawPrefix = is_array($body) && isset($body['user_ipv6_prefix']) ? trim((string) $body['user_ipv6_prefix']) : '';
-        $prefixChanged = false;
-
-        if ($rawPrefix === '') {
-            if ($currentPrefix !== null) {
-                $update['user_ipv6_prefix'] = null;
-                $prefixChanged = true;
-            }
-        } else {
-            $normalizedPrefix = UserIPv6::normalizePrefix($rawPrefix);
-            if ($normalizedPrefix !== null && $normalizedPrefix !== $currentPrefix) {
-                $update['user_ipv6_prefix'] = $normalizedPrefix;
-                $prefixChanged = true;
-            }
-        }
+        $ipv6Heartbeat = UserIPv6::buildHeartbeatUpdate($node, $body);
+        $prefixChanged = $ipv6Heartbeat['prefix_changed'];
+        $statusChanged = $ipv6Heartbeat['status_changed'];
+        $update += $ipv6Heartbeat['update'];
 
         $shouldUpgrade = $node->upgrade_pending === 1;
         $shouldRestart = $node->restart_pending === 1;
@@ -116,7 +103,7 @@ final class NodeController extends BaseController
         if ($shouldRestart) {
             Node::where('id', $node->id)->update(['restart_pending' => 0]);
         }
-        if ($shouldUpgrade || $shouldRestart || $prefixChanged) {
+        if ($shouldUpgrade || $shouldRestart || $prefixChanged || $statusChanged) {
             Node::forgetTokenCache((string) $node->password);
         }
 

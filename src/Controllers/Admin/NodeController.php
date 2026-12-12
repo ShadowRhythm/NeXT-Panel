@@ -199,10 +199,16 @@ final class NodeController extends BaseController
         $node->node_bandwidth = Tools::autoBytes((int) $node->node_bandwidth);
         $node->node_bandwidth_limit = Tools::bToGB((int) $node->node_bandwidth_limit);
 
+        $statusUpdatedAt = (int) ($node->user_ipv6_status_updated_at ?? 0);
+
         return $response->write(
             $this->view()
                 ->assign('node', $node)
                 ->assign('update_field', self::$update_field)
+                ->assign(
+                    'user_ipv6_status_updated_at',
+                    $statusUpdatedAt > 0 ? Tools::toDateTime($statusUpdatedAt) : ''
+                )
                 ->fetch('admin/node/edit.tpl')
         );
     }
@@ -467,10 +473,14 @@ final class NodeController extends BaseController
         $new_node = $old_node->replicate([
             'node_bandwidth',
             'user_ipv6_prefix',
+            'user_ipv6_status',
+            'user_ipv6_status_updated_at',
         ]);
         $new_node->name .= ' (副本)';
         $new_node->node_bandwidth = 0;
         $new_node->user_ipv6_prefix = null;
+        $new_node->user_ipv6_status = UserIPv6::STATUS_UNKNOWN;
+        $new_node->user_ipv6_status_updated_at = 0;
         $new_node->password = Tools::genRandomChar(32);
 
         if (! $new_node->save()) {
@@ -531,9 +541,23 @@ final class NodeController extends BaseController
             $node->node_bandwidth = round(Tools::bToGB($node->node_bandwidth), 2);
             $node->node_bandwidth_limit = Tools::bToGB($node->node_bandwidth_limit);
 
-            if ($node->user_ipv6_prefix !== null && $node->user_ipv6_prefix !== '') {
-                $node->user_ipv6_prefix = '<span class="badge bg-indigo-lt font-monospace">'
-                    . htmlspecialchars((string) $node->user_ipv6_prefix, ENT_QUOTES, 'UTF-8')
+            $rawPrefix = (string) ($node->user_ipv6_prefix ?? '');
+            $ipv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
+            $node->raw_user_ipv6_status = $rawPrefix === '' ? 'disabled' : (string) $ipv6Status;
+            $statusUpdatedAt = (int) ($node->user_ipv6_status_updated_at ?? 0);
+            $statusUpdatedText = $statusUpdatedAt > 0
+                ? ' | 最后变更: ' . Tools::toDateTime($statusUpdatedAt)
+                : '';
+
+            if ($rawPrefix !== '') {
+                [$badgeClass, $statusLabel] = match ($ipv6Status) {
+                    UserIPv6::STATUS_OK => ['bg-green text-green-fg', '正常' . $statusUpdatedText],
+                    UserIPv6::STATUS_FALLBACK => ['bg-danger text-danger-fg', '异常回退' . $statusUpdatedText],
+                    default => ['bg-orange text-orange-fg', '暂未上报状态'],
+                };
+                $node->user_ipv6_prefix = '<span class="badge ' . $badgeClass . ' font-monospace" title="'
+                    . htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') . '">'
+                    . htmlspecialchars($rawPrefix, ENT_QUOTES, 'UTF-8')
                     . '</span>';
             } else {
                 $node->user_ipv6_prefix = '<span class="text-secondary">-</span>';

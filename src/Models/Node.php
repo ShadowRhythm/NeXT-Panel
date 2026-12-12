@@ -35,6 +35,8 @@ use const DNS_AAAA;
  * @property string $ipv4                    IPv4地址
  * @property string $ipv6                    IPv6地址
  * @property ?string $user_ipv6_prefix       节点心跳上报的独立IPv6前缀
+ * @property int     $user_ipv6_status       独立IPv6健康状态(0=未上报/未开启,1=正常,-1=异常回退)
+ * @property int     $user_ipv6_status_updated_at 独立IPv6状态最后变更时间
  * @property int    $node_group              节点群组
  * @property string $remark                  节点备注
  * @property int    $online                  在线状态
@@ -53,6 +55,8 @@ final class Node extends Model
 
     protected $casts = [
         'traffic_rate' => 'float',
+        'user_ipv6_status' => 'int',
+        'user_ipv6_status_updated_at' => 'int',
     ];
 
     /**

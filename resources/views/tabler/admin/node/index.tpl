@@ -67,6 +67,16 @@
                                     </select>
                                 </div>
                                 <div class="col-6 col-sm-4 col-lg-2">
+                                    <label class="form-label form-label-sm mb-1" for="filter-ipv6-status">IPv6 状态</label>
+                                    <select id="filter-ipv6-status" class="form-select form-select-sm node-filter">
+                                        <option value="">全部状态</option>
+                                        <option value="1">正常</option>
+                                        <option value="-1">异常回退</option>
+                                        <option value="0">未上报</option>
+                                        <option value="disabled">未开启</option>
+                                    </select>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
                                     <label class="form-label form-label-sm mb-1" for="filter-type">显示状态</label>
                                     <select id="filter-type" class="form-select form-select-sm node-filter">
                                         <option value="">全部</option>
@@ -197,6 +207,11 @@
 
             const onlineFilter = $('#filter-online').val();
             if (onlineFilter !== '' && String(rowData.raw_online_status) !== onlineFilter) {
+                return false;
+            }
+
+            const ipv6StatusFilter = $('#filter-ipv6-status').val();
+            if (ipv6StatusFilter !== '' && String(rowData.raw_user_ipv6_status) !== ipv6StatusFilter) {
                 return false;
             }
 

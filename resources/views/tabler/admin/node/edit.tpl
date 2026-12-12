@@ -270,6 +270,23 @@
                                     <div class="form-hint">由节点心跳自动上报，不可手动修改</div>
                                 </div>
                             </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">独立 IPv6 状态</label>
+                                <div class="col col-form-label">
+                                    {if ! $node->user_ipv6_prefix}
+                                        <span class="text-secondary">未开启</span>
+                                    {elseif $node->user_ipv6_status === 1}
+                                        <span class="badge bg-green text-green-fg">正常</span>
+                                    {elseif $node->user_ipv6_status === -1}
+                                        <span class="badge bg-danger text-danger-fg">异常（已回退主 IPv6）</span>
+                                    {else}
+                                        <span class="badge bg-orange text-orange-fg">暂未上报</span>
+                                    {/if}
+                                    {if $user_ipv6_status_updated_at !== ''}
+                                        <span class="text-secondary small ms-2">最后变更：{$user_ipv6_status_updated_at|escape}</span>
+                                    {/if}
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

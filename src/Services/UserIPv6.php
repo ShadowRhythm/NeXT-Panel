@@ -11,6 +11,7 @@ use App\Models\User;
 use InvalidArgumentException;
 use Throwable;
 use function array_chunk;
+use function array_key_exists;
 use function array_values;
 use function count;
 use function ctype_digit;
@@ -19,10 +20,12 @@ use function hash_hmac;
 use function inet_ntop;
 use function inet_pton;
 use function intdiv;
+use function is_array;
 use function is_string;
 use function max;
 use function pack;
 use function strlen;
+use function strtolower;
 use function strtotime;
 use function substr;
 use function time;
@@ -33,6 +36,9 @@ final class UserIPv6
 {
     public const DEFAULT_ROTATE_COOLDOWN = 60;
     public const DEFAULT_ROTATE_DAILY_LIMIT = 5;
+    public const STATUS_UNKNOWN = 0;
+    public const STATUS_OK = 1;
+    public const STATUS_FALLBACK = -1;
 
     /**
      * Parse and normalize an IPv6 CIDR prefix (mask < 128).
@@ -783,6 +789,87 @@ final class UserIPv6
         Cache::forget(self::statusCacheKey($nodeId));
     }
 
+    /**
+     * Build DB update fields for node user_ipv6_prefix and user_ipv6_status from a heartbeat payload.
+     *
+     * @return array{update: array<string, int|string|null>, prefix_changed: bool, status_changed: bool}
+     */
+    public static function buildHeartbeatUpdate(Node $node, mixed $body, ?int $now = null): array
+    {
+        $update = [];
+        $currentPrefix = ($node->user_ipv6_prefix ?? '') !== '' ? (string) $node->user_ipv6_prefix : null;
+        $rawPrefix = is_array($body) && isset($body['user_ipv6_prefix']) ? trim((string) $body['user_ipv6_prefix']) : '';
+        $prefixChanged = false;
+
+        if ($rawPrefix === '') {
+            if ($currentPrefix !== null) {
+                $update['user_ipv6_prefix'] = null;
+                $prefixChanged = true;
+            }
+        } else {
+            $normalizedPrefix = self::normalizePrefix($rawPrefix);
+            if ($normalizedPrefix !== null && $normalizedPrefix !== $currentPrefix) {
+                $update['user_ipv6_prefix'] = $normalizedPrefix;
+                $prefixChanged = true;
+            }
+        }
+
+        $effectivePrefix = array_key_exists('user_ipv6_prefix', $update)
+            ? $update['user_ipv6_prefix']
+            : $currentPrefix;
+
+        return self::appendStatusHeartbeatUpdate($node, $body, $effectivePrefix, $update, $prefixChanged, $now ?? time());
+    }
+
+    /**
+     * @param array<string, int|string|null> $update
+     *
+     * @return array{update: array<string, int|string|null>, prefix_changed: bool, status_changed: bool}
+     */
+    private static function appendStatusHeartbeatUpdate(
+        Node $node,
+        mixed $body,
+        ?string $effectivePrefix,
+        array $update,
+        bool $prefixChanged,
+        int $now
+    ): array {
+        $currentStatus = (int) ($node->user_ipv6_status ?? self::STATUS_UNKNOWN);
+        $rawStatus = is_array($body) && isset($body['user_ipv6_status'])
+            ? strtolower(trim((string) $body['user_ipv6_status']))
+            : '';
+        $mappedStatus = match ($rawStatus) {
+            'ok' => self::STATUS_OK,
+            'fallback' => self::STATUS_FALLBACK,
+            default => null,
+        };
+        $statusChanged = false;
+
+        if ($effectivePrefix === null) {
+            if ($currentStatus !== self::STATUS_UNKNOWN || (int) ($node->user_ipv6_status_updated_at ?? 0) !== 0) {
+                $update['user_ipv6_status'] = self::STATUS_UNKNOWN;
+                $update['user_ipv6_status_updated_at'] = 0;
+                $statusChanged = true;
+            }
+        } elseif ($mappedStatus !== null) {
+            if ($mappedStatus !== $currentStatus) {
+                $update['user_ipv6_status'] = $mappedStatus;
+                $update['user_ipv6_status_updated_at'] = $now;
+                $statusChanged = true;
+            }
+        } elseif ($rawStatus === '' && $currentStatus !== self::STATUS_UNKNOWN) {
+            $update['user_ipv6_status'] = self::STATUS_UNKNOWN;
+            $update['user_ipv6_status_updated_at'] = 0;
+            $statusChanged = true;
+        }
+
+        return [
+            'update' => $update,
+            'prefix_changed' => $prefixChanged,
+            'status_changed' => $statusChanged,
+        ];
+    }
+
     public static function syncStatusFromHeartbeat(Node $node, mixed $body): void
     {
         if (($node->user_ipv6_prefix ?? '') === '') {
@@ -793,7 +880,7 @@ final class UserIPv6
             return;
         }
 
-        self::handleStatusHeartbeat($node, trim((string) $body['user_ipv6_status']));
+        self::handleStatusHeartbeat($node, strtolower(trim((string) $body['user_ipv6_status'])));
     }
 
     /**
