@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Задержка: без ограничений',
     'server_rotate_ipv6_limit_daily' => 'Дневной лимит: использовано %used% / %limit% сегодня',
     'server_rotate_ipv6_limit_daily_none' => 'Дневной лимит: без ограничений (%used% сегодня)',
+    'server_user_ipv6_fallback' => 'Резервный режим (трафик через основной IP)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Профиль аккаунта',

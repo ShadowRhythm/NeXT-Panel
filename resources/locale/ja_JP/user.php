@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'クールダウン：制限なし',
     'server_rotate_ipv6_limit_daily' => '1日の上限：本日 %used% / %limit% 回使用済み',
     'server_rotate_ipv6_limit_daily_none' => '1日の上限：無制限（本日 %used% 回使用済み）',
+    'server_user_ipv6_fallback' => 'フォールバック中（メインIP経由で通信中）',
 
     // Profile page (profile.tpl)
     'profile_title' => 'アカウント概要',

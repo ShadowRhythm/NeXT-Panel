@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Enfriamiento: Sin límite',
     'server_rotate_ipv6_limit_daily' => 'Límite diario: %used% / %limit% usados hoy',
     'server_rotate_ipv6_limit_daily_none' => 'Límite diario: Ilimitado (%used% usados hoy)',
+    'server_user_ipv6_fallback' => 'Respaldo activo (enrutando por IP principal)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Perfil de cuenta',

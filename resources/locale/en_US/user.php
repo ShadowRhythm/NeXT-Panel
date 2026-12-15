@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Cooldown: Unlimited',
     'server_rotate_ipv6_limit_daily' => 'Daily limit: %used% / %limit% used today',
     'server_rotate_ipv6_limit_daily_none' => 'Daily limit: Unlimited (%used% used today)',
+    'server_user_ipv6_fallback' => 'Fallback active (routing via primary IP)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Account Profile',

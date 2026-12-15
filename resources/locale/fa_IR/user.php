@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'زمان انتظار: نامحدود',
     'server_rotate_ipv6_limit_daily' => 'سقف روزانه: %used% / %limit% استفاده شده امروز',
     'server_rotate_ipv6_limit_daily_none' => 'سقف روزانه: نامحدود (%used% استفاده شده امروز)',
+    'server_user_ipv6_fallback' => 'حالت پشتیبان فعال (مسیریابی از طریق IP اصلی)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'پروفایل حساب',

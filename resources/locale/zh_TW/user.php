@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => '冷卻時間：無限制',
     'server_rotate_ipv6_limit_daily' => '每日次數：今日已用 %used% / %limit% 次',
     'server_rotate_ipv6_limit_daily_none' => '每日次數：不限（今日已用 %used% 次）',
+    'server_user_ipv6_fallback' => '異常回退（目前經主 IP 出站）',
 
     // Profile page (profile.tpl)
     'profile_title' => '帳戶畫像',

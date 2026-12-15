@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => '재사용 대기시간: 제한 없음',
     'server_rotate_ipv6_limit_daily' => '일일 횟수: 오늘 %used% / %limit%회 사용',
     'server_rotate_ipv6_limit_daily_none' => '일일 횟수: 무제한 (오늘 %used%회 사용)',
+    'server_user_ipv6_fallback' => '폴백 상태 (기본 IP로 우회 중)',
 
     // Profile page (profile.tpl)
     'profile_title' => '계정 프로필',

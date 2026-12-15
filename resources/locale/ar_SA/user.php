@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'فترة الانتظار: غير محدودة',
     'server_rotate_ipv6_limit_daily' => 'الحد اليومي: تم استخدام %used% / %limit% اليوم',
     'server_rotate_ipv6_limit_daily_none' => 'الحد اليومي: غير محدود (تم استخدام %used% اليوم)',
+    'server_user_ipv6_fallback' => 'وضع الاحتياط نشط (التوجيه عبر IP الرئيسي)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'ملف الحساب',

@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Abklingzeit: Unbegrenzt',
     'server_rotate_ipv6_limit_daily' => 'Tageslimit: %used% / %limit% heute genutzt',
     'server_rotate_ipv6_limit_daily_none' => 'Tageslimit: Unbegrenzt (%used% heute genutzt)',
+    'server_user_ipv6_fallback' => 'Fallback aktiv (Routing über primäre IP)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Kontoprofil',

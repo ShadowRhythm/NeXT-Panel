@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Jeda tunggu: Tanpa batas',
     'server_rotate_ipv6_limit_daily' => 'Batas harian: %used% / %limit% dipakai hari ini',
     'server_rotate_ipv6_limit_daily_none' => 'Batas harian: Tanpa batas (%used% dipakai hari ini)',
+    'server_user_ipv6_fallback' => 'Fallback aktif (melalui IP utama)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Profil Akun',

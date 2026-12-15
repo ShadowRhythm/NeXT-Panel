@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Délai : Illimité',
     'server_rotate_ipv6_limit_daily' => 'Limite quotidienne : %used% / %limit% utilisés aujourd’hui',
     'server_rotate_ipv6_limit_daily_none' => 'Limite quotidienne : Illimitée (%used% utilisés aujourd’hui)',
+    'server_user_ipv6_fallback' => 'Repli actif (routage via IP principale)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Profil du compte',

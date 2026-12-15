@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Thời gian chờ: Không giới hạn',
     'server_rotate_ipv6_limit_daily' => 'Giới hạn ngày: đã dùng %used% / %limit% lần hôm nay',
     'server_rotate_ipv6_limit_daily_none' => 'Giới hạn ngày: Không giới hạn (đã dùng %used% lần hôm nay)',
+    'server_user_ipv6_fallback' => 'Đang dự phòng (định tuyến qua IP chính)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Hồ sơ tài khoản',

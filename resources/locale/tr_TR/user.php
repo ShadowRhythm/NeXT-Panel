@@ -83,6 +83,7 @@ return [
     'server_rotate_ipv6_limit_cooldown_none' => 'Bekleme süresi: Sınırsız',
     'server_rotate_ipv6_limit_daily' => 'Günlük sınır: bugün %used% / %limit% kullanıldı',
     'server_rotate_ipv6_limit_daily_none' => 'Günlük sınır: Sınırsız (bugün %used% kullanıldı)',
+    'server_user_ipv6_fallback' => 'Yedek mod etkin (ana IP üzerinden yönlendiriliyor)',
 
     // Profile page (profile.tpl)
     'profile_title' => 'Hesap Profili',

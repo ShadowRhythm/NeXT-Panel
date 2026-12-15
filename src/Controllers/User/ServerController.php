@@ -245,6 +245,8 @@ final class ServerController extends BaseController
             $userIpv6 = '';
             $userIpv6Head = '';
             $userIpv6Tail = '';
+            $userIpv6PrefixBits = '';
+            $userIpv6Status = UserIPv6::STATUS_UNKNOWN;
             $userIpv6Epoch = 0;
             $userIpv6TodayUsed = 0;
             if (
@@ -256,10 +258,13 @@ final class ServerController extends BaseController
                 $ipv6TodayCounts ??= UserIPv6::getUserTodayRotateCounts((int) $this->user->id);
                 $allocation = UserIPv6::syncUserAllocation($node, (int) $this->user->id, null, $ipv6Snapshot);
                 if ($allocation !== null) {
+                    $parsedPrefix = UserIPv6::parsePrefix((string) $node->user_ipv6_prefix);
+                    $userIpv6PrefixBits = $parsedPrefix !== null ? (string) $parsedPrefix['bits'] : '';
+                    $userIpv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
                     $userIpv6 = (string) $allocation->ip;
                     $userIpv6Epoch = (int) $allocation->ipv6_epoch;
                     $userIpv6TodayUsed = (int) ($ipv6TodayCounts[(int) $node->id] ?? 0);
-                    [$userIpv6Head, $userIpv6Tail] = self::splitIpv6Display($userIpv6);
+                    [$userIpv6Head, $userIpv6Tail] = self::splitIpv6Display($userIpv6, $userIpv6PrefixBits);
                 }
             }
 
@@ -282,6 +287,8 @@ final class ServerController extends BaseController
                 'user_ipv6' => $userIpv6,
                 'user_ipv6_head' => $userIpv6Head,
                 'user_ipv6_tail' => $userIpv6Tail,
+                'user_ipv6_prefix_bits' => $userIpv6PrefixBits,
+                'user_ipv6_status' => $userIpv6Status,
                 'user_ipv6_epoch' => $userIpv6Epoch,
                 'user_ipv6_today_used' => $userIpv6TodayUsed,
             ];
@@ -329,26 +336,27 @@ final class ServerController extends BaseController
     }
 
     /**
-     * Split an IPv6 string before its last 3 colon-separated segments so CSS middle-ellipsis preserves ":xxx:xxx:xxx".
+     * Split an IPv6 string before its last 3 colon-separated segments so CSS middle-ellipsis preserves ":xxx:xxx:xxx/bits".
      *
      * @return array{0: string, 1: string}
      */
-    private static function splitIpv6Display(string $ip): array
+    private static function splitIpv6Display(string $ip, string $prefixBits = ''): array
     {
+        $suffix = $prefixBits !== '' ? '/' . $prefixBits : '';
         if (substr_count($ip, ':') < 4) {
-            return [$ip, ''];
+            return [$ip, $suffix];
         }
 
         $pos = strlen($ip);
         for ($i = 0; $i < 3; $i++) {
             $found = strrpos(substr($ip, 0, $pos), ':');
             if ($found === false) {
-                return [$ip, ''];
+                return [$ip, $suffix];
             }
             $pos = $found;
         }
 
-        return [substr($ip, 0, $pos), substr($ip, $pos)];
+        return [substr($ip, 0, $pos), substr($ip, $pos) . $suffix];
     }
 
     /**

@@ -271,10 +271,12 @@
                                                             <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between gap-2">
                                                                 <div class="d-flex align-items-center gap-1 min-w-0 flex-grow-1">
                                                                     <span class="badge bg-indigo-lt flex-shrink-0">{trans key='user.server_user_ipv6'}</span>
-                                                                    <span class="badge bg-blue-lt server-user-ipv6-badge"
+                                                                    <span class="badge {if $server['user_ipv6_status'] === -1}bg-danger text-danger-fg{else}bg-blue-lt{/if} server-user-ipv6-badge"
                                                                           dir="ltr"
                                                                           id="user-ipv6-text-{$server['id']}"
-                                                                          title="{$server['user_ipv6']|escape}"><span class="server-user-ipv6-head" id="user-ipv6-head-{$server['id']}">{$server['user_ipv6_head']|escape}</span><span class="server-user-ipv6-tail" id="user-ipv6-tail-{$server['id']}">{$server['user_ipv6_tail']|escape}</span></span>
+                                                                          data-prefix-bits="{$server['user_ipv6_prefix_bits']|escape}"
+                                                                          data-fallback="{if $server['user_ipv6_status'] === -1}1{else}0{/if}"
+                                                                          title="{$server['user_ipv6']|escape}{if $server['user_ipv6_prefix_bits'] !== ''}/{$server['user_ipv6_prefix_bits']|escape}{/if}{if $server['user_ipv6_status'] === -1} - {trans key='user.server_user_ipv6_fallback'}{/if}">{if $server['user_ipv6_status'] === -1}<i class="ti ti-alert-triangle me-1 flex-shrink-0"></i>{/if}<span class="server-user-ipv6-head" id="user-ipv6-head-{$server['id']}">{$server['user_ipv6_head']|escape}</span><span class="server-user-ipv6-tail" id="user-ipv6-tail-{$server['id']}">{$server['user_ipv6_tail']|escape}</span></span>
                                                                 </div>
                                                                 <button type="button"
                                                                         class="btn btn-primary btn-rotate-ipv6 flex-shrink-0"
@@ -1041,6 +1043,7 @@
             const rotateLimitCooldownNone = '{trans key="user.server_rotate_ipv6_limit_cooldown_none" escape="js"}';
             const rotateLimitDailyTpl = '{trans key="user.server_rotate_ipv6_limit_daily" used="__USED__" limit="__LIMIT__" escape="js"}';
             const rotateLimitDailyNoneTpl = '{trans key="user.server_rotate_ipv6_limit_daily_none" used="__USED__" escape="js"}';
+            const ipv6FallbackLabel = '{trans key="user.server_user_ipv6_fallback" escape="js"}';
             {literal}
             const confirmModalEl = document.getElementById('rotate-ipv6-confirm-modal');
             const confirmTextEl = document.getElementById('rotate-ipv6-confirm-text');
@@ -1114,9 +1117,17 @@
                             const headEl = document.getElementById('user-ipv6-head-' + nodeId);
                             const tailEl = document.getElementById('user-ipv6-tail-' + nodeId);
                             const parts = splitIpv6Display(data.ip);
-                            if (wrapEl) wrapEl.setAttribute('title', data.ip);
+                            const prefixBits = wrapEl ? (wrapEl.dataset.prefixBits || '') : '';
+                            const suffix = prefixBits !== '' ? '/' + prefixBits : '';
+                            const fullDisplay = data.ip + suffix;
+                            if (wrapEl) {
+                                wrapEl.setAttribute(
+                                    'title',
+                                    wrapEl.dataset.fallback === '1' ? (fullDisplay + ' - ' + ipv6FallbackLabel) : fullDisplay
+                                );
+                            }
                             if (headEl) headEl.textContent = parts[0];
-                            if (tailEl) tailEl.textContent = parts[1];
+                            if (tailEl) tailEl.textContent = parts[1] + suffix;
                             if (btn && data.today_used !== undefined) {
                                 btn.dataset.todayUsed = String(data.today_used);
                             }
