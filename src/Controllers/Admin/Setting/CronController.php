@@ -6,6 +6,7 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Models\Node;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
@@ -85,6 +86,10 @@ final class CronController extends BaseController
                     'ret' => 0,
                     'msg' => '保存 ' . $item . ' 时出错',
                 ]);
+            }
+
+            if ($item === 'enable_detect_gfw' && ! (bool) $value) {
+                Node::where('gfw_block', 1)->update(['gfw_block' => 0]);
             }
         }
 

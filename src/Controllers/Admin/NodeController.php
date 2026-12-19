@@ -472,12 +472,24 @@ final class NodeController extends BaseController
 
         $new_node = $old_node->replicate([
             'node_bandwidth',
+            'online_user',
+            'node_heartbeat',
+            'gfw_block',
+            'upgrade_pending',
+            'restart_pending',
+            'backend_version',
             'user_ipv6_prefix',
             'user_ipv6_status',
             'user_ipv6_status_updated_at',
         ]);
         $new_node->name .= ' (副本)';
         $new_node->node_bandwidth = 0;
+        $new_node->online_user = 0;
+        $new_node->node_heartbeat = 0;
+        $new_node->gfw_block = 0;
+        $new_node->upgrade_pending = 0;
+        $new_node->restart_pending = 0;
+        $new_node->backend_version = '';
         $new_node->user_ipv6_prefix = null;
         $new_node->user_ipv6_status = UserIPv6::STATUS_UNKNOWN;
         $new_node->user_ipv6_status_updated_at = 0;

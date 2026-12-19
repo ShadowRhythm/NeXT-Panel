@@ -308,6 +308,15 @@
                 </div>
             </div>
 
+            <!-- 接口请求错误提示（仅失败时展示） -->
+            <div class="alert alert-danger mb-3 d-none" role="alert" id="analytics-error-alert">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="ti ti-alert-circle icon alert-icon"></i>
+                    <div class="flex-fill small" id="analytics-error-text"></div>
+                    <button type="button" class="btn btn-sm btn-danger" id="btn-retry-analytics">重试</button>
+                </div>
+            </div>
+
             <!-- 全局时间维度切换器 + 核心 KPI 摘要 -->
             <div class="card mb-3">
                 <div class="card-body py-2 py-md-2">
@@ -436,7 +445,10 @@
                         </div>
 
                         <!-- 导出按钮（桌面居最右，手机紧邻 日/月/年 切换器） -->
-                        <div class="analytics-export-wrap">
+                        <div class="analytics-export-wrap d-flex align-items-center gap-2">
+                            <span class="badge bg-blue-lt d-none align-items-center gap-1" id="analytics-loading-badge">
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true" style="width:0.75rem;height:0.75rem;"></span>加载中
+                            </span>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-export-csv" title="导出当前周期报表 CSV">
                                 <i class="ti ti-download icon me-1"></i>导出 CSV
                             </button>
@@ -919,6 +931,10 @@
                                     <h3 class="card-title">当前计费周期节点流量负载</h3>
                                     <div class="card-actions d-flex align-items-center gap-2 flex-wrap">
                                         <div class="d-flex align-items-center gap-1 flex-wrap" id="node-summary-badges"></div>
+                                        <div class="btn-group btn-group-sm" role="group" aria-label="节点筛选">
+                                            <button type="button" class="btn btn-primary active" id="btn-node-filter-all">全部</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-node-filter-abnormal">异常</button>
+                                        </div>
                                         <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btn-toggle-all-nodes">展开全部</button>
                                     </div>
                                 </div>
@@ -980,6 +996,39 @@
                                     <div class="h2 mb-1" id="ret-ref-sales">—</div>
                                     <div class="text-secondary small" id="ret-ref-detail">—</div>
                                     <div class="text-secondary small" id="ret-giftcard-detail">—</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row row-cards mb-3">
+                        <div class="col-12 col-lg-4">
+                            <div class="card card-sm h-100">
+                                <div class="card-body">
+                                    <div class="subheader">套餐流量结转</div>
+                                    <div class="h3 mb-1" id="ret-rollover-period">—</div>
+                                    <div class="text-secondary small" id="ret-rollover-pool">—</div>
+                                    <div class="text-secondary small" id="ret-rollover-pending">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-4">
+                            <div class="card card-sm h-100">
+                                <div class="card-body">
+                                    <div class="subheader">流量兑换等级</div>
+                                    <div class="h3 mb-1" id="ret-exchange-period">—</div>
+                                    <div class="text-secondary small" id="ret-exchange-detail">—</div>
+                                    <div class="text-secondary small" id="ret-exchange-classes">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-4">
+                            <div class="card card-sm h-100">
+                                <div class="card-body">
+                                    <div class="subheader">节点独立 IPv6</div>
+                                    <div class="h3 mb-1" id="ret-ipv6-alloc">—</div>
+                                    <div class="text-secondary small" id="ret-ipv6-rotations">—</div>
+                                    <div class="text-secondary small" id="ret-ipv6-nodes">—</div>
                                 </div>
                             </div>
                         </div>
@@ -1249,11 +1298,14 @@
         let showAllFailedOrders = false;
         let clientDimension = 'app'; // 'app' | 'os'
         let clientDedupMode = 'period'; // 'period' | 'daily'
+        let nodeFilterMode = 'all'; // 'all' | 'abnormal'
         let showAllNodes = false;
         let showAllExpiring = false;
         let retActionMode = 'expired_sub'; // 'expired_sub' | 'never_used'
         let secDonutMode = 'tickets'; // 'tickets' | 'sessions'
         let secTableMode = 'kicks'; // 'kicks' | 'rules' | 'bans' | 'logins'
+        let pendingFetches = 0;
+        const loadErrors = new Map();
 
         function escHtml(v) {
             return String(v ?? '').replace(/[&<>"']/g, ch => ({
@@ -1261,12 +1313,52 @@
             }[ch]));
         }
 
-        async function fetchJson(url) {
-            const resp = await fetch(url);
-            if (!resp.ok) {
-                throw new Error('HTTP ' + resp.status);
+        function syncLoadingBadge() {
+            const badge = document.getElementById('analytics-loading-badge');
+            if (!badge) return;
+            badge.classList.toggle('d-none', pendingFetches <= 0);
+            badge.classList.toggle('d-inline-flex', pendingFetches > 0);
+        }
+
+        function syncErrorBanner() {
+            const box = document.getElementById('analytics-error-alert');
+            const txt = document.getElementById('analytics-error-text');
+            if (!box || !txt) return;
+            if (loadErrors.size === 0) {
+                txt.textContent = '';
+                box.classList.add('d-none');
+                return;
             }
-            return resp.json();
+            txt.textContent = Array.from(loadErrors.values()).join('；');
+            box.classList.remove('d-none');
+        }
+
+        function reportLoadError(scope, label, err) {
+            console.error(`Error loading ${scope}:`, err);
+            const msg = (err && err.message) ? err.message : '请求失败';
+            loadErrors.set(scope, `${label}加载失败（${msg}）`);
+            syncErrorBanner();
+        }
+
+        function clearLoadError(scope) {
+            if (loadErrors.delete(scope)) {
+                syncErrorBanner();
+            }
+        }
+
+        async function fetchJson(url) {
+            pendingFetches++;
+            syncLoadingBadge();
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) {
+                    throw new Error('HTTP ' + resp.status);
+                }
+                return await resp.json();
+            } finally {
+                pendingFetches = Math.max(0, pendingFetches - 1);
+                syncLoadingBadge();
+            }
         }
 
         function setToggleGroup(activeId, allIds) {
@@ -2081,11 +2173,17 @@
             if (!health.dailyJobOk) {
                 msgs.push(`每日定时任务异常（${health.dailyJobStatus || ''}）`);
             }
+            if (health.dailyJobStale) {
+                msgs.push(`每日定时任务已超过 ${Number(health.dailyJobAgeHours || 0)} 小时未执行`);
+            }
             if (Number(health.emailFailedCount || 0) > 0) {
                 msgs.push(`邮件队列有 ${health.emailFailedCount} 封发送失败重试中`);
             }
             if (Number(health.emailPendingCount || 0) > 0) {
                 msgs.push(`邮件队列有 ${health.emailPendingCount} 封超过 10 分钟未投递`);
+            }
+            if (Number(health.ipv6FallbackCount || 0) > 0) {
+                msgs.push(`${health.ipv6FallbackCount} 个启用节点独立 IPv6 异常回退`);
             }
             txt.textContent = msgs.join('；');
             box.classList.remove('d-none');
@@ -2257,14 +2355,18 @@
                     updateTopKpi(siteData);
                     renderOverviewTab(siteData, productItems);
                     loadedPeriod.overview = key;
+                    clearLoadError('overview');
                 } else if (!cachedOverviewData || cachedOverviewData.key !== key) {
                     const siteData = await fetchJson(`/admin/analytics/ajax?type=site_stats&${buildQuery()}`);
                     if (getPeriodKey() !== key) return;
                     cachedOverviewData = { key, siteData, productItems: [] };
                     updateTopKpi(siteData);
+                    clearLoadError('overview');
                 }
             } catch (err) {
-                console.error('Error loading overview:', err);
+                if (getPeriodKey() === key) {
+                    reportLoadError('overview', '总览数据', err);
+                }
             }
         }
 
@@ -2386,8 +2488,11 @@
 
                 renderFailedAutoRenewTable();
                 loadedPeriod.revenue = key;
+                clearLoadError('revenue');
             } catch (err) {
-                console.error('Error loading revenue tab:', err);
+                if (getPeriodKey() === key) {
+                    reportLoadError('revenue', '营收与转化', err);
+                }
             }
         }
 
@@ -2541,9 +2646,23 @@
                 </tr>`).join('');
         }
 
+        function isAbnormalNode(n) {
+            return Number(n.online_status) === -1
+                || Boolean(n.gfw_block)
+                || (Boolean(n.ipv6_enabled) && Number(n.user_ipv6_status) === -1)
+                || (n.usage_percent !== null && Number(n.usage_percent) >= 80);
+        }
+
         function renderNodesTable() {
             const ns = cachedNodeData || {};
-            const nodes = ns.nodes || [];
+            const allNodes = ns.nodes || [];
+            const abnormalNodes = allNodes.filter(isAbnormalNode);
+            setToggleGroup(nodeFilterMode === 'abnormal' ? 'btn-node-filter-abnormal' : 'btn-node-filter-all', ['btn-node-filter-all', 'btn-node-filter-abnormal']);
+            const abBtn = document.getElementById('btn-node-filter-abnormal');
+            if (abBtn) {
+                abBtn.textContent = allNodes.length > 0 ? `异常 (${abnormalNodes.length})` : '异常';
+            }
+            const nodes = nodeFilterMode === 'abnormal' ? abnormalNodes : allNodes;
             const visible = showAllNodes ? nodes : nodes.slice(0, 20);
             const btn = document.getElementById('btn-toggle-all-nodes');
             if (btn) {
@@ -2551,7 +2670,7 @@
                 btn.textContent = showAllNodes ? '仅看 Top 20' : `展开全部 (${nodes.length})`;
             }
             document.getElementById('tbl-nodes').innerHTML = visible.length === 0
-                ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无启用节点</td></tr>'
+                ? `<tr><td colspan="5" class="text-center text-secondary py-3">${nodeFilterMode === 'abnormal' ? '当前无异常节点' : '暂无启用节点'}</td></tr>`
                 : visible.map(n => {
                     const dot = n.online_status === 1 ? 'bg-green' : (n.online_status === 0 ? 'bg-orange' : 'bg-red');
                     const pct = n.usage_percent;
@@ -2560,9 +2679,10 @@
                         ? '<span class="text-secondary small">不限额</span>'
                         : `<div class="d-flex align-items-center gap-2"><div class="progress progress-sm flex-fill"><div class="progress-bar ${barCls}" style="width:${Math.min(100, pct)}%"></div></div><span class="small">${pct}%</span></div>`;
                     const blockBadge = n.gfw_block ? '<span class="badge bg-red-lt ms-1">被墙</span>' : '';
+                    const ipv6Badge = (n.ipv6_enabled && Number(n.user_ipv6_status) === -1) ? '<span class="badge bg-orange-lt ms-1">IPv6回退</span>' : '';
                     const remarkHtml = n.remark ? `<div class="text-secondary small text-truncate" style="max-width:220px;" title="${escHtml(n.remark)}">${escHtml(n.remark)}</div>` : '';
                     return `<tr>
-                        <td><span class="status-dot ${dot} me-1"></span><a href="/admin/node/${n.id}/edit">${escHtml(n.name)}</a>${blockBadge}${remarkHtml}</td>
+                        <td><span class="status-dot ${dot} me-1"></span><a href="/admin/node/${n.id}/edit">${escHtml(n.name)}</a>${blockBadge}${ipv6Badge}${remarkHtml}</td>
                         <td><span class="badge bg-secondary-lt me-1">组${n.node_group ?? 0}</span><span class="badge bg-blue-lt">${escHtml(n.protocol)}</span></td>
                         <td class="text-end">${n.online_user}</td>
                         <td class="text-end text-nowrap">${Number(n.used_gb).toFixed(2)} / ${n.limit_gb > 0 ? Number(n.limit_gb).toFixed(0) + ' GB' : '∞'}</td>
@@ -2579,6 +2699,14 @@
         document.getElementById('btn-client-dedup-daily')?.addEventListener('click', () => { clientDedupMode = 'daily'; renderClientsCard(); });
         document.getElementById('btn-toggle-unknown-ua')?.addEventListener('click', () => {
             document.getElementById('wrap-unknown-uas')?.classList.toggle('d-none');
+        });
+        document.getElementById('btn-node-filter-all')?.addEventListener('click', () => {
+            nodeFilterMode = 'all';
+            renderNodesTable();
+        });
+        document.getElementById('btn-node-filter-abnormal')?.addEventListener('click', () => {
+            nodeFilterMode = 'abnormal';
+            renderNodesTable();
         });
         document.getElementById('btn-toggle-all-nodes')?.addEventListener('click', () => {
             showAllNodes = !showAllNodes;
@@ -2631,9 +2759,18 @@
 
                 const ns = cachedNodeData;
                 const sum = ns.summary || {};
+                const gfwEnabled = Boolean(sum.gfwDetectEnabled);
+                const ipv6Stats = nodeRes.ipv6Stats || {};
+                const gfwSummaryBadge = gfwEnabled
+                    ? `<span class="badge bg-red-lt">离线 ${sum.offlineNodes || 0} · 被墙 ${sum.blockedNodes || 0}</span>`
+                    : `<span class="badge bg-red-lt">离线 ${sum.offlineNodes || 0}</span><span class="badge bg-secondary-lt">GFW检测关闭</span>`;
+                const ipv6SummaryBadge = Number(sum.ipv6EnabledNodes || 0) > 0
+                    ? `<span class="badge ${Number(sum.ipv6FallbackNodes || 0) > 0 ? 'bg-orange-lt' : 'bg-teal-lt'}">IPv6 ${sum.ipv6HealthyNodes || 0}/${sum.ipv6EnabledNodes}${Number(sum.ipv6FallbackNodes || 0) > 0 ? ' · 回退 ' + sum.ipv6FallbackNodes : ''}${ipv6Stats.periodRotations ? ' · 更换 ' + ipv6Stats.periodRotations + ' 次' : ''}</span>`
+                    : '';
                 document.getElementById('node-summary-badges').innerHTML = `
                     <span class="badge bg-green-lt">在线 ${sum.onlineNodes || 0}/${sum.totalNodes || 0}</span>
-                    <span class="badge bg-red-lt">离线 ${sum.offlineNodes || 0} · 被墙 ${sum.blockedNodes || 0}</span>
+                    ${gfwSummaryBadge}
+                    ${ipv6SummaryBadge}
                     <span class="badge bg-blue-lt">连接 ${sum.totalOnlineUsers || 0}</span>
                     <span class="badge bg-orange-lt">近限额 ${sum.nearLimitCount || 0}</span>
                     <span class="badge bg-secondary-lt">闲置 ${sum.idleNodesCount || 0}${sum.hiddenNodes ? ' · 隐藏 ' + sum.hiddenNodes : ''}</span>
@@ -2645,21 +2782,33 @@
                 const nodeGroups = ns.nodeGroups || [];
                 document.getElementById('tbl-node-groups').innerHTML = nodeGroups.length === 0
                     ? '<tr><td colspan="5" class="text-center text-secondary py-3">暂无分组数据</td></tr>'
-                    : nodeGroups.map(g => `<tr>
-                        <td>组 ${g.group}</td>
-                        <td class="text-end">${g.onlineNodes}/${g.nodes}</td>
-                        <td class="text-end ${g.blockedNodes > 0 ? 'text-danger fw-medium' : ''}">${g.blockedNodes}</td>
-                        <td class="text-end">${g.onlineUsers}</td>
-                        <td class="text-end text-nowrap">${Number(g.used_gb).toFixed(2)} GB</td>
-                    </tr>`).join('');
+                    : nodeGroups.map(g => {
+                        const groupIpv6Badge = Number(g.ipv6FallbackNodes || 0) > 0
+                            ? ` <span class="badge bg-orange-lt">IPv6回退 ${g.ipv6FallbackNodes}</span>`
+                            : '';
+                        const blockedCell = gfwEnabled
+                            ? `<td class="text-end ${g.blockedNodes > 0 ? 'text-danger fw-medium' : ''}">${g.blockedNodes}</td>`
+                            : '<td class="text-end text-secondary" title="GFW 检测未开启">—</td>';
+                        return `<tr>
+                            <td>组 ${g.group}${groupIpv6Badge}</td>
+                            <td class="text-end">${g.onlineNodes}/${g.nodes}</td>
+                            ${blockedCell}
+                            <td class="text-end">${g.onlineUsers}</td>
+                            <td class="text-end text-nowrap">${Number(g.used_gb).toFixed(2)} GB</td>
+                        </tr>`;
+                    }).join('');
 
                 renderNodesTable();
 
                 loadedPeriod.traffic = key;
                 loadedPeriod.retention = key;
                 renderRetentionData(nodeRes);
+                clearLoadError('traffic');
+                clearLoadError('retention');
             } catch (err) {
-                console.error('Error loading traffic tab:', err);
+                if (getPeriodKey() === key) {
+                    reportLoadError('traffic', '流量与客户端', err);
+                }
             }
         }
 
@@ -2737,6 +2886,25 @@
             document.getElementById('ret-ref-detail').textContent = `返利 ${rs.orderCount || 0} 单 (${rs.invitedBuyers || 0} 人)，支出 ¥${Number(rs.totalReward || 0).toFixed(2)}`;
             document.getElementById('ret-giftcard-detail').textContent = `礼品卡期内核销 ${gc.usedCount || 0} 张 (¥${Number(gc.usedAmount || 0).toFixed(0)}) · 未用 ${gc.unusedCount || 0} 张 (¥${Number(gc.unusedAmount || 0).toFixed(0)})`;
 
+            const ro = nodeRes.rollover || {};
+            document.getElementById('ret-rollover-period').textContent = formatAnalyticsBytesAuto(ro.periodRolloverBytes || 0);
+            document.getElementById('ret-rollover-pool').textContent = `期内结转 ${ro.periodCount || 0} 笔 (${ro.periodUsers || 0} 人) · 当前结转池 ${formatAnalyticsBytesAuto(ro.activeRolloverBytes || 0)} (${ro.activeRolloverUsers || 0} 人)`;
+            document.getElementById('ret-rollover-pending').textContent = `待生效结转：${formatAnalyticsBytesAuto(ro.pendingBytes || 0)} (${ro.pendingUsers || 0} 人)`;
+
+            const ex = nodeRes.exchange || {};
+            document.getElementById('ret-exchange-period').textContent = `${ex.periodCount || 0} 笔 / ${ex.periodDays || 0} 天`;
+            document.getElementById('ret-exchange-detail').textContent = `消耗 ${formatAnalyticsBytesAuto(ex.periodCostBytes || 0)} · ${ex.periodUsers || 0} 人参与`;
+            const exClasses = ex.byClass || [];
+            document.getElementById('ret-exchange-classes').textContent = exClasses.length === 0
+                ? '期间暂无流量兑换等级记录'
+                : '分布：' + exClasses.map(c => `Lv.${c.class} ${c.count}笔/${c.days}天`).join(' · ');
+
+            const ipv6 = nodeRes.ipv6Stats || {};
+            const nSum = nodeRes.nodeStats?.summary || {};
+            document.getElementById('ret-ipv6-alloc').textContent = `${ipv6.activeAllocations || 0} 条活跃分配`;
+            document.getElementById('ret-ipv6-rotations').textContent = `期内主动更换 ${ipv6.periodRotations || 0} 次 (${ipv6.periodRotatedUsers || 0} 人)`;
+            document.getElementById('ret-ipv6-nodes').textContent = `启用节点 ${nSum.ipv6EnabledNodes || 0}（正常 ${nSum.ipv6HealthyNodes || 0} · 回退 ${nSum.ipv6FallbackNodes || 0}）`;
+
             renderExpiringTable();
             renderRetentionActionTable();
 
@@ -2768,8 +2936,11 @@
                 if (getPeriodKey() !== key) return;
                 renderRetentionData(nodeRes);
                 loadedPeriod.retention = key;
+                clearLoadError('retention');
             } catch (err) {
-                console.error('Error loading retention tab:', err);
+                if (getPeriodKey() === key) {
+                    reportLoadError('retention', '留存与推广', err);
+                }
             }
         }
 
@@ -2802,7 +2973,7 @@
                 tbody.innerHTML = list.length === 0
                     ? '<tr><td colspan="3" class="text-center text-secondary py-3">期间暂无审计规则命中明细</td></tr>'
                     : list.map(r => `<tr>
-                        <td>${escHtml(r.name)} <span class="text-secondary small">#${r.rule_id}</span></td>
+                        <td><a href="/admin/detect/log?rule_id=${encodeURIComponent(r.rule_id)}">${escHtml(r.name)}</a> <span class="text-secondary small">#${r.rule_id}</span></td>
                         <td class="text-end fw-medium">${r.hit_count}</td>
                         <td class="text-end">${r.users} 人</td>
                     </tr>`).join('');
@@ -2812,7 +2983,7 @@
                 tbody.innerHTML = list.length === 0
                     ? '<tr><td colspan="4" class="text-center text-secondary py-3">期间暂无自动封禁记录</td></tr>'
                     : list.map(b => `<tr>
-                        <td><a href="/admin/user/${b.user_id}/edit">${escHtml(b.user_name)}</a></td>
+                        <td><a href="/admin/user/${b.user_id}/edit">${escHtml(b.user_name)}</a> <a href="/admin/detect/log?user_id=${encodeURIComponent(b.user_id)}" class="text-secondary small ms-1" title="查看审计碰撞记录">碰撞</a></td>
                         <td class="text-end">${b.detect_number} / ${b.all_detect_number}</td>
                         <td class="text-end">${b.ban_time}</td>
                         <td class="text-end small text-nowrap">${escHtml(b.end_time_str)}</td>
@@ -2833,9 +3004,9 @@
                 tbody.innerHTML = list.length === 0
                     ? '<tr><td colspan="4" class="text-center text-secondary py-3">期间暂无超IP被踢记录（近1日留存明细）</td></tr>'
                     : list.map(k => `<tr>
-                        <td><a href="/admin/user/${k.user_id}/edit">${escHtml(k.user_name)}</a></td>
+                        <td><a href="/admin/user/${k.user_id}/edit">${escHtml(k.user_name)}</a> <a href="/admin/detect/log?user_id=${encodeURIComponent(k.user_id)}" class="text-secondary small ms-1" title="查看审计碰撞记录">碰撞</a></td>
                         <td><code>${escHtml(k.ip)}</code></td>
-                        <td class="small">${escHtml(k.node_name)}</td>
+                        <td class="small"><a href="/admin/detect/log?node=${encodeURIComponent(k.node_id || k.node_name)}">${escHtml(k.node_name)}</a></td>
                         <td class="text-end small text-nowrap">${escHtml(k.time_str)}</td>
                     </tr>`).join('');
             }
@@ -2910,8 +3081,11 @@
                 if (getPeriodKey() !== key) return;
                 renderSecurityData(res);
                 loadedPeriod.security = key;
+                clearLoadError('security');
             } catch (err) {
-                console.error('Error loading security tab:', err);
+                if (getPeriodKey() === key) {
+                    reportLoadError('security', '安全与工单', err);
+                }
             }
         }
 
@@ -2949,23 +3123,88 @@
                 rows.push([]);
             }
 
-            if (activeTab === 'revenue' && cachedRevenueData) {
+            if (activeTab === 'overview' && (cachedOverviewData?.productItems || []).length > 0) {
+                rows.push(['商品销量排行', '商品类型', '成交单数', '营收(¥)']);
+                cachedOverviewData.productItems.forEach(p => rows.push([p.product_name || ('商品 #' + p.product_id), p.product_type ?? '', p.order_count ?? 0, p.revenue ?? 0]));
+            } else if (activeTab === 'revenue' && cachedRevenueData) {
                 rows.push(['支付网关', '发起次数', '成功单数', '成功率(%)', '净收(¥)']);
                 (cachedRevenueData.gateways || []).forEach(g => rows.push([g.gateway, g.attempts, g.count, g.successRate, g.amount]));
                 rows.push([]);
                 rows.push(['套餐周期', '单数', '营收(¥)']);
                 (cachedRevenueData.planCycles || []).forEach(c => rows.push([c.label, c.count, c.revenue]));
+                rows.push([]);
+                rows.push(['套餐分组', '单数', '营收(¥)']);
+                (cachedRevenueData.planGroups || []).forEach(g => rows.push([g.label, g.count, g.revenue]));
+                rows.push([]);
+                rows.push(['订单类型', '单数', '营收(¥)']);
+                (cachedRevenueData.orderTypes || []).forEach(t => rows.push([t.label, t.count, t.revenue]));
+                rows.push([]);
+                rows.push(['注册渠道', '注册人数', '付费人数', '转化率(%)']);
+                (cachedRevenueData.regChannels || []).forEach(ch => rows.push([ch.channel, ch.registered, ch.paid, ch.conversionRate]));
+                rows.push([]);
+                rows.push(['优惠码', '订单数', '营收(¥)']);
+                (cachedRevenueData.topCoupons || []).forEach(c => rows.push([c.code, c.order_count, c.revenue]));
+                rows.push([]);
+                rows.push(['自动续费失败订单ID', '用户', '邮箱', '商品', '订单金额(¥)', '当前余额(¥)', '到期时间']);
+                (cachedRevenueData.autoRenew?.failedOrders || []).forEach(o => rows.push([o.order_id, o.user_name, o.email, o.product_name, o.price, o.money, o.class_expire]));
             } else if (activeTab === 'traffic' && cachedTrafficData) {
                 rows.push(['耗流Top用户', '邮箱', '等级', '实际流量', '计费流量']);
                 (cachedTrafficData.topTrafficUsers || []).forEach(u => rows.push([u.user_name, u.email, u.class, formatAnalyticsBytesAuto(u.raw_bytes), formatAnalyticsBytesAuto(u.billed_bytes)]));
                 rows.push([]);
-                rows.push(['节点', '分组', '协议', '在线人数', '已用(GB)', '限额(GB)']);
-                (cachedNodeData?.nodes || []).forEach(n => rows.push([n.name, n.node_group, n.protocol, n.online_user, n.used_gb, n.limit_gb]));
+                rows.push(['等级', '总用户', '活跃用户', '人均实际(GB)', '人均计费(GB)', '营收(¥)', '单GB营收(¥)']);
+                (cachedTrafficData.classTrafficEfficiency || []).forEach(c => rows.push([c.class, c.total_users, c.active_users, c.avg_raw_gb, c.avg_billed_gb, c.revenue, c.revenue_per_gb ?? '']));
+                rows.push([]);
+                rows.push(['节点分组', '在线节点', '总节点', '被墙节点', 'IPv6回退节点', '在线连接', '流量(GB)']);
+                (cachedNodeData?.nodeGroups || []).forEach(g => rows.push([g.group, g.onlineNodes, g.nodes, g.blockedNodes, g.ipv6FallbackNodes ?? 0, g.onlineUsers, g.used_gb]));
+                rows.push([]);
+                rows.push(['节点', '分组', '协议', '在线人数', '已用(GB)', '限额(GB)', 'IPv6启用', 'IPv6状态']);
+                (cachedNodeData?.nodes || []).forEach(n => rows.push([n.name, n.node_group, n.protocol, n.online_user, n.used_gb, n.limit_gb, n.ipv6_enabled ? 1 : 0, n.user_ipv6_status ?? 0]));
+                rows.push([]);
+                rows.push(['客户端(期间去重)', '用户数']);
+                (cachedTrafficData.clientsPeriod || []).forEach(c => rows.push([c.name, c.count]));
+                rows.push([]);
+                rows.push(['操作系统(期间去重)', '用户数']);
+                (cachedTrafficData.osPeriod || []).forEach(o => rows.push([o.name, o.count]));
+                const ipv6 = cachedRetentionData?.ipv6Stats || {};
+                rows.push([]);
+                rows.push(['独立IPv6统计', '活跃分配', ipv6.activeAllocations ?? 0, '期内主动更换', ipv6.periodRotations ?? 0, '更换人数', ipv6.periodRotatedUsers ?? 0]);
             } else if (activeTab === 'retention' && cachedRetentionData) {
+                const gc = cachedRetentionData.giftCards || {};
+                const ro = cachedRetentionData.rollover || {};
+                const ex = cachedRetentionData.exchange || {};
+                rows.push(['礼品卡统计', '核销张数', gc.usedCount ?? 0, '核销金额(¥)', gc.usedAmount ?? 0, '未用张数', gc.unusedCount ?? 0, '未用金额(¥)', gc.unusedAmount ?? 0]);
+                rows.push(['流量结转统计', '期内笔数', ro.periodCount ?? 0, '期内人数', ro.periodUsers ?? 0, '期内结转', formatAnalyticsBytesAuto(ro.periodRolloverBytes || 0), '当前结转池', formatAnalyticsBytesAuto(ro.activeRolloverBytes || 0), '待生效', formatAnalyticsBytesAuto(ro.pendingBytes || 0)]);
+                rows.push(['流量兑换等级统计', '期内笔数', ex.periodCount ?? 0, '期内人数', ex.periodUsers ?? 0, '兑换天数', ex.periodDays ?? 0, '消耗流量', formatAnalyticsBytesAuto(ex.periodCostBytes || 0)]);
+                rows.push([]);
                 rows.push(['注册同期群', '注册数', '首购人数', '首购率(%)', '复购人数', '复购率(%)', '总营收(¥)', '人均LTV(¥)']);
                 (cachedRetentionData.cohorts || []).forEach(c => rows.push([c.month, c.regUsers, c.paidUsers, c.conversionRate, c.repeatBuyers, c.repeatRate, c.totalLtv, c.avgLtv]));
+                rows.push([]);
+                rows.push(['即将到期未续费用户', '邮箱', '等级', '到期时间', '未活跃天数']);
+                (cachedRetentionData.retention?.expiringUsers || []).forEach(u => rows.push([u.user_name, u.email, u.class, u.class_expire, u.last_use_days ?? '']));
+                rows.push([]);
+                rows.push(['已过期仍拉订阅用户', '邮箱', '等级', '过期时间', '最后拉订阅', '近7日次数']);
+                (cachedRetentionData.retention?.expiredSubUsers || []).forEach(u => rows.push([u.user_name, u.email, u.class, u.class_expire, u.last_sub_str, u.req_count]));
+                rows.push([]);
+                rows.push(['已付费从未使用用户', '邮箱', '等级', '到期时间', '注册时间']);
+                (cachedRetentionData.retention?.paidNeverUsedUsers || []).forEach(u => rows.push([u.user_name, u.email, u.class, u.class_expire, u.reg_date]));
+                rows.push([]);
+                rows.push(['推广排行', '邮箱', '单数', '邀请购买人数', '带单销售额(¥)', '获得返利(¥)']);
+                (cachedRetentionData.referrals?.topReferrers || []).forEach(rf => rows.push([rf.user_name, rf.email, rf.order_count, rf.invited_buyers, rf.total_sales, rf.total_reward]));
             } else if (activeTab === 'security' && cachedSecurityData) {
                 rows.push(['安全统计', '超IP被踢次数', cachedSecurityData.ipSecurity?.kickCountPeriod ?? 0, '审计触发', cachedSecurityData.detect?.hitsCount ?? 0, '封禁数', cachedSecurityData.detect?.bansCount ?? 0]);
+                rows.push([]);
+                rows.push(['审计命中规则ID', '规则名称', '触发次数', '涉及用户']);
+                (cachedSecurityData.detect?.topRules || []).forEach(r => rows.push([r.rule_id, r.name, r.hit_count, r.users]));
+                rows.push([]);
+                rows.push(['自动封禁用户', '当前违规', '累计违规', '封禁分钟', '结束时间']);
+                (cachedSecurityData.detect?.recentBans || []).forEach(b => rows.push([b.user_name, b.detect_number, b.all_detect_number, b.ban_time, b.end_time_str]));
+                rows.push([]);
+                rows.push(['异常登录IP', '失败次数', '最近时间']);
+                (cachedSecurityData.loginSecurity?.topFailedIps || []).forEach(ip => rows.push([ip.ip, ip.fail_count, ip.last_time]));
+                rows.push([]);
+                rows.push(['超IP被踢用户', 'IP', '节点ID', '节点', '踢出时间']);
+                (cachedSecurityData.ipSecurity?.recentKicks || []).forEach(k => rows.push([k.user_name, k.ip, k.node_id ?? '', k.node_name, k.time_str]));
+                rows.push([]);
                 rows.push(['待处理工单', '用户', '类型', '创建时间']);
                 (cachedSecurityData.tickets?.waitingList || []).forEach(w => rows.push([w.title, w.user_name, w.type, w.time_str]));
             }
@@ -2983,6 +3222,11 @@
         }
 
         document.getElementById('btn-export-csv')?.addEventListener('click', exportAnalyticsCsv);
+        document.getElementById('btn-retry-analytics')?.addEventListener('click', () => {
+            loadErrors.clear();
+            syncErrorBanner();
+            loadActiveTab();
+        });
 
         // ── 切换控制 & 标签懒加载 ────────────────────────────────────────
         function loadActiveTab() {
@@ -3007,6 +3251,8 @@
             cachedNodeData = null;
             cachedRetentionData = null;
             cachedSecurityData = null;
+            loadErrors.clear();
+            syncErrorBanner();
             clearAllZoomSlices();
             syncUrlQuery();
             loadActiveTab();

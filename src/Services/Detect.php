@@ -21,6 +21,7 @@ use function str_replace;
 use function stream_context_create;
 use function strtotime;
 use function time;
+use function trim;
 use const PHP_EOL;
 
 final class Detect
@@ -30,6 +31,12 @@ final class Detect
      */
     public static function gfw(): void
     {
+        $detect_gfw_url = trim((string) Config::obtain('detect_gfw_url'));
+        if ($detect_gfw_url === '') {
+            echo Tools::toDateTime(time()) . ' GFW 检测跳过：未配置 detect_gfw_url' . PHP_EOL;
+            return;
+        }
+
         $nodes = (new Node())->where('type', 1)
             ->where('ipv4', '!=', '127.0.0.1')->where('online', 1)->get();
 
@@ -38,7 +45,7 @@ final class Detect
                 $api_url = str_replace(
                     ['{ip}', '{port}'],
                     [$node->ipv4, Config::obtain('detect_gfw_port')],
-                    Config::obtain('detect_gfw_url')
+                    $detect_gfw_url
                 );
 
                 $response_content = @file_get_contents($api_url, false, stream_context_create([

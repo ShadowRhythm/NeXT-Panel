@@ -14,6 +14,7 @@ use App\Models\HourlyUsage;
 use App\Models\Invoice;
 use App\Models\LoginIp;
 use App\Models\Node;
+use App\Models\NodeUserIPv6Allocation;
 use App\Models\OnlineLog;
 use App\Models\Order;
 use App\Models\Payback;
@@ -25,8 +26,11 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserMoneyLog;
 use App\Models\UserSession;
+use App\Models\UserTrafficExchangeLog;
+use App\Models\UserTrafficRolloverLog;
 use App\Services\Analytics;
 use App\Services\Cron;
+use App\Services\UserIPv6;
 use Illuminate\Database\Capsule\Manager;
 use PHPUnit\Framework\TestCase;
 use function array_fill;
@@ -79,6 +83,9 @@ final class AnalyticsTest extends TestCase
             $table->bigInteger('u')->default(0);
             $table->bigInteger('d')->default(0);
             $table->bigInteger('transfer_enable')->default(0);
+            $table->bigInteger('rollover_traffic')->default(0);
+            $table->bigInteger('pending_rollover_traffic')->default(0);
+            $table->integer('pending_rollover_expire_at')->default(0);
         });
 
         $schema->create('paylist', static function ($table): void {
@@ -150,6 +157,9 @@ final class AnalyticsTest extends TestCase
             $table->integer('online_user')->default(0);
             $table->integer('node_group')->default(0);
             $table->integer('gfw_block')->default(0);
+            $table->string('user_ipv6_prefix')->nullable();
+            $table->integer('user_ipv6_status')->default(0);
+            $table->integer('user_ipv6_status_updated_at')->default(0);
             $table->string('backend_version')->default('');
             $table->string('remark')->default('');
         });
@@ -300,10 +310,48 @@ final class AnalyticsTest extends TestCase
             $table->text('last_error')->nullable();
         });
 
+        $schema->create('user_traffic_rollover_log', static function ($table): void {
+            $table->increments('id');
+            $table->integer('user_id')->default(0);
+            $table->integer('from_order_id')->default(0);
+            $table->integer('to_order_id')->default(0);
+            $table->bigInteger('eligible_bytes')->default(0);
+            $table->decimal('rate', 8, 4)->default(0);
+            $table->bigInteger('rollover_bytes')->default(0);
+            $table->integer('created_at')->default(0);
+        });
+
+        $schema->create('user_traffic_exchange_log', static function ($table): void {
+            $table->increments('id');
+            $table->integer('user_id')->default(0);
+            $table->integer('target_class')->default(1);
+            $table->integer('days')->default(1);
+            $table->bigInteger('cost_bytes')->default(0);
+            $table->integer('from_class')->default(0);
+            $table->string('from_expire')->nullable();
+            $table->string('to_expire')->default('2026-12-31 00:00:00');
+            $table->bigInteger('transfer_before')->default(0);
+            $table->bigInteger('transfer_after')->default(0);
+            $table->integer('created_at')->default(0);
+        });
+
+        $schema->create('node_user_ipv6_allocations', static function ($table): void {
+            $table->increments('id');
+            $table->integer('node_id')->default(0);
+            $table->integer('user_id')->default(0);
+            $table->integer('ipv6_epoch')->default(0);
+            $table->string('ip')->default('');
+            $table->integer('active')->default(1);
+            $table->integer('rotated_at')->default(0);
+            $table->integer('created_at')->default(0);
+            $table->integer('updated_at')->default(0);
+        });
+
         Config::query()->create(['item' => 'traffic_log_retention_days', 'value' => '7', 'type' => 'int']);
         Config::query()->create(['item' => 'subscribe_log_retention_days', 'value' => '7', 'type' => 'int']);
         Config::query()->create(['item' => 'last_daily_job_status', 'value' => 'success', 'type' => 'string']);
         Config::query()->create(['item' => 'last_daily_job_time', 'value' => '0', 'type' => 'string']);
+        Config::query()->create(['item' => 'enable_detect_gfw', 'value' => '0', 'type' => 'bool']);
         Config::clearCache();
     }
 
@@ -923,7 +971,18 @@ final class AnalyticsTest extends TestCase
             'status'      => 0,
         ]);
 
+        $resDisabled = Analytics::getNodeAndRetentionStats('month', $month, date('Y'));
+        $this->assertFalse($resDisabled['nodeStats']['summary']['gfwDetectEnabled']);
+        $this->assertSame(0, $resDisabled['nodeStats']['summary']['blockedNodes']);
+        $this->assertFalse($resDisabled['nodeStats']['nodes'][0]['gfw_block']);
+
+        Config::set('enable_detect_gfw', '1');
+        Config::clearCache();
         $res = Analytics::getNodeAndRetentionStats('month', $month, date('Y'));
+        Config::set('enable_detect_gfw', '0');
+        Config::clearCache();
+
+        $this->assertTrue($res['nodeStats']['summary']['gfwDetectEnabled']);
         $this->assertSame(1, $res['nodeStats']['summary']['blockedNodes']);
         $this->assertSame(2, $res['nodeStats']['nodeGroups'][0]['group']);
         $this->assertSame(1, $res['retention']['paidNeverUsedCount']);
@@ -953,8 +1012,10 @@ final class AnalyticsTest extends TestCase
             'email'     => 'sec@example.com',
         ]);
         Node::query()->create([
-            'name' => 'US-01',
-            'type' => 1,
+            'name'             => 'US-01',
+            'type'             => 1,
+            'user_ipv6_prefix' => '2001:db8::/64',
+            'user_ipv6_status' => UserIPv6::STATUS_FALLBACK,
         ]);
 
         OnlineLog::query()->create([
@@ -1031,12 +1092,14 @@ final class AnalyticsTest extends TestCase
             'last_error' => 'SMTP timeout',
         ]);
         Config::set('last_daily_job_status', 'error');
+        Config::set('last_daily_job_time', (string) ($now - 27 * 3600));
         Config::clearCache();
 
         $sec = Analytics::getSecurityAndTicketStats('day', date('Y-m'), date('Y'), $today);
         $this->assertSame(1, $sec['ipSecurity']['kickCountPeriod']);
         $this->assertSame(1, $sec['ipSecurity']['activeOnlineNow']);
         $this->assertSame('1.2.3.4', $sec['ipSecurity']['recentKicks'][0]['ip']);
+        $this->assertSame(1, $sec['ipSecurity']['recentKicks'][0]['node_id']);
         $this->assertSame(1, $sec['detect']['hitsCount']);
         $this->assertSame(1, $sec['detect']['bansCount']);
         $this->assertSame('No BT', $sec['detect']['topRules'][0]['name']);
@@ -1051,8 +1114,12 @@ final class AnalyticsTest extends TestCase
 
         $health = Analytics::getSystemHealthAlert();
         Config::set('last_daily_job_status', 'success');
+        Config::set('last_daily_job_time', '0');
         Config::clearCache();
         $this->assertFalse($health['dailyJobOk']);
+        $this->assertTrue($health['dailyJobStale']);
+        $this->assertGreaterThanOrEqual(27, $health['dailyJobAgeHours']);
+        $this->assertSame(1, $health['ipv6FallbackCount']);
         $this->assertSame(1, $health['emailFailedCount']);
         $this->assertSame(1, $health['emailPendingCount']);
         $this->assertTrue($health['hasIssue']);
@@ -1094,5 +1161,127 @@ final class AnalyticsTest extends TestCase
         $this->assertSame(1.0, $day['trafficGb'][12]);
         $this->assertSame(2.0, $day['billedTrafficGb'][12]);
         $this->assertSame(2.0, $day['summary']['billedTrafficGb']);
+    }
+
+    public function testUncappedNodesDecemberFeatureMetricsAndSinglePassHourlyScan(): void
+    {
+        $now = time();
+        $today = date('Y-m-d', $now);
+        $month = date('Y-m', $now);
+        $gib = 1024 ** 3;
+
+        $u1 = User::query()->create([
+            'user_name'                  => 'rollover_u1',
+            'email'                      => 'u1@example.com',
+            'class'                      => 1,
+            'transfer_enable'            => 100 * $gib,
+            'rollover_traffic'           => 20 * $gib,
+            'pending_rollover_traffic'   => 10 * $gib,
+            'pending_rollover_expire_at' => $now + 3600,
+        ]);
+        User::query()->create([
+            'user_name'                  => 'expired_pending_u2',
+            'email'                      => 'u2@example.com',
+            'class'                      => 1,
+            'pending_rollover_traffic'   => 15 * $gib,
+            'pending_rollover_expire_at' => $now - 60,
+        ]);
+
+        for ($i = 1; $i <= 105; $i++) {
+            Node::query()->create([
+                'name'             => 'Node-' . $i,
+                'type'             => 1,
+                'sort'             => 14,
+                'node_group'       => 1,
+                'node_heartbeat'   => $now,
+                'user_ipv6_prefix' => $i === 1 ? '2001:db8:1::/64' : ($i === 2 ? '2001:db8:2::/64' : null),
+                'user_ipv6_status' => $i === 1 ? UserIPv6::STATUS_OK : ($i === 2 ? UserIPv6::STATUS_FALLBACK : UserIPv6::STATUS_UNKNOWN),
+            ]);
+        }
+
+        UserTrafficRolloverLog::query()->create([
+            'user_id'        => $u1->id,
+            'from_order_id'  => 1,
+            'to_order_id'    => 2,
+            'eligible_bytes' => 40 * $gib,
+            'rate'           => 0.5,
+            'rollover_bytes' => 20 * $gib,
+            'created_at'     => $now,
+        ]);
+
+        UserTrafficExchangeLog::query()->create([
+            'user_id'         => $u1->id,
+            'target_class'    => 2,
+            'days'            => 3,
+            'cost_bytes'      => 30 * $gib,
+            'from_class'      => 1,
+            'to_expire'       => date('Y-m-d H:i:s', $now + 3 * 86400),
+            'transfer_before' => 100 * $gib,
+            'transfer_after'  => 70 * $gib,
+            'created_at'      => $now,
+        ]);
+
+        NodeUserIPv6Allocation::query()->create([
+            'node_id'    => 1,
+            'user_id'    => $u1->id,
+            'ipv6_epoch' => 1,
+            'ip'         => '2001:db8:1::10',
+            'active'     => 1,
+            'rotated_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        NodeUserIPv6Allocation::query()->create([
+            'node_id'    => 1,
+            'user_id'    => $u1->id,
+            'ipv6_epoch' => 0,
+            'ip'         => '2001:db8:1::9',
+            'active'     => 0,
+            'rotated_at' => 0,
+            'created_at' => $now - 600,
+            'updated_at' => $now,
+        ]);
+
+        $hours = array_fill(0, 24, 0);
+        $hours[9] = 3 * $gib;
+        $billedHours = array_fill(0, 24, 0);
+        $billedHours[9] = 6 * $gib;
+        HourlyUsage::query()->create([
+            'user_id'      => $u1->id,
+            'date'         => $today,
+            'usage'        => json_encode($hours),
+            'billed_usage' => json_encode($billedHours),
+        ]);
+
+        $nodeRes = Analytics::getNodeAndRetentionStats('month', $month, date('Y'), $today);
+        $this->assertSame(105, $nodeRes['nodeStats']['summary']['totalNodes']);
+        $this->assertCount(105, $nodeRes['nodeStats']['nodes']);
+        $this->assertSame(2, $nodeRes['nodeStats']['summary']['ipv6EnabledNodes']);
+        $this->assertSame(1, $nodeRes['nodeStats']['summary']['ipv6HealthyNodes']);
+        $this->assertSame(1, $nodeRes['nodeStats']['summary']['ipv6FallbackNodes']);
+        $this->assertSame(1, $nodeRes['nodeStats']['nodeGroups'][0]['ipv6FallbackNodes']);
+
+        $this->assertSame(1, $nodeRes['rollover']['periodCount']);
+        $this->assertSame(20 * $gib, $nodeRes['rollover']['periodRolloverBytes']);
+        $this->assertSame(20 * $gib, $nodeRes['rollover']['activeRolloverBytes']);
+        $this->assertSame(1, $nodeRes['rollover']['pendingUsers']);
+        $this->assertSame(10 * $gib, $nodeRes['rollover']['pendingBytes']);
+
+        $this->assertSame(1, $nodeRes['exchange']['periodCount']);
+        $this->assertSame(3, $nodeRes['exchange']['periodDays']);
+        $this->assertSame(30 * $gib, $nodeRes['exchange']['periodCostBytes']);
+        $this->assertSame(2, $nodeRes['exchange']['byClass'][0]['class']);
+
+        $this->assertSame(1, $nodeRes['ipv6Stats']['activeAllocations']);
+        $this->assertSame(1, $nodeRes['ipv6Stats']['periodRotations']);
+        $this->assertSame(1, $nodeRes['ipv6Stats']['periodRotatedUsers']);
+
+        $trafficRes = Analytics::getTrafficAndClientStats('day', $month, date('Y'), $today);
+        $this->assertTrue($trafficRes['hasFallback']);
+        $this->assertSame(3.0, $trafficRes['hourlyGb'][9]);
+        $this->assertSame(6 * $gib, $trafficRes['hourlyBilledBytes'][9]);
+        $this->assertSame('rollover_u1', $trafficRes['topTrafficUsers'][0]['user_name']);
+        $this->assertSame(3 * $gib, $trafficRes['topTrafficUsers'][0]['raw_bytes']);
+        $this->assertSame(6 * $gib, $trafficRes['topTrafficUsers'][0]['billed_bytes']);
     }
 }

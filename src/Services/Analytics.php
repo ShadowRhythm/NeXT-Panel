@@ -14,6 +14,7 @@ use App\Models\HourlyUsage;
 use App\Models\Invoice;
 use App\Models\LoginIp;
 use App\Models\Node;
+use App\Models\NodeUserIPv6Allocation;
 use App\Models\OnlineLog;
 use App\Models\Order;
 use App\Models\Payback;
@@ -25,6 +26,8 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserMoneyLog;
 use App\Models\UserSession;
+use App\Models\UserTrafficExchangeLog;
+use App\Models\UserTrafficRolloverLog;
 use App\Models\UserTrafficStat;
 use App\Utils\Tools;
 use DateTime;
@@ -551,27 +554,40 @@ final class Analytics
     }
 
     /**
-     * 检查每日定时任务及邮件队列异常状态（仅异常时在前端高亮提示）
+     * 检查每日定时任务（含停摆超时）、邮件队列异常及节点 IPv6 异常回退状态（仅异常时在前端高亮提示）
      *
-     * @return array{dailyJobOk: bool, dailyJobStatus: string, dailyJobTime: int, emailFailedCount: int, emailPendingCount: int, hasIssue: bool}
+     * @return array{dailyJobOk: bool, dailyJobStatus: string, dailyJobTime: int, dailyJobStale: bool, dailyJobAgeHours: int, emailFailedCount: int, emailPendingCount: int, ipv6FallbackCount: int, hasIssue: bool}
      */
     public static function getSystemHealthAlert(): array
     {
+        $now = time();
         $status = trim((string) Config::obtain('last_daily_job_status'));
         $jobTime = (int) Config::obtain('last_daily_job_time');
         $dailyJobOk = $status === '' || $status === 'success';
+        $dailyJobAgeHours = $jobTime > 0 ? (int) max(0, ($now - $jobTime) / 3600) : 0;
+        $dailyJobStale = $jobTime > 0 && ($now - $jobTime) > 26 * 3600;
         $emailFailedCount = EmailQueue::where('attempts', '>', 0)
             ->where('last_error', '!=', '')
             ->count();
-        $emailPendingCount = EmailQueue::where('time', '<', time() - 600)->count();
+        $emailPendingCount = EmailQueue::where('time', '<', $now - 600)->count();
+        $ipv6FallbackCount = Node::where('type', 1)
+            ->where('user_ipv6_status', UserIPv6::STATUS_FALLBACK)
+            ->count();
 
         return [
             'dailyJobOk'        => $dailyJobOk,
             'dailyJobStatus'    => $status !== '' ? $status : 'success',
             'dailyJobTime'      => $jobTime,
+            'dailyJobStale'     => $dailyJobStale,
+            'dailyJobAgeHours'  => $dailyJobAgeHours,
             'emailFailedCount'  => $emailFailedCount,
             'emailPendingCount' => $emailPendingCount,
-            'hasIssue'          => ! $dailyJobOk || $emailFailedCount > 0 || $emailPendingCount > 0,
+            'ipv6FallbackCount' => $ipv6FallbackCount,
+            'hasIssue'          => ! $dailyJobOk
+                || $dailyJobStale
+                || $emailFailedCount > 0
+                || $emailPendingCount > 0
+                || $ipv6FallbackCount > 0,
         ];
     }
 
@@ -1803,7 +1819,8 @@ final class Analytics
             }
         }
 
-        $fallbackUsage = self::mergeHourlyUsageFallback(
+        // 单次扫描保留期内 HourlyUsage，同时补全未归档日期的分时流量并汇总用户用流排行/等级效能
+        $retainedUsage = self::scanRetainedHourlyUsage(
             $startDate,
             $endDate,
             $hasHourlyDates,
@@ -1812,7 +1829,7 @@ final class Analytics
             $hourDays,
             $includedDates
         );
-        $usedHourlyFallback = $fallbackUsage['used'];
+        $usedHourlyFallback = $retainedUsage['usedFallback'];
         $subInsights = self::collectSubscribeClientInsights($startDate, $endDate, $hasClientDates, $clientCounts, $osCounts);
 
         $hourlyGb = array_map(static fn (int $b): float => round($b / (1024 ** 3), 2), $hourlyBytes);
@@ -1854,9 +1871,8 @@ final class Analytics
         $avgDailyTotalBytes = (int) array_sum($hourlyAvgBytes);
         $avgRate = $totalBytes > 0 ? round($totalBilledBytes / $totalBytes, 2) : 1.0;
 
-        $userAndClassUsage = self::aggregateRetainedUserAndClassUsage(
-            $startDate,
-            $endDate,
+        $userAndClassUsage = self::buildTopUsersAndClassEfficiency(
+            $retainedUsage['userTraffic'],
             $period['startTs'],
             $period['endTs']
         );
@@ -1891,22 +1907,24 @@ final class Analytics
             'subWindowTruncated'      => $subInsights['truncated'],
             'topTrafficUsers'         => $userAndClassUsage['topUsers'],
             'classTrafficEfficiency'  => $userAndClassUsage['classEfficiency'],
-            'trafficWindowStart'      => $userAndClassUsage['windowStart'],
-            'trafficWindowEnd'        => $userAndClassUsage['windowEnd'],
-            'trafficWindowTruncated'  => $userAndClassUsage['truncated'],
+            'trafficWindowStart'      => $retainedUsage['windowStart'],
+            'trafficWindowEnd'        => $retainedUsage['windowEnd'],
+            'trafficWindowTruncated'  => $retainedUsage['truncated'],
         ];
     }
 
     /**
+     * 单次分块扫描保留期内 HourlyUsage：补全未入库日期的 24 小时分布并聚合每用户原始/计费用量
+     *
      * @param array<string, bool> $skipDates
      * @param array<int, int>     $hourlyBytes
      * @param array<int, int>     $hourlyBilledBytes
      * @param array<int, int>     $hourDays
      * @param array<string, bool> $includedDates
      *
-     * @return array{used: bool}
+     * @return array{usedFallback: bool, userTraffic: array<int, array{raw: int, billed: int}>, windowStart: string, windowEnd: string, truncated: bool}
      */
-    private static function mergeHourlyUsageFallback(
+    private static function scanRetainedHourlyUsage(
         string $startDate,
         string $endDate,
         array $skipDates,
@@ -1918,37 +1936,52 @@ final class Analytics
         $retentionDays = max(1, (int) Config::obtain('traffic_log_retention_days'));
         $minRetained = date('Y-m-d', strtotime("-{$retentionDays} days"));
         $today = date('Y-m-d');
-        $fallbackStart = max($startDate, $minRetained);
-        $fallbackEnd = min($endDate, $today);
-
-        if ($fallbackStart > $fallbackEnd) {
-            return ['used' => false];
-        }
+        $windowStart = max($startDate, $minRetained);
+        $windowEnd = min($endDate, $today);
+        $truncated = $startDate < $minRetained;
 
         $fallbackDates = [];
-        HourlyUsage::whereBetween('date', [$fallbackStart, $fallbackEnd])
-            ->chunk(500, static function ($records) use ($skipDates, &$hourlyBytes, &$hourlyBilledBytes, &$fallbackDates): void {
-                foreach ($records as $record) {
-                    if (isset($skipDates[$record->date])) {
-                        continue;
+        $userTraffic = [];
+
+        if ($windowStart <= $windowEnd) {
+            HourlyUsage::whereBetween('date', [$windowStart, $windowEnd])
+                ->chunk(500, static function ($records) use ($skipDates, &$hourlyBytes, &$hourlyBilledBytes, &$fallbackDates, &$userTraffic): void {
+                    foreach ($records as $record) {
+                        $hours = json_decode((string) $record->usage, true);
+                        if (! is_array($hours)) {
+                            continue;
+                        }
+                        $billedHours = $record->billed_usage !== null
+                            ? json_decode((string) $record->billed_usage, true)
+                            : null;
+                        $hasBilled = is_array($billedHours) && count($billedHours) === 24;
+                        $needFallback = ! isset($skipDates[$record->date]);
+                        if ($needFallback) {
+                            $fallbackDates[$record->date] = true;
+                        }
+
+                        $uid = (int) $record->user_id;
+                        $rawSum = 0;
+                        $billedSum = 0;
+                        for ($h = 0; $h < 24; $h++) {
+                            $rb = (int) ($hours[$h] ?? 0);
+                            $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
+                            $rawSum += $rb;
+                            $billedSum += $bb;
+                            if ($needFallback) {
+                                $hourlyBytes[$h] += $rb;
+                                $hourlyBilledBytes[$h] += $bb;
+                            }
+                        }
+
+                        if (! isset($userTraffic[$uid])) {
+                            $userTraffic[$uid] = ['raw' => 0, 'billed' => 0];
+                        }
+                        $userTraffic[$uid]['raw'] += $rawSum;
+                        $userTraffic[$uid]['billed'] += $billedSum;
                     }
-                    $hours = json_decode((string) $record->usage, true);
-                    if (! is_array($hours)) {
-                        continue;
-                    }
-                    $billedHours = $record->billed_usage !== null
-                        ? json_decode((string) $record->billed_usage, true)
-                        : null;
-                    $hasBilled = is_array($billedHours) && count($billedHours) === 24;
-                    $fallbackDates[$record->date] = true;
-                    for ($h = 0; $h < 24; $h++) {
-                        $rb = (int) ($hours[$h] ?? 0);
-                        $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
-                        $hourlyBytes[$h] += $rb;
-                        $hourlyBilledBytes[$h] += $bb;
-                    }
-                }
-            });
+                });
+        }
 
         $currentHour = (int) date('H');
         foreach ($fallbackDates as $dateStr => $_present) {
@@ -1959,7 +1992,13 @@ final class Analytics
             }
         }
 
-        return ['used' => $fallbackDates !== []];
+        return [
+            'usedFallback' => $fallbackDates !== [],
+            'userTraffic'  => $userTraffic,
+            'windowStart'  => $windowStart,
+            'windowEnd'    => $windowEnd,
+            'truncated'    => $truncated,
+        ];
     }
 
     /**
@@ -2076,48 +2115,14 @@ final class Analytics
     }
 
     /**
-     * 单次扫描保留期内 HourlyUsage，聚合期间耗流 Top 20 用户 & 各等级人均用流/单价效率
+     * 基于单次扫描汇总的用户流量，构建 Top 20 耗流用户 & 各等级人均用流/单价效率
+     *
+     * @param array<int, array{raw: int, billed: int}> $userTraffic
+     *
+     * @return array{topUsers: array<int, array<string, mixed>>, classEfficiency: array<int, array<string, mixed>>}
      */
-    private static function aggregateRetainedUserAndClassUsage(string $startDate, string $endDate, int $startTs, int $endTs): array
+    private static function buildTopUsersAndClassEfficiency(array $userTraffic, int $startTs, int $endTs): array
     {
-        $retentionDays = max(1, (int) Config::obtain('traffic_log_retention_days'));
-        $minRetained = date('Y-m-d', strtotime("-{$retentionDays} days"));
-        $today = date('Y-m-d');
-        $windowStart = max($startDate, $minRetained);
-        $windowEnd = min($endDate, $today);
-        $truncated = $startDate < $minRetained;
-
-        $userTraffic = [];
-        if ($windowStart <= $windowEnd) {
-            HourlyUsage::whereBetween('date', [$windowStart, $windowEnd])
-                ->chunk(500, static function ($records) use (&$userTraffic): void {
-                    foreach ($records as $record) {
-                        $uid = (int) $record->user_id;
-                        $rawHours = json_decode((string) $record->usage, true);
-                        if (! is_array($rawHours)) {
-                            continue;
-                        }
-                        $billedHours = $record->billed_usage !== null
-                            ? json_decode((string) $record->billed_usage, true)
-                            : null;
-                        $hasBilled = is_array($billedHours) && count($billedHours) === 24;
-                        $rawSum = 0;
-                        $billedSum = 0;
-                        for ($h = 0; $h < 24; $h++) {
-                            $rb = (int) ($rawHours[$h] ?? 0);
-                            $bb = $hasBilled ? (int) ($billedHours[$h] ?? 0) : $rb;
-                            $rawSum += $rb;
-                            $billedSum += $bb;
-                        }
-                        if (! isset($userTraffic[$uid])) {
-                            $userTraffic[$uid] = ['raw' => 0, 'billed' => 0];
-                        }
-                        $userTraffic[$uid]['raw'] += $rawSum;
-                        $userTraffic[$uid]['billed'] += $billedSum;
-                    }
-                });
-        }
-
         // 1) Top 20 耗流用户
         uasort($userTraffic, static fn (array $a, array $b): int => $b['billed'] <=> $a['billed'] ?: $b['raw'] <=> $a['raw']);
         $topSlice = array_slice($userTraffic, 0, 20, true);
@@ -2207,9 +2212,6 @@ final class Analytics
         return [
             'topUsers'        => $topUsers,
             'classEfficiency' => $classEfficiency,
-            'windowStart'     => $windowStart,
-            'windowEnd'       => $windowEnd,
-            'truncated'       => $truncated,
         ];
     }
 
@@ -2252,6 +2254,9 @@ final class Analytics
             'nodeStats' => self::buildCurrentNodeLoad(),
             'retention' => self::buildRetentionAlerts(),
             'giftCards' => self::buildGiftCardStats($period['startTs'], $period['endTs']),
+            'rollover'  => self::buildTrafficRolloverStats($period['startTs'], $period['endTs']),
+            'exchange'  => self::buildTrafficExchangeStats($period['startTs'], $period['endTs']),
+            'ipv6Stats' => self::buildIPv6AllocationStats($period['startTs'], $period['endTs']),
             'cohorts'   => self::buildCohortRetention(6),
             'referrals' => self::buildReferralRanking($period['startTs'], $period['endTs']),
         ];
@@ -2259,6 +2264,7 @@ final class Analytics
 
     private static function buildCurrentNodeLoad(): array
     {
+        $gfwDetectEnabled = (bool) Config::obtain('enable_detect_gfw');
         $nodes = (new Node())->where('type', 1)->orderByDesc('node_bandwidth')->get();
         $hiddenCount = (new Node())->where('type', 0)->count();
 
@@ -2268,6 +2274,9 @@ final class Analytics
         $onlineNodes = 0;
         $offlineNodes = 0;
         $blockedNodes = 0;
+        $ipv6EnabledNodes = 0;
+        $ipv6HealthyNodes = 0;
+        $ipv6FallbackNodes = 0;
         $totalUsedBytes = 0;
         $totalOnlineUsers = 0;
         $idleNodesCount = 0;
@@ -2280,7 +2289,9 @@ final class Analytics
             $status = $node->getNodeOnlineStatus();
             $protocol = $node->sort();
             $group = (int) ($node->node_group ?? 0);
-            $gfwBlock = (int) ($node->gfw_block ?? 0) === 1;
+            $gfwBlock = $gfwDetectEnabled && (int) ($node->gfw_block ?? 0) === 1;
+            $ipv6Enabled = trim((string) ($node->user_ipv6_prefix ?? '')) !== '';
+            $ipv6Status = $ipv6Enabled ? (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN) : UserIPv6::STATUS_UNKNOWN;
             $usagePercent = $limit > 0 ? round($bw / $limit * 100, 1) : null;
 
             if ($status === 1) {
@@ -2290,6 +2301,14 @@ final class Analytics
             }
             if ($gfwBlock) {
                 $blockedNodes++;
+            }
+            if ($ipv6Enabled) {
+                $ipv6EnabledNodes++;
+                if ($ipv6Status === UserIPv6::STATUS_OK) {
+                    $ipv6HealthyNodes++;
+                } elseif ($ipv6Status === UserIPv6::STATUS_FALLBACK) {
+                    $ipv6FallbackNodes++;
+                }
             }
             if ($bw === 0 && $online === 0) {
                 $idleNodesCount++;
@@ -2302,20 +2321,22 @@ final class Analytics
             $totalOnlineUsers += $online;
 
             $list[] = [
-                'id'              => (int) $node->id,
-                'name'            => (string) $node->name,
-                'protocol'        => $protocol,
-                'node_class'      => (int) $node->node_class,
-                'node_group'      => $group,
-                'traffic_rate'    => (float) $node->traffic_rate,
-                'online_user'     => $online,
-                'used_gb'         => round($bw / (1024 ** 3), 2),
-                'limit_gb'        => $limit > 0 ? round($limit / (1024 ** 3), 2) : 0.0,
-                'usage_percent'   => $usagePercent,
-                'online_status'   => $status,
-                'gfw_block'       => $gfwBlock,
-                'backend_version' => (string) ($node->backend_version ?? ''),
-                'remark'          => (string) ($node->remark ?? ''),
+                'id'               => (int) $node->id,
+                'name'             => (string) $node->name,
+                'protocol'         => $protocol,
+                'node_class'       => (int) $node->node_class,
+                'node_group'       => $group,
+                'traffic_rate'     => (float) $node->traffic_rate,
+                'online_user'      => $online,
+                'used_gb'          => round($bw / (1024 ** 3), 2),
+                'limit_gb'         => $limit > 0 ? round($limit / (1024 ** 3), 2) : 0.0,
+                'usage_percent'    => $usagePercent,
+                'online_status'    => $status,
+                'gfw_block'        => $gfwBlock,
+                'ipv6_enabled'     => $ipv6Enabled,
+                'user_ipv6_status' => $ipv6Status,
+                'backend_version'  => (string) ($node->backend_version ?? ''),
+                'remark'           => (string) ($node->remark ?? ''),
             ];
 
             if (! isset($protocolAgg[$protocol])) {
@@ -2327,13 +2348,14 @@ final class Analytics
 
             if (! isset($groupAgg[$group])) {
                 $groupAgg[$group] = [
-                    'group'        => $group,
-                    'nodes'        => 0,
-                    'onlineNodes'  => 0,
-                    'offlineNodes' => 0,
-                    'blockedNodes' => 0,
-                    'onlineUsers'  => 0,
-                    'usedBytes'    => 0,
+                    'group'             => $group,
+                    'nodes'             => 0,
+                    'onlineNodes'       => 0,
+                    'offlineNodes'      => 0,
+                    'blockedNodes'      => 0,
+                    'ipv6FallbackNodes' => 0,
+                    'onlineUsers'       => 0,
+                    'usedBytes'         => 0,
                 ];
             }
             $groupAgg[$group]['nodes']++;
@@ -2344,6 +2366,9 @@ final class Analytics
             }
             if ($gfwBlock) {
                 $groupAgg[$group]['blockedNodes']++;
+            }
+            if ($ipv6Enabled && $ipv6Status === UserIPv6::STATUS_FALLBACK) {
+                $groupAgg[$group]['ipv6FallbackNodes']++;
             }
             $groupAgg[$group]['onlineUsers'] += $online;
             $groupAgg[$group]['usedBytes'] += $bw;
@@ -2364,29 +2389,34 @@ final class Analytics
         $nodeGroups = [];
         foreach ($groupAgg as $g) {
             $nodeGroups[] = [
-                'group'        => $g['group'],
-                'nodes'        => $g['nodes'],
-                'onlineNodes'  => $g['onlineNodes'],
-                'offlineNodes' => $g['offlineNodes'],
-                'blockedNodes' => $g['blockedNodes'],
-                'onlineUsers'  => $g['onlineUsers'],
-                'used_gb'      => round($g['usedBytes'] / (1024 ** 3), 2),
+                'group'             => $g['group'],
+                'nodes'             => $g['nodes'],
+                'onlineNodes'       => $g['onlineNodes'],
+                'offlineNodes'      => $g['offlineNodes'],
+                'blockedNodes'      => $g['blockedNodes'],
+                'ipv6FallbackNodes' => $g['ipv6FallbackNodes'],
+                'onlineUsers'       => $g['onlineUsers'],
+                'used_gb'           => round($g['usedBytes'] / (1024 ** 3), 2),
             ];
         }
 
         return [
             'summary' => [
-                'totalNodes'       => count($list),
-                'hiddenNodes'      => $hiddenCount,
-                'onlineNodes'      => $onlineNodes,
-                'offlineNodes'     => $offlineNodes,
-                'blockedNodes'     => $blockedNodes,
-                'totalUsedGb'      => round($totalUsedBytes / (1024 ** 3), 2),
-                'totalOnlineUsers' => $totalOnlineUsers,
-                'idleNodesCount'   => $idleNodesCount,
-                'nearLimitCount'   => $nearLimitCount,
+                'totalNodes'        => count($list),
+                'hiddenNodes'       => $hiddenCount,
+                'onlineNodes'       => $onlineNodes,
+                'offlineNodes'      => $offlineNodes,
+                'gfwDetectEnabled'  => $gfwDetectEnabled,
+                'blockedNodes'      => $blockedNodes,
+                'ipv6EnabledNodes'  => $ipv6EnabledNodes,
+                'ipv6HealthyNodes'  => $ipv6HealthyNodes,
+                'ipv6FallbackNodes' => $ipv6FallbackNodes,
+                'totalUsedGb'       => round($totalUsedBytes / (1024 ** 3), 2),
+                'totalOnlineUsers'  => $totalOnlineUsers,
+                'idleNodesCount'    => $idleNodesCount,
+                'nearLimitCount'    => $nearLimitCount,
             ],
-            'nodes'      => array_slice($list, 0, 100),
+            'nodes'      => $list,
             'protocols'  => array_values($protocols),
             'nodeGroups' => $nodeGroups,
         ];
@@ -2533,6 +2563,96 @@ final class Analytics
     }
 
     /**
+     * 套餐流量结转期间汇总与当前结转池规模
+     *
+     * @return array{periodCount: int, periodUsers: int, periodRolloverBytes: int, activeRolloverUsers: int, activeRolloverBytes: int, pendingUsers: int, pendingBytes: int}
+     */
+    private static function buildTrafficRolloverStats(int $startTs, int $endTs): array
+    {
+        $logAgg = UserTrafficRolloverLog::whereBetween('created_at', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COUNT(DISTINCT user_id) as users, COALESCE(SUM(rollover_bytes), 0) as total_bytes')
+            ->first();
+
+        $activeAgg = User::where('rollover_traffic', '>', 0)
+            ->selectRaw('COUNT(*) as users, COALESCE(SUM(rollover_traffic), 0) as total_bytes')
+            ->first();
+
+        $now = time();
+        $pendingAgg = User::where('pending_rollover_traffic', '>', 0)
+            ->where(static function ($q) use ($now): void {
+                $q->where('pending_rollover_expire_at', 0)
+                    ->orWhere('pending_rollover_expire_at', '>', $now);
+            })
+            ->selectRaw('COUNT(*) as users, COALESCE(SUM(pending_rollover_traffic), 0) as total_bytes')
+            ->first();
+
+        return [
+            'periodCount'         => (int) ($logAgg->cnt ?? 0),
+            'periodUsers'         => (int) ($logAgg->users ?? 0),
+            'periodRolloverBytes' => (int) ($logAgg->total_bytes ?? 0),
+            'activeRolloverUsers' => (int) ($activeAgg->users ?? 0),
+            'activeRolloverBytes' => (int) ($activeAgg->total_bytes ?? 0),
+            'pendingUsers'        => (int) ($pendingAgg->users ?? 0),
+            'pendingBytes'        => (int) ($pendingAgg->total_bytes ?? 0),
+        ];
+    }
+
+    /**
+     * 流量兑换等级期间汇总与按目标等级分布
+     *
+     * @return array{periodCount: int, periodUsers: int, periodCostBytes: int, periodDays: int, byClass: array<int, array{class: int, count: int, cost_bytes: int, days: int}>}
+     */
+    private static function buildTrafficExchangeStats(int $startTs, int $endTs): array
+    {
+        $summaryAgg = UserTrafficExchangeLog::whereBetween('created_at', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COUNT(DISTINCT user_id) as users, COALESCE(SUM(cost_bytes), 0) as cost_bytes, COALESCE(SUM(days), 0) as days')
+            ->first();
+
+        $rows = UserTrafficExchangeLog::whereBetween('created_at', [$startTs, $endTs])
+            ->groupBy('target_class')
+            ->selectRaw('target_class, COUNT(*) as cnt, COALESCE(SUM(cost_bytes), 0) as cost_bytes, COALESCE(SUM(days), 0) as days')
+            ->orderBy('target_class')
+            ->get();
+
+        $byClass = [];
+        foreach ($rows as $row) {
+            $byClass[] = [
+                'class'      => (int) $row->target_class,
+                'count'      => (int) $row->cnt,
+                'cost_bytes' => (int) $row->cost_bytes,
+                'days'       => (int) $row->days,
+            ];
+        }
+
+        return [
+            'periodCount'     => (int) ($summaryAgg->cnt ?? 0),
+            'periodUsers'     => (int) ($summaryAgg->users ?? 0),
+            'periodCostBytes' => (int) ($summaryAgg->cost_bytes ?? 0),
+            'periodDays'      => (int) ($summaryAgg->days ?? 0),
+            'byClass'         => $byClass,
+        ];
+    }
+
+    /**
+     * 节点独立 IPv6 分配与用户主动更换频次统计
+     *
+     * @return array{activeAllocations: int, periodRotations: int, periodRotatedUsers: int}
+     */
+    private static function buildIPv6AllocationStats(int $startTs, int $endTs): array
+    {
+        $activeAllocations = NodeUserIPv6Allocation::where('active', 1)->count();
+        $rotAgg = NodeUserIPv6Allocation::whereBetween('rotated_at', [$startTs, $endTs])
+            ->selectRaw('COUNT(*) as cnt, COUNT(DISTINCT user_id) as users')
+            ->first();
+
+        return [
+            'activeAllocations'  => $activeAllocations,
+            'periodRotations'    => (int) ($rotAgg->cnt ?? 0),
+            'periodRotatedUsers' => (int) ($rotAgg->users ?? 0),
+        ];
+    }
+
+    /**
      * 近 N 个自然月注册用户的同期群首购转化与复购/LTV 统计
      *
      * @return array<int, array{month: string, regUsers: int, paidUsers: int, repeatBuyers: int, conversionRate: float, repeatRate: float, totalLtv: float, avgLtv: float}>
@@ -2668,6 +2788,7 @@ final class Analytics
                 'user_name' => (string) ($u->user_name ?? ('用户 #' . $kr->user_id)),
                 'email'     => (string) ($u->email ?? ''),
                 'ip'        => OnlineLog::formatHumanIp((string) $kr->ip),
+                'node_id'   => (int) $kr->node_id,
                 'node_name' => (string) ($kickNodeMap[(int) $kr->node_id] ?? ('#' . $kr->node_id)),
                 'time_str'  => date('Y-m-d H:i:s', (int) $kr->kicked_at),
             ];
