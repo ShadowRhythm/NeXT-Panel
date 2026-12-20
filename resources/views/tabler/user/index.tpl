@@ -205,6 +205,270 @@
     display: none !important;
     content: none !important;
 }
+
+/* Latest announcement popup modal */
+.ann-popup-modal .modal-content {
+    border-radius: 1rem;
+    border: 1px solid var(--tblr-border-color);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+}
+
+[data-bs-theme="dark"] .ann-popup-modal .modal-content {
+    background: #111827;
+    border-color: rgba(148, 163, 184, 0.22);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58);
+}
+
+.ann-popup-modal .modal-header {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--tblr-border-color);
+}
+
+[data-bs-theme="dark"] .ann-popup-modal .modal-header,
+[data-bs-theme="dark"] .ann-popup-modal .modal-footer {
+    border-color: rgba(148, 163, 184, 0.16);
+    background: #111827;
+}
+
+.ann-popup-modal .modal-body {
+    padding: 1rem 1.25rem;
+    background: var(--tblr-bg-surface-secondary, #f6f8fb);
+}
+
+[data-bs-theme="dark"] .ann-popup-modal .modal-body {
+    background: #0d1321;
+}
+
+.ann-popup-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.ann-popup-item {
+    border-radius: 0.75rem;
+    border: 1px solid var(--tblr-border-color);
+    background: var(--tblr-bg-surface, #fff);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+    overflow: hidden;
+}
+
+.ann-popup-item:hover {
+    border-color: color-mix(in oklab, var(--tblr-primary) 35%, var(--tblr-border-color));
+}
+
+.ann-popup-item.is-open {
+    border-color: color-mix(in oklab, var(--tblr-primary) 40%, var(--tblr-border-color));
+}
+
+[data-bs-theme="dark"] .ann-popup-item {
+    background: #192233;
+    border-color: rgba(148, 163, 184, 0.18);
+}
+
+[data-bs-theme="dark"] .ann-popup-item:hover {
+    border-color: rgba(148, 163, 184, 0.36);
+}
+
+[data-bs-theme="dark"] .ann-popup-item.is-open {
+    border-color: rgba(59, 130, 246, 0.38);
+}
+
+.ann-popup-toggle {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0.9rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.ann-popup-toggle:focus-visible {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: -2px;
+    border-radius: 0.75rem;
+}
+
+.ann-popup-heading {
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--tblr-body-color);
+    overflow-wrap: anywhere;
+}
+
+.ann-popup-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    color: var(--tblr-secondary);
+    white-space: nowrap;
+}
+
+.ann-popup-date {
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+.ann-popup-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.28rem 0.48rem;
+    border-radius: 0.375rem;
+    background: rgba(47, 179, 68, 0.14);
+    color: #2fb344;
+}
+
+[data-bs-theme="dark"] .ann-popup-badge {
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+}
+
+.ann-popup-chevron {
+    font-size: 1rem;
+    color: var(--tblr-secondary);
+    transition: transform 0.24s ease;
+}
+
+.ann-popup-item.is-open .ann-popup-chevron {
+    transform: rotate(180deg);
+}
+
+.ann-popup-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.24s ease, opacity 0.2s ease;
+}
+
+.ann-popup-item.is-open .ann-popup-panel {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+.ann-popup-panel-inner {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.ann-popup-body-wrap {
+    padding: 0 1rem 1rem;
+}
+
+.ann-popup-content {
+    padding: 0.9rem 1rem;
+    border-radius: 0.625rem;
+    border: 1px solid color-mix(in oklab, var(--tblr-primary) 20%, var(--tblr-border-color));
+    background: var(--tblr-bg-surface-secondary, #f6f8fb);
+    color: var(--tblr-body-color);
+    font-size: 0.875rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+}
+
+[data-bs-theme="dark"] .ann-popup-content {
+    background: rgba(15, 23, 42, 0.72);
+    border-color: rgba(59, 130, 246, 0.22);
+    color: #e2e8f0;
+}
+
+.ann-popup-content > :last-child {
+    margin-bottom: 0;
+}
+
+.ann-popup-content img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+}
+
+.ann-popup-content pre,
+.ann-popup-content table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.ann-popup-modal .modal-footer {
+    padding: 0.85rem 1.25rem;
+    gap: 0.5rem;
+    border-top: 1px solid var(--tblr-border-color);
+}
+
+@media (max-width: 575.98px) {
+    .ann-popup-modal .modal-dialog {
+        margin: 0.75rem;
+    }
+
+    .ann-popup-modal .modal-header,
+    .ann-popup-modal .modal-body,
+    .ann-popup-modal .modal-footer {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+    }
+
+    .ann-popup-toggle {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 0.75rem 0.85rem;
+        gap: 0.4rem;
+    }
+
+    .ann-popup-heading {
+        flex: 1 1 100%;
+        font-size: 0.875rem;
+    }
+
+    .ann-popup-meta {
+        width: 100%;
+        flex-wrap: wrap;
+        font-size: 0.74rem;
+    }
+
+    .ann-popup-chevron {
+        margin-inline-start: auto;
+    }
+
+    .ann-popup-body-wrap {
+        padding: 0 0.85rem 0.85rem;
+    }
+
+    .ann-popup-content {
+        padding: 0.75rem 0.85rem;
+        font-size: 0.84rem;
+    }
+
+    .ann-popup-modal .modal-footer {
+        flex-wrap: wrap;
+    }
+
+    .ann-popup-modal .modal-footer .ann-popup-view-all {
+        width: 100%;
+        text-align: center;
+        margin-inline-end: 0 !important;
+        margin-bottom: 0.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ann-popup-item,
+    .ann-popup-chevron,
+    .ann-popup-panel {
+        transition: none !important;
+    }
+}
 </style>
 
 <div class="page-wrapper">
@@ -489,6 +753,39 @@
                                                     {/if}
                                                 </div>
                                             {/if}
+                                        </div>
+                                    {/if}
+                                    {if $gift_total_bytes > 0}
+                                        <div class="mt-3 pt-3 border-top">
+                                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                                <div class="small fw-semibold">
+                                                    <i class="ti ti-gift icon me-1 text-teal"></i>
+                                                    {trans key='user.gift_traffic_usage_title'}
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <span class="badge bg-teal-lt">{trans key='user.gift_traffic_priority_badge'}</span>
+                                                    {if $gift_remaining_bytes === 0}
+                                                        <span class="badge bg-secondary-lt">{trans key='user.rollover_exhausted'}</span>
+                                                    {/if}
+                                                </div>
+                                            </div>
+                                            <div class="progress progress-sm mb-2">
+                                                <div class="progress-bar bg-teal" role="progressbar"
+                                                     style="width: {$gift_used_percent}%"></div>
+                                            </div>
+                                            <div class="row small">
+                                                <div class="col-auto d-flex align-items-center pe-2">
+                                                    <span class="legend me-2 bg-teal"></span>
+                                                    <span>{trans key='user.gift_traffic_used_label' traffic=$gift_used_text}</span>
+                                                </div>
+                                                <div class="col-auto d-flex align-items-center px-2">
+                                                    <span class="legend me-2"></span>
+                                                    <span>{trans key='user.gift_traffic_remain_label' traffic=$gift_remaining_text}</span>
+                                                </div>
+                                                <div class="col-auto d-flex align-items-center ps-2 text-secondary">
+                                                    <span>{trans key='user.gift_traffic_total_label' traffic=$gift_total_text}</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     {/if}
                                     <p class="my-3">
@@ -1710,5 +2007,181 @@
             </div>
         </div>
     </div>
+
+    {if ! empty($popup_anns)}
+    <div class="modal modal-blur fade ann-popup-modal" id="latest-announcement-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="ann-popup-modal-title" aria-hidden="true" data-ann-key="{$popup_ann_key|escape}" data-user-id="{$user->id}">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title d-flex align-items-center gap-2 mb-0" id="ann-popup-modal-title">
+                        <i class="ti ti-bell-ringing text-green icon"></i>
+                        <span>{trans key='user.ann_popup_title'}</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{trans key='common.close'}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="ann-popup-list">
+                        {foreach $popup_anns as $idx => $item}
+                        <div class="ann-popup-item{if $idx === 0} is-open{/if}">
+                            <button type="button" class="ann-popup-toggle" aria-expanded="{if $idx === 0}true{else}false{/if}" aria-controls="ann-popup-panel-{$item.id}">
+                                <span class="ann-popup-heading">{$item.title|escape}</span>
+                                <span class="ann-popup-meta">
+                                    <span class="ann-popup-rel" data-ts="{$item.timestamp}"></span>
+                                    <span class="ann-popup-date">{$item.date_short|escape}</span>
+                                    {if $idx === 0}
+                                    <span class="ann-popup-badge">{trans key='user.ann_popup_latest_badge'}</span>
+                                    {/if}
+                                    <i class="ti ti-chevron-down ann-popup-chevron" aria-hidden="true"></i>
+                                </span>
+                            </button>
+                            <div class="ann-popup-panel" id="ann-popup-panel-{$item.id}" aria-hidden="{if $idx === 0}false{else}true{/if}">
+                                <div class="ann-popup-panel-inner">
+                                    <div class="ann-popup-body-wrap">
+                                        <div class="ann-popup-content">{$item.content}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {/foreach}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <a href="/user/announcement" class="btn btn-link text-secondary me-auto px-1 ann-popup-view-all">
+                        <i class="ti ti-speakerphone icon me-1"></i>{trans key='user.ann_popup_view_all'}
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary" id="ann-popup-hide-today">
+                        {trans key='user.ann_popup_hide_today'}
+                    </button>
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                        {trans key='common.close'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    {literal}
+    (function() {
+        const modalEl = document.getElementById('latest-announcement-modal');
+        if (!modalEl) return;
+
+        const annKey = modalEl.getAttribute('data-ann-key') || '';
+        const userId = modalEl.getAttribute('data-user-id') || '0';
+        const hideDateKey = 'ann_popup_hide_date_' + userId;
+        const closedKey = 'ann_popup_closed_' + userId;
+
+        function getTodayStr() {
+            const d = new Date();
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function safeGetStorage(store, key) {
+            try {
+                return store ? store.getItem(key) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function safeSetStorage(store, key, val) {
+            try {
+                if (store) store.setItem(key, val);
+            } catch (e) {}
+        }
+
+        function formatRelativeTime(unixSec) {
+            const ts = Number(unixSec || 0);
+            if (!ts || typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') {
+                return '';
+            }
+            const diffSec = Math.round(ts - Date.now() / 1000);
+            const absSec = Math.abs(diffSec);
+            const lang = (document.documentElement.lang || 'zh-CN').replace('_', '-');
+            let rtf;
+            try {
+                rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+            } catch (e) {
+                rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+            }
+            if (absSec < 60) return rtf.format(diffSec, 'second');
+            const diffMin = Math.round(diffSec / 60);
+            if (Math.abs(diffMin) < 60) return rtf.format(diffMin, 'minute');
+            const diffHour = Math.round(diffSec / 3600);
+            if (Math.abs(diffHour) < 24) return rtf.format(diffHour, 'hour');
+            const diffDay = Math.round(diffSec / 86400);
+            if (Math.abs(diffDay) < 7) return rtf.format(diffDay, 'day');
+            const diffWeek = Math.round(diffDay / 7);
+            if (Math.abs(diffWeek) < 5) return rtf.format(diffWeek, 'week');
+            const diffMonth = Math.round(diffDay / 30);
+            if (Math.abs(diffMonth) < 12) return rtf.format(diffMonth, 'month');
+            return rtf.format(Math.round(diffDay / 365), 'year');
+        }
+
+        modalEl.querySelectorAll('.ann-popup-rel').forEach(function(el) {
+            const rel = formatRelativeTime(el.getAttribute('data-ts'));
+            if (rel) {
+                el.textContent = rel;
+            } else {
+                el.style.display = 'none';
+            }
+        });
+
+        modalEl.querySelectorAll('.ann-popup-toggle').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                const item = btn.closest('.ann-popup-item');
+                const panel = item ? item.querySelector('.ann-popup-panel') : null;
+                if (!item || !panel) return;
+                const willOpen = !item.classList.contains('is-open');
+                item.classList.toggle('is-open', willOpen);
+                btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                panel.setAttribute('aria-hidden', willOpen ? 'false' : 'true');
+            });
+        });
+
+        function getModalInstance() {
+            const ModalClass = window.bootstrap?.Modal || window.tabler?.Modal || (window.tabler?.bootstrap && window.tabler.bootstrap.Modal);
+            if (!ModalClass) return null;
+            return ModalClass.getOrCreateInstance ? ModalClass.getOrCreateInstance(modalEl) : new ModalClass(modalEl);
+        }
+
+        modalEl.addEventListener('hide.bs.modal', function() {
+            if (annKey) {
+                safeSetStorage(window.sessionStorage, closedKey, annKey);
+            }
+        });
+
+        const hideTodayBtn = document.getElementById('ann-popup-hide-today');
+        if (hideTodayBtn) {
+            hideTodayBtn.addEventListener('click', function() {
+                safeSetStorage(window.localStorage, hideDateKey, getTodayStr());
+                if (annKey) {
+                    safeSetStorage(window.sessionStorage, closedKey, annKey);
+                }
+                const instance = getModalInstance();
+                if (instance) instance.hide();
+            });
+        }
+
+        function maybeShowPopup() {
+            if (!annKey) return;
+            if (safeGetStorage(window.localStorage, hideDateKey) === getTodayStr()) return;
+            if (safeGetStorage(window.sessionStorage, closedKey) === annKey) return;
+            const instance = getModalInstance();
+            if (instance) instance.show();
+        }
+
+        if (document.readyState === 'complete') {
+            maybeShowPopup();
+        } else {
+            window.addEventListener('load', maybeShowPopup);
+        }
+    })();
+    {/literal}
+    </script>
+    {/if}
 
     {include file='user/footer.tpl'}

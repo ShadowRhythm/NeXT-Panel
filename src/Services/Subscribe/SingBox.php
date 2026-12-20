@@ -8,7 +8,9 @@ use App\Services\Subscribe;
 use App\Utils\Tools;
 use function array_filter;
 use function array_merge;
+use function array_splice;
 use function count;
+use function in_array;
 use function is_array;
 use function json_encode;
 
@@ -388,11 +390,105 @@ final class SingBox extends Base
             }
             $singbox_config['outbounds'] = array_values($singbox_config['outbounds']);
         } else {
+            $nodeNames = [];
+            foreach ($nodes as $n) {
+                if (isset($n['tag'])) {
+                    $nodeNames[] = (string) $n['tag'];
+                }
+            }
+            $singbox_config['outbounds'] = self::applyRegionGroups($singbox_config['outbounds'], $nodeNames);
             $singbox_config['outbounds'] = array_merge($singbox_config['outbounds'], $nodes);
         }
 
         $singbox_config['experimental']['cache_file']['cache_id'] = $_ENV['appName'];
 
         return json_encode($singbox_config);
+    }
+
+    /**
+     * Add US/JP/SG/HK selector + urltest outbounds and insert the selectors after the Auto group.
+     *
+     * @param list<array<string, mixed>> $outbounds
+     * @param list<string>               $nodeNames
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function applyRegionGroups(array $outbounds, array $nodeNames): array
+    {
+        $regionNodes = self::collectRegionNodeNames($nodeNames);
+        if ($regionNodes === [] || $outbounds === []) {
+            return $outbounds;
+        }
+
+        $existingTags = [];
+        $autoIndex = null;
+        $autoTemplate = null;
+        foreach ($outbounds as $idx => $outbound) {
+            $tag = (string) ($outbound['tag'] ?? '');
+            if ($tag !== '') {
+                $existingTags[] = $tag;
+            }
+            if ($autoTemplate === null && ($outbound['type'] ?? '') === 'urltest') {
+                $autoIndex = $idx;
+                $autoTemplate = $outbound;
+            }
+        }
+
+        $autoTag = (string) ($autoTemplate['tag'] ?? '♻️ Auto');
+        $interruptExist = (bool) ($autoTemplate['interrupt_exist_connections'] ?? true);
+
+        $regionTags = [];
+        $selectorGroups = [];
+        $autoGroups = [];
+        foreach ($regionNodes as $code => $names) {
+            $selectorTag = self::PRIORITY_REGION_GROUPS[$code];
+            $autoTagName = $selectorTag . ' Auto';
+            if (in_array($selectorTag, $existingTags, true) || in_array($autoTagName, $existingTags, true)) {
+                continue;
+            }
+            if (in_array($selectorTag, $nodeNames, true) || in_array($autoTagName, $nodeNames, true)) {
+                continue;
+            }
+
+            $regionTags[] = $selectorTag;
+            $selectorGroups[] = [
+                'tag' => $selectorTag,
+                'type' => 'selector',
+                'outbounds' => array_merge([$autoTagName], $names),
+                'default' => $autoTagName,
+                'interrupt_exist_connections' => $interruptExist,
+            ];
+
+            $autoGroup = [
+                'type' => 'urltest',
+                'tag' => $autoTagName,
+                'outbounds' => $names,
+                'url' => (string) ($autoTemplate['url'] ?? 'https://cp.cloudflare.com/generate_204'),
+                'interval' => (string) ($autoTemplate['interval'] ?? '3m'),
+                'tolerance' => (int) ($autoTemplate['tolerance'] ?? 50),
+                'idle_timeout' => (string) ($autoTemplate['idle_timeout'] ?? '30m'),
+                'interrupt_exist_connections' => $interruptExist,
+            ];
+            $autoGroups[] = $autoGroup;
+        }
+
+        if ($regionTags === []) {
+            return $outbounds;
+        }
+
+        foreach ($outbounds as &$outbound) {
+            if (($outbound['type'] ?? '') === 'selector' && is_array($outbound['outbounds'] ?? null)) {
+                $outbound['outbounds'] = self::insertAfterAutoTag($outbound['outbounds'], $autoTag, $regionTags);
+            }
+        }
+        unset($outbound);
+
+        if ($autoIndex !== null) {
+            array_splice($outbounds, $autoIndex + 1, 0, $selectorGroups);
+        } else {
+            $outbounds = array_merge($outbounds, $selectorGroups);
+        }
+
+        return array_merge($outbounds, $autoGroups);
     }
 }

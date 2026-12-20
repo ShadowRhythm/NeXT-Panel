@@ -8,6 +8,8 @@ use App\Models\Config;
 use App\Services\Subscribe;
 use App\Utils\Tools;
 use function array_merge;
+use function array_splice;
+use function in_array;
 use function is_array;
 use function yaml_emit;
 use const YAML_UTF8_ENCODING;
@@ -350,9 +352,107 @@ final class Clash extends Base
             }
         }
 
+        $nodeNames = [];
+        foreach ($nodes as $n) {
+            if (isset($n['name'])) {
+                $nodeNames[] = (string) $n['name'];
+            }
+        }
+        $clash_group_config['proxy-groups'] = self::applyRegionGroups($clash_group_config['proxy-groups'] ?? [], $nodeNames);
+
         return yaml_emit(
             array_merge($clash_config, $clash_nodes, $clash_group_config),
             YAML_UTF8_ENCODING
         );
+    }
+
+    /**
+     * Add US/JP/SG/HK selector + url-test proxy groups and insert the selectors after the Auto group.
+     *
+     * @param list<array<string, mixed>> $groups
+     * @param list<string>               $nodeNames
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function applyRegionGroups(array $groups, array $nodeNames): array
+    {
+        $regionNodes = self::collectRegionNodeNames($nodeNames);
+        if ($regionNodes === [] || $groups === []) {
+            return $groups;
+        }
+
+        $existingNames = [];
+        $autoIndex = null;
+        $autoTemplate = null;
+        foreach ($groups as $idx => $group) {
+            $name = (string) ($group['name'] ?? '');
+            if ($name !== '') {
+                $existingNames[] = $name;
+            }
+            if ($autoTemplate === null && ($group['type'] ?? '') === 'url-test') {
+                $autoIndex = $idx;
+                $autoTemplate = $group;
+            }
+        }
+
+        $autoTag = (string) ($autoTemplate['name'] ?? '♻️ Auto');
+        $autoUrl = (string) ($autoTemplate['url'] ?? 'http://cp.cloudflare.com/generate_204');
+        $autoInterval = (int) ($autoTemplate['interval'] ?? 300);
+
+        $regionTags = [];
+        $selectorGroups = [];
+        $autoGroups = [];
+        foreach ($regionNodes as $code => $names) {
+            $selectorName = self::PRIORITY_REGION_GROUPS[$code];
+            $autoName = $selectorName . ' Auto';
+            if (in_array($selectorName, $existingNames, true) || in_array($autoName, $existingNames, true)) {
+                continue;
+            }
+            if (in_array($selectorName, $nodeNames, true) || in_array($autoName, $nodeNames, true)) {
+                continue;
+            }
+
+            $regionTags[] = $selectorName;
+            $selectorGroups[] = [
+                'name' => $selectorName,
+                'type' => 'select',
+                'proxies' => array_merge([$autoName], $names),
+            ];
+
+            $autoGroup = [
+                'name' => $autoName,
+                'type' => 'url-test',
+                'url' => $autoUrl,
+                'interval' => $autoInterval,
+                'proxies' => $names,
+            ];
+            if ($autoTemplate !== null) {
+                foreach (['tolerance', 'lazy'] as $optKey) {
+                    if (isset($autoTemplate[$optKey])) {
+                        $autoGroup[$optKey] = $autoTemplate[$optKey];
+                    }
+                }
+            }
+            $autoGroups[] = $autoGroup;
+        }
+
+        if ($regionTags === []) {
+            return $groups;
+        }
+
+        foreach ($groups as &$group) {
+            if (($group['type'] ?? '') === 'select' && is_array($group['proxies'] ?? null)) {
+                $group['proxies'] = self::insertAfterAutoTag($group['proxies'], $autoTag, $regionTags);
+            }
+        }
+        unset($group);
+
+        if ($autoIndex !== null) {
+            array_splice($groups, $autoIndex + 1, 0, $selectorGroups);
+        } else {
+            $groups = array_merge($groups, $selectorGroups);
+        }
+
+        return array_merge($groups, $autoGroups);
     }
 }

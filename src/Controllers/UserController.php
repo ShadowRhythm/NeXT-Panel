@@ -26,10 +26,20 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_map;
+use function date;
+use function html_entity_decode;
 use function json_encode;
+use function mb_strlen;
+use function mb_substr;
+use function preg_replace;
+use function preg_split;
 use function round;
+use function strip_tags;
 use function strtotime;
 use function time;
+use function trim;
+use const ENT_HTML5;
+use const ENT_QUOTES;
 
 final class UserController extends BaseController
 {
@@ -59,10 +69,33 @@ final class UserController extends BaseController
         $monthly_traffic_unit = 'GB';
         $class_expire_days = $this->user->class > 0 ?
             round((strtotime($this->user->class_expire) - time()) / 86400) : 0;
+        $locale = I18n::getCurrentLocale($this->user);
         $ann = (new Ann())->where('status', '>', 0)
             ->orderBy('status', 'desc')
             ->orderBy('sort')
             ->orderBy('date', 'desc')->first();
+
+        $popup_anns = [];
+        $latest_anns = (new Ann())->where('status', 1)
+            ->orderBy('date', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(10)
+            ->get();
+        foreach ($latest_anns as $item) {
+            $dateStr = (string) $item->date;
+            $ts = strtotime($dateStr);
+            $popup_anns[] = [
+                'id' => (int) $item->id,
+                'date' => $dateStr,
+                'date_short' => $ts !== false ? date('Y-m-d H:i', $ts) : $dateStr,
+                'timestamp' => $ts !== false ? $ts : 0,
+                'title' => self::extractAnnouncementTitle((string) $item->content, (int) $item->id, $locale),
+                'content' => (string) $item->content,
+            ];
+        }
+        $popup_ann_key = $popup_anns !== []
+            ? $popup_anns[0]['id'] . '_' . $popup_anns[0]['timestamp']
+            : '';
 
         if (Config::obtain('enable_checkin') &&
             Config::obtain('enable_checkin_captcha') &&
@@ -176,16 +209,22 @@ final class UserController extends BaseController
             ? min(100.0, round($rolloverUsedBytes / $rolloverTotalBytes * 100, 1))
             : 0.0;
 
-        $hasActiveTabp = false;
+        $hasActiveTabp = Order::where('user_id', (int) $this->user->id)
+            ->where('product_type', 'tabp')
+            ->where('status', 'activated')
+            ->exists();
+        $giftBreakdown = $hasActiveTabp
+            ? TrafficRollover::calculateGiftTrafficBreakdown(
+                (int) $this->user->transfer_enable,
+                $usedBytes,
+                $rolloverTotalBytes,
+                (int) ($this->user->rollover_base_traffic ?? 0)
+            )
+            : ['total' => 0, 'used' => 0, 'remaining' => 0, 'used_percent' => 0.0];
+
         $rolloverEligibleBytes = 0;
-        if ($rolloverEnabled) {
-            $hasActiveTabp = Order::where('user_id', (int) $this->user->id)
-                ->where('product_type', 'tabp')
-                ->where('status', 'activated')
-                ->exists();
-            if ($hasActiveTabp || (int) $this->user->class === 0) {
-                $rolloverEligibleBytes = TrafficRollover::getPreviewEligibleBytes($this->user, $hasActiveTabp, time());
-            }
+        if ($rolloverEnabled && ($hasActiveTabp || (int) $this->user->class === 0)) {
+            $rolloverEligibleBytes = TrafficRollover::getPreviewEligibleBytes($this->user, $hasActiveTabp, time());
         }
         $rolloverEstimatedBytes = TrafficRollover::calculateRolloverGrant(
             $rolloverEligibleBytes,
@@ -196,6 +235,8 @@ final class UserController extends BaseController
         return $response->write(
             $this->view()
                 ->assign('ann', $ann)
+                ->assign('popup_anns', $popup_anns)
+                ->assign('popup_ann_key', $popup_ann_key)
                 ->assign('captcha', $captcha)
                 ->assign('traffic_logs', json_encode($traffic_logs))
                 ->assign('raw_traffic_logs', json_encode($raw_traffic_logs))
@@ -239,8 +280,39 @@ final class UserController extends BaseController
                 ->assign('rollover_pending_eligible_text', Tools::autoBytes($rolloverEligibleBytes))
                 ->assign('rollover_pending_estimated_text', Tools::autoBytes($rolloverEstimatedBytes))
                 ->assign('rollover_rate_percent', round($rolloverConfig['rate'] * 100, 2))
+                ->assign('gift_total_bytes', $giftBreakdown['total'])
+                ->assign('gift_total_text', Tools::autoBytes($giftBreakdown['total']))
+                ->assign('gift_used_bytes', $giftBreakdown['used'])
+                ->assign('gift_used_text', Tools::autoBytes($giftBreakdown['used']))
+                ->assign('gift_used_percent', $giftBreakdown['used_percent'])
+                ->assign('gift_remaining_bytes', $giftBreakdown['remaining'])
+                ->assign('gift_remaining_text', Tools::autoBytes($giftBreakdown['remaining']))
                 ->fetch('user/index.tpl')
         );
+    }
+
+    private static function extractAnnouncementTitle(string $content, int $id, string $locale): string
+    {
+        $normalized = preg_replace('/<(?:br\s*\/?|\/(?:p|div|li|tr|h[1-6]|blockquote))>/i', "\n", $content) ?? $content;
+        $plain = html_entity_decode(strip_tags($normalized), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines = preg_split('/\R+/u', $plain) ?: [];
+        $title = '';
+
+        foreach ($lines as $line) {
+            $cleaned = trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $line) ?? $line);
+            if ($cleaned !== '') {
+                $title = $cleaned;
+                break;
+            }
+        }
+
+        if ($title === '') {
+            return I18n::trans('user.ann_popup_item_fallback', $locale, ['id' => $id]);
+        }
+
+        return mb_strlen($title, 'UTF-8') > 60
+            ? mb_substr($title, 0, 60, 'UTF-8') . '...'
+            : $title;
     }
 
     /**

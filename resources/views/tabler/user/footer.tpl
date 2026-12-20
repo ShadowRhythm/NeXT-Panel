@@ -188,6 +188,17 @@
             showToast('{trans key="common.unexpected_error" escape="js"}', 'danger');
         }
     });
+
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('a[href="/user/logout"]')) return;
+        try {
+            Object.keys(window.sessionStorage).forEach(function(key) {
+                if (key.indexOf('ann_popup_closed_') === 0) {
+                    window.sessionStorage.removeItem(key);
+                }
+            });
+        } catch (err) {}
+    });
 </script>
 <script>console.table([['数据库查询', '执行时间'], ['{count($queryLog)} 次', '{$optTime} ms']])</script>
 

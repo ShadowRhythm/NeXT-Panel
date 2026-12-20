@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
+use App\Controllers\User\ServerController;
 use function array_filter;
 use function array_map;
+use function array_merge;
+use function array_search;
+use function array_splice;
 use function array_values;
 use function explode;
 use function filter_var;
+use function in_array;
 use function is_array;
 use function is_string;
 use function trim;
@@ -17,7 +22,72 @@ use const FILTER_VALIDATE_IP;
 
 abstract class Base
 {
+    /**
+     * Priority regions that get dedicated selector + url-test groups (in display order).
+     *
+     * @var array<string, string>
+     */
+    protected const PRIORITY_REGION_GROUPS = [
+        'US' => '🇺🇸 US',
+        'JP' => '🇯🇵 JP',
+        'SG' => '🇸🇬 SG',
+        'HK' => '🇭🇰 HK',
+    ];
+
     abstract public function getContent($user): string;
+
+    /**
+     * Group proxy node names by priority region (US, JP, SG, HK), omitting empty regions.
+     *
+     * @param list<string> $nodeNames
+     *
+     * @return array<string, list<string>>
+     */
+    protected static function collectRegionNodeNames(array $nodeNames): array
+    {
+        $grouped = [];
+        foreach (self::PRIORITY_REGION_GROUPS as $code => $_label) {
+            $grouped[$code] = [];
+        }
+
+        foreach ($nodeNames as $name) {
+            $code = ServerController::resolveNodeCountry($name)['code'];
+            if (isset($grouped[$code])) {
+                $grouped[$code][] = $name;
+            }
+        }
+
+        return array_filter($grouped, static fn (array $names): bool => $names !== []);
+    }
+
+    /**
+     * Insert region group names immediately after the auto url-test entry in a selector group.
+     *
+     * @param list<string> $members
+     * @param list<string> $regionTags
+     *
+     * @return list<string>
+     */
+    protected static function insertAfterAutoTag(array $members, string $autoTag, array $regionTags): array
+    {
+        $pos = array_search($autoTag, $members, true);
+        if ($pos === false || $regionTags === []) {
+            return $members;
+        }
+
+        $toInsert = [];
+        foreach ($regionTags as $tag) {
+            if (! in_array($tag, $members, true)) {
+                $toInsert[] = $tag;
+            }
+        }
+
+        if ($toInsert !== []) {
+            array_splice($members, $pos + 1, 0, $toInsert);
+        }
+
+        return $members;
+    }
 
     /**
      * Format a server address for RFC 3986 URI authority (wrapping IPv6 in brackets).

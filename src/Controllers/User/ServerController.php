@@ -15,14 +15,19 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_values;
+use function chr;
 use function count;
 use function json_encode;
 use function ksort;
+use function mb_ord;
 use function mb_strtolower;
+use function mb_substr;
 use function preg_match;
 use function strcmp;
 use function strlen;
 use function strrpos;
+use function strtolower;
+use function strtoupper;
 use function substr;
 use function substr_count;
 use function trim;
@@ -173,13 +178,53 @@ final class ServerController extends BaseController
     ];
 
     /**
-     * Extract country/region metadata from the leading token of a node name.
+     * Convert a 2-character Unicode regional indicator flag emoji into an ISO 3166-1 alpha-2 code.
+     */
+    private static function flagEmojiToIsoCode(string $flag): string
+    {
+        $c1 = mb_substr($flag, 0, 1, 'UTF-8');
+        $c2 = mb_substr($flag, 1, 1, 'UTF-8');
+        if ($c1 === '' || $c2 === '') {
+            return '';
+        }
+
+        $o1 = mb_ord($c1, 'UTF-8');
+        $o2 = mb_ord($c2, 'UTF-8');
+        if ($o1 < 0x1F1E6 || $o1 > 0x1F1FF || $o2 < 0x1F1E6 || $o2 > 0x1F1FF) {
+            return '';
+        }
+
+        $code = chr($o1 - 0x1F1E6 + 65) . chr($o2 - 0x1F1E6 + 65);
+
+        return $code === 'UK' ? 'GB' : $code;
+    }
+
+    /**
+     * Extract country/region metadata from the leading token or flag emoji of a node name.
      *
      * @return array{key: string, code: string, label: string, coords: array{0: float, 1: float}|null}
      */
-    private static function resolveNodeCountry(string $name): array
+    public static function resolveNodeCountry(string $name): array
     {
         $trimmed = trim($name);
+
+        // Match formats like "US🇺🇸XB BUF|..." or "JP🇯🇵AB TYO|..." where a 2-letter ISO code precedes a flag emoji
+        if (preg_match('/^[\s\[\(【|\/\-_]*([A-Za-z]{2})([\x{1F1E6}-\x{1F1FF}]{2})/u', $trimmed, $mPrefix)) {
+            $prefixIso = strtoupper($mPrefix[1]);
+            if ($prefixIso === 'UK') {
+                $prefixIso = 'GB';
+            }
+            $flagIso = self::flagEmojiToIsoCode($mPrefix[2]);
+            if ($prefixIso === $flagIso || isset(self::COUNTRY_COORDS[$prefixIso])) {
+                return [
+                    'key' => $prefixIso,
+                    'code' => $prefixIso,
+                    'label' => $prefixIso,
+                    'coords' => self::COUNTRY_COORDS[$prefixIso] ?? null,
+                ];
+            }
+        }
+
         if (! preg_match('/^[\s\[\(【|\/\-_]*(?:[\x{1F1E6}-\x{1F1FF}]{2}\s*)*([^\s|\[\]()【】\/\-_]+)(?:[\s]+([^\s|\[\]()【】\/\-_]+))?/u', $trimmed, $m)) {
             return ['key' => 'OTHER', 'code' => '', 'label' => 'Other', 'coords' => null];
         }
@@ -196,6 +241,12 @@ final class ServerController extends BaseController
             $label = $w1 . ' ' . $w2;
         } elseif (isset(self::COUNTRY_ALIASES[$oneWordKey])) {
             $code = self::COUNTRY_ALIASES[$oneWordKey];
+        } elseif (preg_match('/^([A-Za-z]{2})\d/u', $w1, $mNum)) {
+            $numPrefixKey = strtolower($mNum[1]);
+            if (isset(self::COUNTRY_ALIASES[$numPrefixKey])) {
+                $code = self::COUNTRY_ALIASES[$numPrefixKey];
+                $label = $code;
+            }
         }
 
         if ($code !== '') {
@@ -205,6 +256,18 @@ final class ServerController extends BaseController
                 'label' => $label,
                 'coords' => self::COUNTRY_COORDS[$code] ?? null,
             ];
+        }
+
+        if (preg_match('/([\x{1F1E6}-\x{1F1FF}]{2})/u', $trimmed, $mFlag)) {
+            $flagCode = self::flagEmojiToIsoCode($mFlag[1]);
+            if ($flagCode !== '') {
+                return [
+                    'key' => $flagCode,
+                    'code' => $flagCode,
+                    'label' => $flagCode,
+                    'coords' => self::COUNTRY_COORDS[$flagCode] ?? null,
+                ];
+            }
         }
 
         return [

@@ -26,20 +26,50 @@ describe('TrafficRollover core calculations', function () {
             ->and($eligibleNext2)->toBe(80 * $gb);
     });
 
-    it('includes bandwidth packs in rollover base while excluding check-in traffic', function () {
+    it('includes bandwidth packs in rollover base and consumes check-in traffic before paid base', function () {
         $gb = TrafficRollover::BYTES_PER_GB;
 
         // Package 100GB + bandwidth pack 50GB = 150GB rollover_base_traffic;
         // plus 30GB prior rollover + 5GB check-in = 185GB transfer_enable; user used 50GB.
-        // 30GB consumes rollover, 20GB consumes paid base => 130GB paid remaining (5GB check-in excluded).
+        // Order: 30GB rollover consumed first -> 5GB check-in consumed second -> 15GB paid base consumed => 135GB eligible.
         $eligible = TrafficRollover::calculateEligibleOwnBytes(185 * $gb, 50 * $gb, 30 * $gb, 150 * $gb);
 
-        expect($eligible)->toBe(130 * $gb);
+        expect($eligible)->toBe(135 * $gb);
 
-        // Even if user used only 10GB (< 30GB rollover), check-in 5GB is still excluded
+        // If user used 33GB (30GB rollover + 3GB check-in), paid base 150GB stays intact.
+        $eligibleMidUsage = TrafficRollover::calculateEligibleOwnBytes(185 * $gb, 33 * $gb, 30 * $gb, 150 * $gb);
+
+        expect($eligibleMidUsage)->toBe(150 * $gb);
+
+        // Even if user used only 10GB (< 30GB rollover), check-in 5GB is still excluded from rollover base.
         $eligibleLowUsage = TrafficRollover::calculateEligibleOwnBytes(185 * $gb, 10 * $gb, 30 * $gb, 150 * $gb);
 
         expect($eligibleLowUsage)->toBe(150 * $gb);
+
+        // When rollover_base_traffic is 0, nothing is eligible.
+        expect(TrafficRollover::calculateEligibleOwnBytes(10 * $gb, 2 * $gb, 0, 0))->toBe(0);
+    });
+
+    it('calculates gift/non-package traffic breakdown in priority order after rollover', function () {
+        $gb = TrafficRollover::BYTES_PER_GB;
+
+        // 100GB base + 30GB rollover + 5GB gift = 135GB total
+        expect(TrafficRollover::calculateGiftTrafficBreakdown(135 * $gb, 20 * $gb, 30 * $gb, 100 * $gb))
+            ->toBe(['total' => 5 * $gb, 'used' => 0, 'remaining' => 5 * $gb, 'used_percent' => 0.0]);
+
+        expect(TrafficRollover::calculateGiftTrafficBreakdown(135 * $gb, 33 * $gb, 30 * $gb, 100 * $gb))
+            ->toBe(['total' => 5 * $gb, 'used' => 3 * $gb, 'remaining' => 2 * $gb, 'used_percent' => 60.0]);
+
+        expect(TrafficRollover::calculateGiftTrafficBreakdown(135 * $gb, 50 * $gb, 30 * $gb, 100 * $gb))
+            ->toBe(['total' => 5 * $gb, 'used' => 5 * $gb, 'remaining' => 0, 'used_percent' => 100.0]);
+
+        // Without active package base (0), gift breakdown stays empty
+        expect(TrafficRollover::calculateGiftTrafficBreakdown(10 * $gb, 2 * $gb, 0, 0))
+            ->toBe(['total' => 0, 'used' => 0, 'remaining' => 0, 'used_percent' => 0.0]);
+
+        // No extra traffic beyond rollover + base
+        expect(TrafficRollover::calculateGiftTrafficBreakdown(130 * $gb, 20 * $gb, 30 * $gb, 100 * $gb))
+            ->toBe(['total' => 0, 'used' => 0, 'remaining' => 0, 'used_percent' => 0.0]);
     });
 
     it('applies rate multiplier and max GB cap accurately across multi-cycle chaining', function () {

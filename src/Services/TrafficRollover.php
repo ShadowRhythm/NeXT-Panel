@@ -51,8 +51,43 @@ final class TrafficRollover
     }
 
     /**
+     * Breakdown of non-package traffic (e.g. check-in/gift rewards) for an active TABP user.
+     * Consumed after prior rolled-over traffic and before paid package/bandwidth base.
+     *
+     * @return array{total: int, used: int, remaining: int, used_percent: float}
+     */
+    public static function calculateGiftTrafficBreakdown(
+        int $transferEnable,
+        int $usedBytes,
+        int $rolloverTraffic,
+        int $rolloverBaseTraffic
+    ): array {
+        if ($rolloverBaseTraffic <= 0) {
+            return ['total' => 0, 'used' => 0, 'remaining' => 0, 'used_percent' => 0.0];
+        }
+
+        $safeRollover = max(0, $rolloverTraffic);
+        $total = max(0, $transferEnable - $safeRollover - $rolloverBaseTraffic);
+        if ($total === 0) {
+            return ['total' => 0, 'used' => 0, 'remaining' => 0, 'used_percent' => 0.0];
+        }
+
+        $usedBeyondRollover = max(0, $usedBytes - $safeRollover);
+        $used = min($total, $usedBeyondRollover);
+        $remaining = max(0, $total - $used);
+        $usedPercent = min(100.0, round($used / $total * 100, 1));
+
+        return [
+            'total' => $total,
+            'used' => $used,
+            'remaining' => $remaining,
+            'used_percent' => $usedPercent,
+        ];
+    }
+
+    /**
      * Remaining paid-package traffic bytes eligible to roll over next.
-     * Excludes prior rolled-over traffic (consumed first) and non-package traffic such as check-in rewards.
+     * Consumption order: prior rollover -> non-package traffic (e.g. check-in rewards) -> paid package/bandwidth base.
      */
     public static function calculateEligibleOwnBytes(
         int $transferEnable,
@@ -60,18 +95,15 @@ final class TrafficRollover
         int $rolloverTraffic,
         int $rolloverBaseTraffic
     ): int {
-        $totalUnused = max(0, $transferEnable - $usedBytes);
-        $unusedRollover = self::calculateUnusedRolloverBytes($transferEnable, $usedBytes, $rolloverTraffic);
-        $ownUnused = max(0, $totalUnused - $unusedRollover);
-
         if ($rolloverBaseTraffic <= 0) {
             return 0;
         }
 
-        $usedBeyondRollover = max(0, $usedBytes - max(0, $rolloverTraffic));
-        $baseRemaining = max(0, $rolloverBaseTraffic - $usedBeyondRollover);
+        $totalUnused = max(0, $transferEnable - $usedBytes);
+        $unusedRollover = self::calculateUnusedRolloverBytes($transferEnable, $usedBytes, $rolloverTraffic);
+        $ownUnused = max(0, $totalUnused - $unusedRollover);
 
-        return min($ownUnused, $baseRemaining);
+        return min($ownUnused, $rolloverBaseTraffic);
     }
 
     /**

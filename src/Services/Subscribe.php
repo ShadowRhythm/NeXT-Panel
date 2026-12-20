@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Controllers\User\ServerController;
 use App\Models\Link;
 use App\Models\Node;
 use App\Services\Subscribe\AnyTLS;
@@ -21,9 +22,24 @@ use App\Services\Subscribe\V2RayJson;
 use App\Services\Subscribe\VLESS;
 use App\Utils\Tools;
 use Illuminate\Support\Collection;
+use function strcasecmp;
+use function strcmp;
+use const PHP_INT_MAX;
 
 final class Subscribe
 {
+    /**
+     * Preferred region order for subscription node lists; remaining regions follow alphabetically.
+     *
+     * @var array<string, int>
+     */
+    private const REGION_PRIORITY = [
+        'US' => 0,
+        'JP' => 1,
+        'SG' => 2,
+        'HK' => 3,
+    ];
+
     public static function getUniversalSubLink($user): string
     {
         $userid = $user->id;
@@ -53,10 +69,34 @@ final class Subscribe
             $query->whereIn('node_group', $group);
         }
 
-        return $query->where(static function ($query): void {
+        $nodes = $query->where(static function ($query): void {
             $query->where('node_bandwidth_limit', '=', 0)->orWhereRaw('node_bandwidth < node_bandwidth_limit');
         })->orderBy('name')
             ->get();
+
+        return self::sortNodesByRegionPriority($nodes);
+    }
+
+    /**
+     * Sort nodes with US, JP, SG, HK first, then all others alphabetically by name.
+     */
+    public static function sortNodesByRegionPriority(Collection $nodes): Collection
+    {
+        return $nodes->sort(static function ($a, $b): int {
+            $nameA = (string) ($a->name ?? '');
+            $nameB = (string) ($b->name ?? '');
+            $codeA = ServerController::resolveNodeCountry($nameA)['code'];
+            $codeB = ServerController::resolveNodeCountry($nameB)['code'];
+
+            $prioA = self::REGION_PRIORITY[$codeA] ?? PHP_INT_MAX;
+            $prioB = self::REGION_PRIORITY[$codeB] ?? PHP_INT_MAX;
+            if ($prioA !== $prioB) {
+                return $prioA <=> $prioB;
+            }
+
+            $cmp = strcasecmp($nameA, $nameB);
+            return $cmp !== 0 ? $cmp : strcmp($nameA, $nameB);
+        })->values();
     }
 
     public static function getContent($user, string $type): string
