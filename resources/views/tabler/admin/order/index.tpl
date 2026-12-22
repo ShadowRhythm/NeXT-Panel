@@ -125,6 +125,33 @@
             });
         }
 
+        function activateOrder(order_id) {
+            $('#notice-message').text('确定立即激活此订单？如果该用户已有未过期的生效中 TABP 套餐，将被标记为「已被取代」并关闭自动续费。');
+            noticeDialog.show();
+            $('#notice-confirm').off('click').on('click', function () {
+                $.ajax({
+                    url: "/admin/order/" + order_id + "/activate",
+                    type: 'POST',
+                    dataType: "json",
+                    success: function (data) {
+                        if (data.ret === 1) {
+                            $('#success-message').text(data.msg);
+                            successDialog.show();
+                            reloadTableAjax();
+                        } else {
+                            $('#fail-message').text(data.msg);
+                            failDialog.show();
+                        }
+                    },
+                    error: function (xhr) {
+                        const msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : '请求失败，请稍后重试';
+                        $('#fail-message').text(msg);
+                        failDialog.show();
+                    }
+                })
+            });
+        }
+
         function cancelOrder(order_id) {
             $('#notice-message').text('确定取消此订单？如果关联账单已支付，将会退款至用户余额。');
             noticeDialog.show();

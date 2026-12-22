@@ -514,12 +514,12 @@ final class Cron
         }
     }
 
-    public static function activateOrder(int|Order $order): bool
+    public static function activateOrder(int|Order $order, bool $force = false): bool
     {
         $orderId = $order instanceof Order ? $order->id : $order;
         $invalidateCache = false;
 
-        $activated = (bool) DB::transaction(static function () use ($orderId, &$invalidateCache): bool {
+        $activated = (bool) DB::transaction(static function () use ($orderId, $force, &$invalidateCache): bool {
             $order = Order::where('id', $orderId)->lockForUpdate()->first();
             if ($order === null || $order->status !== 'pending_activation') {
                 return false;
@@ -621,11 +621,19 @@ final class Cron
                                 $activeContent = json_decode($activeTabpOrder->product_content);
                                 $expireTime = $activeTabpOrder->update_time + ((int) ($activeContent->time ?? $activeContent->class_time ?? 0)) * 86400;
                                 if ($expireTime > $now) {
-                                    return false;
+                                    if (! $force) {
+                                        return false;
+                                    }
+                                    Order::where('user_id', $user->id)
+                                        ->where('product_type', 'tabp')
+                                        ->where('status', 'activated')
+                                        ->where('id', '!=', $order->id)
+                                        ->update(['status' => 'superseded', 'auto_renew' => 0, 'update_time' => $now]);
+                                } else {
+                                    $activeTabpOrder->status = 'expired';
+                                    $activeTabpOrder->update_time = $now;
+                                    $activeTabpOrder->save();
                                 }
-                                $activeTabpOrder->status = 'expired';
-                                $activeTabpOrder->update_time = $now;
-                                $activeTabpOrder->save();
                             }
                         }
                     } else {
@@ -641,16 +649,25 @@ final class Cron
                             $duration = (int) ($activeContent->time ?? $activeContent->class_time ?? 0);
                             $expireTime = $activeTabpOrder->update_time + $duration * 86400;
                             if ($expireTime > $now) {
-                                // Current active TABP is still running, keep this order in pending_activation queue
-                                return false;
+                                if (! $force) {
+                                    // Current active TABP is still running, keep this order in pending_activation queue
+                                    return false;
+                                }
+                                $supersedingActiveOrder = $activeTabpOrder;
+                                Order::where('user_id', $user->id)
+                                    ->where('product_type', 'tabp')
+                                    ->where('status', 'activated')
+                                    ->where('id', '!=', $order->id)
+                                    ->update(['status' => 'superseded', 'auto_renew' => 0, 'update_time' => $now]);
+                            } else {
+                                $supersedingActiveOrder = $activeTabpOrder;
+                                // Expire all old activated TABP orders
+                                Order::where('user_id', $user->id)
+                                    ->where('product_type', 'tabp')
+                                    ->where('status', 'activated')
+                                    ->where('id', '!=', $order->id)
+                                    ->update(['status' => 'expired', 'update_time' => $now]);
                             }
-                            $supersedingActiveOrder = $activeTabpOrder;
-                            // Expire all old activated TABP orders
-                            Order::where('user_id', $user->id)
-                                ->where('product_type', 'tabp')
-                                ->where('status', 'activated')
-                                ->where('id', '!=', $order->id)
-                                ->update(['status' => 'expired', 'update_time' => $now]);
                         }
                     }
 

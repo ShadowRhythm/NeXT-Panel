@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\UserCoupon;
 use App\Models\UserMoneyLog;
+use App\Services\Cron;
 use App\Services\DB;
 use App\Services\DataTable;
 use App\Utils\Tools;
@@ -24,6 +25,9 @@ use function in_array;
 use function json_decode;
 use function json_encode;
 use function max;
+use function ob_end_clean;
+use function ob_get_level;
+use function ob_start;
 use function round;
 use function time;
 
@@ -126,12 +130,102 @@ final class OrderController extends BaseController
             ];
         }
 
+        $canActivate = $order->raw_status === 'pending_activation'
+            && in_array($invoice->raw_status, ['paid_gateway', 'paid_balance', 'paid_admin'], true);
+
+        $activeTabpOrder = null;
+        if ($canActivate && $order->product_type === 'tabp') {
+            $candidate = Order::where('user_id', $order->user_id)
+                ->where('product_type', 'tabp')
+                ->where('status', 'activated')
+                ->where('id', '!=', $order->id)
+                ->orderBy('id', 'desc')
+                ->first();
+            if ($candidate !== null) {
+                $candidateContent = json_decode($candidate->product_content);
+                $duration = (int) ($candidateContent->time ?? $candidateContent->class_time ?? 0);
+                if ($candidate->update_time + $duration * 86400 > time()) {
+                    $activeTabpOrder = $candidate;
+                }
+            }
+        }
+
         return $response->write(
             $this->view()
                 ->assign('order', $order)
                 ->assign('invoice', $invoice)
+                ->assign('can_activate', $canActivate)
+                ->assign('active_tabp_order', $activeTabpOrder)
                 ->fetch('admin/order/view.tpl')
         );
+    }
+
+    public function activate(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $order_id = (int) $args['id'];
+
+        $obLevel = ob_get_level();
+        ob_start();
+        try {
+            $result = DB::transaction(static function () use ($order_id): array {
+                $order = Order::where('id', $order_id)->lockForUpdate()->first();
+
+                if ($order === null) {
+                    return [
+                        'ret' => 0,
+                        'msg' => '订单不存在',
+                    ];
+                }
+
+                if ($order->status !== 'pending_activation') {
+                    return [
+                        'ret' => 0,
+                        'msg' => '无法激活 ' . $order->status() . ' 状态的订单',
+                    ];
+                }
+
+                $invoice = Invoice::where('order_id', $order->id)->lockForUpdate()->first();
+
+                if ($invoice === null) {
+                    return [
+                        'ret' => 0,
+                        'msg' => '关联账单不存在，无法激活',
+                    ];
+                }
+
+                if (! in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin'], true)) {
+                    return [
+                        'ret' => 0,
+                        'msg' => '关联账单状态为 ' . $invoice->status() . '，无法激活',
+                    ];
+                }
+
+                $activated = Cron::activateOrder($order, true);
+
+                if (! $activated) {
+                    $latest = Order::where('id', $order_id)->first();
+                    $msg = ($latest !== null && $latest->status !== 'pending_activation')
+                        ? '无法激活 ' . $latest->status() . ' 状态的订单'
+                        : '激活失败，请检查关联用户及订单数据';
+
+                    return [
+                        'ret' => 0,
+                        'msg' => $msg,
+                    ];
+                }
+
+                return [
+                    'ret' => 1,
+                    'msg' => '订单已成功激活',
+                ];
+            });
+        } finally {
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
+        }
+
+        return $response->withJson($result);
     }
 
     public function cancel(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -277,9 +371,31 @@ final class OrderController extends BaseController
             ['id', 'user_id', 'product_name', 'product_type', 'price', 'status', 'auto_renew', 'create_time', 'update_time']
         );
 
+        $pendingOrderIds = [];
+        foreach ($orders['data'] as $order) {
+            if ($order->status === 'pending_activation') {
+                $pendingOrderIds[] = (int) $order->id;
+            }
+        }
+
+        $paidOrderIds = [];
+        if ($pendingOrderIds !== []) {
+            $paidOrderIds = Invoice::whereIn('order_id', $pendingOrderIds)
+                ->whereIn('status', ['paid_gateway', 'paid_balance', 'paid_admin'])
+                ->pluck('order_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+        }
+
         foreach ($orders['data'] as $order) {
             $order->op = '<button class="btn btn-red" id="delete-order-' . $order->id . '"
              onclick="deleteOrder(' . $order->id . ')">删除</button>';
+
+            if ($order->status === 'pending_activation' && in_array((int) $order->id, $paidOrderIds, true)) {
+                $order->op .= '
+                <button class="btn btn-green" id="activate-order-' . $order->id . '"
+                 onclick="activateOrder(' . $order->id . ')">激活</button>';
+            }
 
             if (in_array($order->status, ['pending_payment', 'pending_activation'])) {
                 $order->op .= '

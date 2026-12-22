@@ -30,6 +30,13 @@
                                 {if $order->auto_renew === 1}关闭自动续费{else}开启自动续费{/if}
                             </button>
                         {/if}
+                        {if $can_activate}
+                            <button type="button" class="btn btn-green" data-bs-toggle="modal"
+                                    data-bs-target="#activate_order_confirm_dialog">
+                                <i class="icon ti ti-player-play"></i>
+                                {if $active_tabp_order !== null}强制激活{else}激活订单{/if}
+                            </button>
+                        {/if}
                         {if $order->status === 'pending_payment' || $order->status === 'pending_activation'}
                             <button href="#" class="btn btn-red" data-bs-toggle="modal"
                                     data-bs-target="#cancel_order_confirm_dialog">
@@ -222,6 +229,34 @@
         </div>
     </div>
 
+    <div class="modal modal-blur fade" id="activate_order_confirm_dialog" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{if $active_tabp_order !== null}强制激活订单{else}激活订单{/if}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        {if $active_tabp_order !== null}
+                            <p class="text-danger">
+                                该用户当前已有生效中的 TABP 订单 #{$active_tabp_order->id}（{$active_tabp_order->product_name|escape}）。强制激活将把当前订单标记为「已被取代」并关闭其自动续费，立即启用本订单。
+                            </p>
+                            <p>确认强制激活此订单？</p>
+                        {else}
+                            <p>确认立即激活此订单？</p>
+                        {/if}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
+                    <button id="confirm_activate" type="button" class="btn btn-green" data-bs-dismiss="modal">确认
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal modal-blur fade" id="cancel_order_confirm_dialog" tabindex="-1" role="dialog" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
             <div class="modal-content">
@@ -246,6 +281,28 @@
     </div>
 
     <script>
+        $("#confirm_activate").click(function () {
+            $.ajax({
+                url: "/admin/order/{$order->id}/activate",
+                type: 'POST',
+                dataType: "json",
+                success: function (data) {
+                    if (data.ret === 1) {
+                        $('#success-message').text(data.msg);
+                        successDialog.show();
+                    } else {
+                        $('#fail-message').text(data.msg);
+                        failDialog.show();
+                    }
+                },
+                error: function (xhr) {
+                    const msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : '请求失败，请稍后重试';
+                    $('#fail-message').text(msg);
+                    failDialog.show();
+                }
+            })
+        });
+
         $("#confirm_cancel").click(function () {
             $.ajax({
                 url: "/admin/order/{$order->id}/cancel",
