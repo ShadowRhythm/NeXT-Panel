@@ -543,47 +543,38 @@ final class NodeController extends BaseController
     {
         $nodes = (new Node())->orderBy('id', 'desc')->get();
 
+        $rows = [];
         foreach ($nodes as $node) {
-            $node->op = '<button class="btn btn-red" id="delete-node-' . $node->id . '" 
+            $op = '<button class="btn btn-red" id="delete-node-' . $node->id . '" 
             onclick="deleteNode(' . $node->id . ')">删除</button>
             <button class="btn btn-orange" id="copy-node-' . $node->id . '" 
             onclick="copyNode(' . $node->id . ')">复制</button>
             <a class="btn btn-primary" href="/admin/node/' . $node->id . '/edit">编辑</a>';
 
             $online_status = $node->getNodeOnlineStatus();
-            $node->raw_sort = (int) $node->sort;
-            $node->raw_type = (int) $node->type;
-            $node->raw_online_status = $online_status;
-            $node->raw_node_class = (int) $node->node_class;
-            $node->raw_traffic_rate = (float) $node->traffic_rate;
-            $node->raw_is_dynamic_rate = (int) $node->is_dynamic_rate;
+            $rawSort = (int) $node->sort;
+            $rawType = (int) $node->type;
+            $rawNodeClass = (int) $node->node_class;
+            $rawTrafficRate = (float) $node->traffic_rate;
+            $rawIsDynamicRate = (int) $node->is_dynamic_rate;
 
-            $node->online_status = match ($online_status) {
+            $onlineStatusHtml = match ($online_status) {
                 1 => '<span class="badge bg-green text-green-fg">在线</span>',
                 0 => '<span class="badge bg-orange text-orange-fg">未连接</span>',
                 default => '<span class="badge bg-danger text-danger-fg">离线</span>',
             };
 
-            $node->online_user = $online_status === 1
+            $onlineUserHtml = $online_status === 1
                 ? '<span class="badge bg-blue-lt">' . (int) $node->online_user . '</span>'
                 : '<span class="text-secondary">0</span>';
 
-            $node->node_heartbeat = (int) $node->node_heartbeat === 0
+            $heartbeatHtml = (int) $node->node_heartbeat === 0
                 ? '<span class="text-secondary">从未连接</span>'
                 : Tools::toDateTime((int) $node->node_heartbeat);
 
-            $node->name = htmlspecialchars((string) $node->name, ENT_QUOTES, 'UTF-8');
-            $node->server = htmlspecialchars((string) $node->server, ENT_QUOTES, 'UTF-8');
-            $node->type = $node->type();
-            $node->sort = $node->sort();
-            $node->is_dynamic_rate = $node->isDynamicRate();
-            $node->dynamic_rate_type = $node->dynamicRateType();
-            $node->node_bandwidth = round(Tools::bToGB($node->node_bandwidth), 2);
-            $node->node_bandwidth_limit = Tools::bToGB($node->node_bandwidth_limit);
-
             $rawPrefix = (string) ($node->user_ipv6_prefix ?? '');
             $ipv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
-            $node->raw_user_ipv6_status = $rawPrefix === '' ? 'disabled' : (string) $ipv6Status;
+            $rawIpv6Status = $rawPrefix === '' ? 'disabled' : (string) $ipv6Status;
             $statusUpdatedAt = (int) ($node->user_ipv6_status_updated_at ?? 0);
             $statusUpdatedText = $statusUpdatedAt > 0
                 ? ' | 最后变更: ' . Tools::toDateTime($statusUpdatedAt)
@@ -595,33 +586,56 @@ final class NodeController extends BaseController
                     UserIPv6::STATUS_FALLBACK => ['bg-danger text-danger-fg', '异常回退' . $statusUpdatedText],
                     default => ['bg-orange text-orange-fg', '暂未上报状态'],
                 };
-                $node->user_ipv6_prefix = '<span class="badge ' . $badgeClass . ' font-monospace" title="'
+                $ipv6PrefixHtml = '<span class="badge ' . $badgeClass . ' font-monospace" title="'
                     . htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') . '">'
                     . htmlspecialchars($rawPrefix, ENT_QUOTES, 'UTF-8')
                     . '</span>';
             } else {
-                $node->user_ipv6_prefix = '<span class="text-secondary">-</span>';
+                $ipv6PrefixHtml = '<span class="text-secondary">-</span>';
             }
 
             if ($node->backend_version !== '') {
-                $node->backend_version = '<span class="badge bg-blue-lt">' . htmlspecialchars((string) $node->backend_version) . '</span>';
+                $backendVersionHtml = '<span class="badge bg-blue-lt">' . htmlspecialchars((string) $node->backend_version) . '</span>';
             } else {
-                $node->backend_version = '<span class="text-secondary">暂未上报</span>';
+                $backendVersionHtml = '<span class="text-secondary">暂未上报</span>';
             }
 
-            $upgrade_btn = $node->upgrade_pending === 1
+            $upgrade_btn = (int) $node->upgrade_pending === 1
                 ? '<button class="btn btn-warning" disabled><i class="icon ti ti-loader me-1"></i>升级中</button>'
                 : '<button class="btn btn-warning" id="upgrade-node-' . $node->id . '" onclick="upgradeNode(' . $node->id . ')"><i class="icon ti ti-refresh me-1"></i>更新</button>';
 
-            $restart_btn = $node->restart_pending === 1
+            $restart_btn = (int) $node->restart_pending === 1
                 ? '<button class="btn btn-red" disabled><i class="icon ti ti-loader me-1"></i>重启中</button>'
                 : '<button class="btn btn-red" id="restart-node-' . $node->id . '" onclick="restartNode(' . $node->id . ')"><i class="icon ti ti-rotate-clockwise me-1"></i>重启</button>';
 
-            $node->backend_action = '<div class="btn-list flex-nowrap">' . $upgrade_btn . $restart_btn . '</div>';
+            $row = $node->toArray();
+            $row['op'] = $op;
+            $row['raw_sort'] = $rawSort;
+            $row['raw_type'] = $rawType;
+            $row['raw_online_status'] = $online_status;
+            $row['raw_node_class'] = $rawNodeClass;
+            $row['raw_traffic_rate'] = $rawTrafficRate;
+            $row['raw_is_dynamic_rate'] = $rawIsDynamicRate;
+            $row['raw_user_ipv6_status'] = $rawIpv6Status;
+            $row['online_status'] = $onlineStatusHtml;
+            $row['online_user'] = $onlineUserHtml;
+            $row['node_heartbeat'] = $heartbeatHtml;
+            $row['name'] = htmlspecialchars((string) $node->name, ENT_QUOTES, 'UTF-8');
+            $row['server'] = htmlspecialchars((string) $node->server, ENT_QUOTES, 'UTF-8');
+            $row['type'] = $node->type();
+            $row['sort'] = $node->sort();
+            $row['is_dynamic_rate'] = $node->isDynamicRate();
+            $row['dynamic_rate_type'] = $node->dynamicRateType();
+            $row['node_bandwidth'] = round(Tools::bToGB($node->node_bandwidth), 2);
+            $row['node_bandwidth_limit'] = Tools::bToGB($node->node_bandwidth_limit);
+            $row['user_ipv6_prefix'] = $ipv6PrefixHtml;
+            $row['backend_version'] = $backendVersionHtml;
+            $row['backend_action'] = '<div class="btn-list flex-nowrap">' . $upgrade_btn . $restart_btn . '</div>';
+            $rows[] = $row;
         }
 
         return $response->withJson([
-            'nodes' => $nodes,
+            'nodes' => $rows,
         ]);
     }
 }
