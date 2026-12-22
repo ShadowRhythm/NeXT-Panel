@@ -23,6 +23,7 @@ use Slim\Http\ServerRequest;
 use function is_array;
 use function json_decode;
 use function json_encode;
+use function round;
 use function time;
 
 final class InvoiceController extends BaseController
@@ -68,10 +69,13 @@ final class InvoiceController extends BaseController
             return $response->withRedirect('/user/invoice');
         }
 
-        $paylist = [];
+        $paylist = null;
 
         if ($invoice->status === 'paid_gateway') {
             $paylist = (new Paylist())->where('invoice_id', $invoice->id)->where('status', 1)->first();
+            if ($paylist === null) {
+                $paylist = (object) ['tradeno' => '-'];
+            }
         }
 
         $invoice->status_text = $invoice->status();
@@ -163,22 +167,24 @@ final class InvoiceController extends BaseController
                 ]);
             }
 
-            if ($user->money < $invoice->price) {
+            $payPrice = round((float) $invoice->price, 2);
+            $money_before = round((float) $user->money, 2);
+            if ($money_before < $payPrice) {
                 return $response->withJson([
                     'ret' => 0,
                     'msg' => I18n::trans('user.insufficient_balance'),
                 ]);
             }
 
-            $money_before = $user->money;
-            $user->money -= $invoice->price;
+            $money_after = round($money_before - $payPrice, 2);
+            $user->money = $money_after;
             $user->save();
 
             (new UserMoneyLog())->add(
                 $user->id,
                 $money_before,
-                (float) $user->money,
-                -$invoice->price,
+                $money_after,
+                -$payPrice,
                 I18n::trans('user.money_remark_pay_invoice', null, ['id' => $invoice->id])
             );
 

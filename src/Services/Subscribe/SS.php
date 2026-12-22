@@ -26,7 +26,8 @@ final class SS extends Base
 
         foreach ($nodes_raw as $node_raw) {
             if ((int) $node_raw->sort === 0) {
-                $plain = $user->method . ':' . $user->passwd . '@' . $node_raw->server . ':' . $user->port;
+                $server_host = self::formatUriHost((string) $node_raw->server);
+                $plain = $user->method . ':' . $user->passwd . '@' . $server_host . ':' . $user->port;
                 $links .= 'ss://' . rtrim(strtr(base64_encode($plain), '+/', '-_'), '=') . '#' .
                     rawurlencode($node_raw->name) . PHP_EOL;
             }

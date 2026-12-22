@@ -16,8 +16,12 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use RedisException;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function hash;
+use function hash_equals;
 use function in_array;
+use function preg_replace;
 use function strtotime;
+use function trim;
 
 final class SubController extends BaseController
 {
@@ -44,12 +48,16 @@ final class SubController extends BaseController
             return ResponseHelper::error($response, $err_msg);
         }
 
-        $token = $this->antiXss->xss_clean($args['token']);
+        $token = (string) $this->antiXss->xss_clean((string) $args['token']);
+
+        if ($token === '') {
+            return ResponseHelper::error($response, $err_msg);
+        }
 
         if (Config::obtain('enable_rate_limit')) {
             $rateLimit = new RateLimit();
-            if (! $rateLimit->checkRateLimit('sub_ip', $request->getServerParam('REMOTE_ADDR')) ||
-                ! $rateLimit->checkRateLimit('sub_token', $token)
+            if (! $rateLimit->checkRateLimit('sub_ip', (string) ($request->getServerParam('REMOTE_ADDR') ?? '')) ||
+                ! $rateLimit->checkRateLimit('sub_token', hash('sha256', $token))
             ) {
                 return ResponseHelper::error($response, $err_msg);
             }
@@ -57,11 +65,14 @@ final class SubController extends BaseController
 
         $link = (new Link())->where('token', $token)->first();
 
-        if ($link === null || ! $link->isValid()) {
+        if ($link === null || ! hash_equals((string) $link->token, $token) || ! $link->isValid()) {
             return ResponseHelper::error($response, $err_msg);
         }
 
         $user = $link->user();
+        if ($user === null) {
+            return ResponseHelper::error($response, $err_msg);
+        }
         $sub_info = Subscribe::getContent($user, $subtype);
 
         $content_type = match ($subtype) {
@@ -75,7 +86,11 @@ final class SubController extends BaseController
         . '; total=' . $user->transfer_enable
         . '; expire=' . strtotime($user->class_expire);
         // Clash specific
-        $sub_content_disposition = 'attachment; filename=' . $_ENV['appName'];
+        $safeAppName = trim((string) preg_replace('/[\r\n"\\\\;]+/', '_', (string) ($_ENV['appName'] ?? 'subscription')));
+        if ($safeAppName === '') {
+            $safeAppName = 'subscription';
+        }
+        $sub_content_disposition = 'attachment; filename="' . $safeAppName . '"';
         $sub_profile_update_interval = 6;
         $sub_profile_web_page_url = $_ENV['baseUrl'];
 

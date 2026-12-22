@@ -21,6 +21,7 @@ use function curl_init;
 use function curl_setopt;
 use function hash_equals;
 use function http_build_query;
+use function is_array;
 use function is_numeric;
 use function is_string;
 use function json_decode;
@@ -29,6 +30,8 @@ use function md5;
 use function round;
 use function strpos;
 use function strtolower;
+use function trim;
+use const CURLOPT_CONNECTTIMEOUT;
 use const CURLOPT_HEADER;
 use const CURLOPT_HTTPHEADER;
 use const CURLOPT_POST;
@@ -36,6 +39,7 @@ use const CURLOPT_POSTFIELDS;
 use const CURLOPT_RETURNTRANSFER;
 use const CURLOPT_SSL_VERIFYHOST;
 use const CURLOPT_SSL_VERIFYPEER;
+use const CURLOPT_TIMEOUT;
 use const CURLOPT_URL;
 
 final class Smogate extends Base
@@ -66,15 +70,17 @@ final class Smogate extends Base
         curl_setopt($curl, CURLOPT_URL, 'https://' . Config::obtain('smogate_app_id') . '.vless.org/v1/gateway/pay');
         curl_setopt($curl, CURLOPT_HEADER, 0);
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
+        curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 15);
         curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
         curl_setopt($curl, CURLOPT_POST, 1);
         curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
         curl_setopt($curl, CURLOPT_HTTPHEADER, ['User-Agent: Smogate ' . Config::obtain('smogate_app_id')]);
-        $data = curl_exec($curl);
+        $result = curl_exec($curl);
         curl_close($curl);
 
-        return $data;
+        return is_string($result) ? $result : '';
     }
 
     public function prepareSign($data)
@@ -90,9 +96,16 @@ final class Smogate extends Base
 
     public function verify($data, $signature)
     {
+        if (! is_array($data) || ! is_string($signature) || trim($signature) === '') {
+            return false;
+        }
+        $secret = trim((string) Config::obtain('smogate_app_secret'));
+        if ($secret === '') {
+            return false;
+        }
         unset($data['sign']);
         $mySign = $this->sign($this->prepareSign($data));
-        return hash_equals($mySign, (string) $signature);
+        return hash_equals($mySign, strtolower(trim($signature)));
     }
 
     public function purchase(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -131,15 +144,20 @@ final class Smogate extends Base
             ]);
         }
 
-        $pl = (new Paylist())->where('invoice_id', $invoice_id)->first();
+        $gatewayName = self::_readableName();
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoice_id)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
         if ($pl === null) {
             $pl = new Paylist();
             $pl->userid = $user->id;
-            $pl->total = $price;
             $pl->invoice_id = $invoice_id;
             $pl->tradeno = self::generateGuid();
+            $pl->gateway = $gatewayName;
         }
-        $pl->gateway = self::_readableName();
+        $pl->total = $price;
         $pl->save();
 
         $data = [
@@ -151,9 +169,17 @@ final class Smogate extends Base
         ];
         $params = $this->prepareSign($data);
         $data['sign'] = $this->sign($params);
-        $result = json_decode($this->post($data), true);
+        $rawResult = $this->post($data);
+        $result = $rawResult !== '' ? json_decode($rawResult, true) : null;
 
-        if (isset($result['errors'])) {
+        if (! is_array($result)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.gateway_payment_request_failed', $locale, ['error' => 'Invalid gateway response']),
+            ]);
+        }
+
+        if (isset($result['errors']) && is_array($result['errors']) && $result['errors'] !== []) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => $result['errors'][array_keys($result['errors'])[0]],
@@ -163,6 +189,13 @@ final class Smogate extends Base
             return $response->withJson([
                 'ret' => 0,
                 'msg' => $result['message'],
+            ]);
+        }
+
+        if (! isset($result['data']) || ! is_string($result['data']) || $result['data'] === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.gateway_no_payment_url', $locale),
             ]);
         }
 
@@ -182,8 +215,8 @@ final class Smogate extends Base
             $params = ! empty($_POST) ? $_POST : $_GET;
         }
 
-        $signature = $params['sign'] ?? '';
-        if ($signature === '' || ! $this->verify($params, $signature)) {
+        $signature = $params['sign'] ?? null;
+        if (! is_string($signature) || $signature === '' || ! $this->verify($params, $signature)) {
             return $response->write('FAIL');
         }
 

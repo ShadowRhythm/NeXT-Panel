@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Query\Builder;
+use function is_object;
 use function json_decode;
 use function property_exists;
 use function time;
@@ -30,7 +31,9 @@ final class UserCoupon extends Model
      */
     public function type(): string
     {
-        return match (json_decode($this->content)->type ?? null) {
+        $content = json_decode((string) $this->content);
+
+        return match (is_object($content) ? ($content->type ?? null) : null) {
             'percentage' => '百分比',
             'fixed' => '固定金额',
             default => '未知',
@@ -42,9 +45,9 @@ final class UserCoupon extends Model
      */
     public function isNewUserOnly(): bool
     {
-        $limit = json_decode($this->limit);
+        $limit = json_decode((string) $this->limit);
 
-        return property_exists($limit, 'new_user') && (int) $limit->new_user === 1;
+        return is_object($limit) && property_exists($limit, 'new_user') && (int) $limit->new_user === 1;
     }
 
     /**
@@ -60,6 +63,8 @@ final class UserCoupon extends Model
      */
     public function status(): string
     {
-        return $this->expire_time < time() ? '已过期' : '激活';
+        $expireTime = (int) $this->expire_time;
+
+        return ($expireTime !== 0 && $expireTime < time()) ? '已过期' : '激活';
     }
 }

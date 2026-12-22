@@ -166,7 +166,7 @@ abstract class Base
         if ($security === '') {
             if ($public_key !== '') {
                 $security = 'reality';
-            } elseif ($flow !== '' || ! empty($config['tls']) || $host !== '') {
+            } elseif ($flow !== '' || ! empty($config['tls'])) {
                 $security = 'tls';
             } else {
                 $security = 'none';

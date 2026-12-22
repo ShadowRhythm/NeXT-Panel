@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Config;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\UserTrafficExchangeLog;
 use App\Utils\Tools;
@@ -145,7 +146,7 @@ final class TrafficExchange
         }
 
         $expireRaw = trim((string) ($user->class_expire ?? ''));
-        if ($expireRaw === '') {
+        if ($expireRaw === '' || $expireRaw === '0000-00-00 00:00:00') {
             return true;
         }
 
@@ -168,8 +169,7 @@ final class TrafficExchange
             }
 
             if ($order->product_type === 'tabp' && $order->status === 'activated') {
-                $content = json_decode((string) $order->product_content);
-                $days = max(1, (int) ($content->time ?? $content->class_time ?? 30));
+                $days = max(1, Product::getCycleDaysFromContent($order->product_content, 30));
                 $expireTs = (int) $order->update_time + $days * 86400;
                 if ($expireTs > $now) {
                     return true;
@@ -360,7 +360,7 @@ final class TrafficExchange
             $transferAfter = $transferBefore - $costBytes;
 
             $user->transfer_enable = $transferAfter;
-            if ((int) ($user->pending_rollover_traffic ?? 0) > 0) {
+            if ((int) ($user->pending_rollover_traffic ?? 0) > 0 && (int) Config::obtain('class_expire_reset_traffic') < 0) {
                 $remainingAfter = max(0, $transferAfter - ((int) $user->u + (int) $user->d));
                 $user->pending_rollover_traffic = min((int) $user->pending_rollover_traffic, $remainingAfter);
             }
@@ -377,7 +377,9 @@ final class TrafficExchange
             $log->days = $days;
             $log->cost_bytes = $costBytes;
             $log->from_class = $fromClass;
-            $log->from_expire = $fromExpire !== '' ? $fromExpire : null;
+            $log->from_expire = ($fromExpire !== '' && $fromExpire !== null && $fromExpire !== '0000-00-00 00:00:00')
+                ? $fromExpire
+                : null;
             $log->to_expire = $newExpire;
             $log->transfer_before = $transferBefore;
             $log->transfer_after = $transferAfter;

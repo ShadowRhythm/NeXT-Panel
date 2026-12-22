@@ -11,9 +11,11 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function htmlspecialchars;
 use function json_decode;
 use function json_encode;
 use function time;
+use const ENT_QUOTES;
 
 final class ProductController extends BaseController
 {
@@ -414,7 +416,8 @@ final class ProductController extends BaseController
             <button class="btn btn-orange" id="copy-product-' . $product->id . '"
              onclick="copyProduct(' . $product->id . ')">复制</button>
             <a class="btn btn-primary" href="/admin/product/' . $product->id . '/edit">编辑</a>';
-            $product->type = $product->type();
+            $product->name = htmlspecialchars((string) $product->name, ENT_QUOTES, 'UTF-8');
+            $product->type = htmlspecialchars((string) $product->type(), ENT_QUOTES, 'UTF-8');
             $product->status = $product->status();
             $product->create_time = Tools::toDateTime($product->create_time);
             $product->update_time = Tools::toDateTime($product->update_time);

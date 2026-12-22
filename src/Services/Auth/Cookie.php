@@ -108,23 +108,23 @@ final class Cookie extends Base
             return $user;
         }
 
-        if ($expire_in < time()) {
+        if ((int) $expire_in < time()) {
             return $user;
         }
 
         if (Config::obtain('enable_login_bind_ip')) {
-            $ip = $_SERVER['REMOTE_ADDR'];
+            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
             $node = (new Node())->where('ipv4', $ip)->orWhere('ipv6', $ip)->first();
 
-            if ($node === null && $ipHash !== Hash::ipHash($ip, $uid, $expire_in)) {
+            if ($node === null && ! hash_equals(Hash::ipHash($ip, $uid, $expire_in), (string) $ipHash)) {
                 return $user;
             }
         }
 
         if (Config::obtain('enable_login_bind_device')) {
-            $ua = $_SERVER['HTTP_USER_AGENT'];
+            $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
 
-            if ($deviceHash !== Hash::deviceHash($ua, $uid, $expire_in)) {
+            if (! hash_equals(Hash::deviceHash($ua, $uid, $expire_in), (string) $deviceHash)) {
                 return $user;
             }
         }
@@ -137,13 +137,13 @@ final class Cookie extends Base
             return $user;
         }
 
-        if ($user->email !== $email) {
+        if (! hash_equals((string) $user->email, (string) $email)) {
             $user = new User();
             $user->isLogin = false;
             return $user;
         }
 
-        if (Hash::cookieHash($user->pass, $expire_in) !== $key) {
+        if (! hash_equals(Hash::cookieHash((string) $user->pass, $expire_in), (string) $key)) {
             $user = new User();
             $user->isLogin = false;
             return $user;
@@ -318,9 +318,12 @@ final class Cookie extends Base
             $session = UserSession::where('token_hash', $tokenHash)
                 ->where('user_id', $userId)
                 ->first();
-        } catch (QueryException) {
-            // Gracefully allow before DB migration runs
-            return true;
+        } catch (QueryException $e) {
+            // Gracefully allow only when the user_session table has not been migrated yet.
+            if ($this->isMissingTableException($e)) {
+                return true;
+            }
+            return false;
         }
 
         if ($session === null || (int) $session->expires_at < $now) {
@@ -557,8 +560,11 @@ final class Cookie extends Base
             $session = UserSession::where('token_hash', $tokenHash)
                 ->where('user_id', $userId)
                 ->first();
-        } catch (QueryException) {
-            return true;
+        } catch (QueryException $e) {
+            if ($this->isMissingTableException($e)) {
+                return true;
+            }
+            return false;
         }
 
         if ($session === null || (int) $session->expires_at < $now) {
@@ -582,13 +588,23 @@ final class Cookie extends Base
         }
     }
 
+    private function isMissingTableException(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return $sqlState === '42S02'
+            || $driverCode === 1146
+            || str_contains(strtolower($e->getMessage()), 'no such table');
+    }
+
     /**
      * @param array<string, string> $cookies
      */
     private function writeAuthCookies(array $cookies, int $expireIn): void
     {
         if (! headers_sent()) {
-            CookieUtils::setWithDomain($cookies, $expireIn, $_SERVER['HTTP_HOST'] ?? '');
+            CookieUtils::setWithDomain($cookies, $expireIn, (string) ($_SERVER['HTTP_HOST'] ?? ''));
         }
 
         foreach ($cookies as $cookieKey => $cookieValue) {

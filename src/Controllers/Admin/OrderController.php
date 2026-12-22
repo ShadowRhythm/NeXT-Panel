@@ -22,6 +22,8 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function count;
 use function in_array;
+use function is_array;
+use function is_object;
 use function json_decode;
 use function json_encode;
 use function max;
@@ -30,6 +32,7 @@ use function ob_get_level;
 use function ob_start;
 use function round;
 use function time;
+use function trim;
 
 final class OrderController extends BaseController
 {
@@ -64,10 +67,17 @@ final class OrderController extends BaseController
 
     public function search(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $out_order_id = $request->getParam('gateway_order_id');
+        $out_order_id = trim((string) $request->getParam('gateway_order_id'));
+        if ($out_order_id === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '请输入支付网关单号',
+            ]);
+        }
+
         $paylist = (new Paylist())->where('tradeno', $out_order_id)->first();
-        $invoice = (new Invoice())->where('id', $paylist?->invoice_id)->first();
-        $order = (new Order())->where('id', $invoice?->order_id)->first();
+        $invoice = $paylist !== null ? (new Invoice())->where('id', $paylist->invoice_id)->first() : null;
+        $order = $invoice !== null ? (new Order())->where('id', $invoice->order_id)->first() : null;
 
         if ($order === null) {
             return $response->withJson([
@@ -100,7 +110,8 @@ final class OrderController extends BaseController
         $order->auto_renew_text = $order->autoRenew();
         $order->create_time = Tools::toDateTime($order->create_time);
         $order->update_time = Tools::toDateTime($order->update_time);
-        $order->content = json_decode($order->product_content);
+        $decodedOrderContent = json_decode((string) $order->product_content);
+        $order->content = is_object($decodedOrderContent) ? $decodedOrderContent : (object) [];
 
         $invoice = (new Invoice())->where('order_id', $id)->first();
         if ($invoice !== null) {
@@ -115,7 +126,8 @@ final class OrderController extends BaseController
             $invoice->create_time = Tools::toDateTime($invoice->create_time);
             $invoice->update_time = Tools::toDateTime($invoice->update_time);
             $invoice->pay_time = Tools::toOptionalDateTime((int) $invoice->pay_time);
-            $invoice->content = json_decode($invoice->content);
+            $decodedInvoiceContent = json_decode((string) $invoice->content);
+            $invoice->content = is_array($decodedInvoiceContent) ? $decodedInvoiceContent : [];
         } else {
             $invoice = (object) [
                 'id' => 0,
@@ -142,8 +154,7 @@ final class OrderController extends BaseController
                 ->orderBy('id', 'desc')
                 ->first();
             if ($candidate !== null) {
-                $candidateContent = json_decode($candidate->product_content);
-                $duration = (int) ($candidateContent->time ?? $candidateContent->class_time ?? 0);
+                $duration = Product::getCycleDaysFromContent($candidate->product_content, 0);
                 if ($candidate->update_time + $duration * 86400 > time()) {
                     $activeTabpOrder = $candidate;
                 }
@@ -270,11 +281,12 @@ final class OrderController extends BaseController
                 $refundAmount = 0.0;
             }
 
+            $refunded = false;
             if ($refundAmount > 0.0) {
                 $user = User::where('id', $order->user_id)->lockForUpdate()->first();
 
                 if ($user !== null) {
-                    $oldMoney = (float) $user->money;
+                    $oldMoney = round((float) $user->money, 2);
                     $newMoney = round($oldMoney + $refundAmount, 2);
                     $user->money = $newMoney;
                     $user->save();
@@ -287,13 +299,15 @@ final class OrderController extends BaseController
                         '订单 #' . $order->id . ' 取消退款至账户余额'
                     );
 
-                    $content = json_decode($invoice->content, true) ?: [];
+                    $decodedContent = json_decode((string) $invoice->content, true);
+                    $content = is_array($decodedContent) ? $decodedContent : [];
                     $content[] = [
                         'content_id' => count($content),
                         'name' => '退款至账户余额',
                         'price' => '-' . $refundAmount,
                     ];
                     $invoice->content = json_encode($content);
+                    $refunded = true;
                 }
             }
 
@@ -315,11 +329,11 @@ final class OrderController extends BaseController
             $order->update_time = time();
             $order->save();
 
-            $invoice->status = $isFullyPaid ? 'refunded_balance' : 'cancelled';
+            $invoice->status = ($isFullyPaid && $refunded) ? 'refunded_balance' : 'cancelled';
             $invoice->update_time = time();
             $invoice->save();
 
-            if ($refundAmount > 0.0) {
+            if ($refunded) {
                 return [
                     'ret' => 1,
                     'msg' => '订单取消成功，已退款 ¥' . $refundAmount . ' 至用户余额',
@@ -338,28 +352,44 @@ final class OrderController extends BaseController
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $order_id = $args['id'];
-        $order = (new Order())->find($order_id);
 
-        if ($order === null) {
-            return $response->withJson([
+        $result = DB::transaction(static function () use ($order_id): array {
+            $order = Order::where('id', $order_id)->lockForUpdate()->first();
+
+            if ($order === null) {
+                return [
+                    'ret' => 0,
+                    'msg' => '订单不存在',
+                ];
+            }
+
+            if ($order->status === 'activated') {
+                return [
+                    'ret' => 0,
+                    'msg' => '无法删除已激活的订单',
+                ];
+            }
+
+            $invoice = Invoice::where('order_id', $order->id)->lockForUpdate()->first();
+
+            if ($invoice !== null) {
+                Paylist::where('invoice_id', $invoice->id)->where('status', 0)->delete();
+            }
+
+            if ($order->delete() && ($invoice === null || $invoice->delete())) {
+                return [
+                    'ret' => 1,
+                    'msg' => '删除成功',
+                ];
+            }
+
+            return [
                 'ret' => 0,
-                'msg' => '订单不存在',
-            ]);
-        }
+                'msg' => '删除失败',
+            ];
+        });
 
-        $invoice = (new Invoice())->where('order_id', $order_id)->first();
-
-        if ($order->delete() && ($invoice === null || $invoice->delete())) {
-            return $response->withJson([
-                'ret' => 1,
-                'msg' => '删除成功',
-            ]);
-        }
-
-        return $response->withJson([
-            'ret' => 0,
-            'msg' => '删除失败',
-        ]);
+        return $response->withJson($result);
     }
 
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -457,6 +487,13 @@ final class OrderController extends BaseController
         $enabled = ($requested !== null && $requested !== '')
             ? in_array($requested, [1, '1', true], true)
             : ((int) $order->auto_renew === 0);
+
+        if ($enabled && $order->status !== 'activated') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '仅已激活的订单可以开启自动续费',
+            ]);
+        }
 
         $order->auto_renew = $enabled ? 1 : 0;
         $order->save();

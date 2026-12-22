@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace App\Utils;
 
 use function explode;
+use function filter_var;
+use function is_string;
+use function parse_url;
+use function setcookie;
+use function strcasecmp;
+use function trim;
+use const FILTER_VALIDATE_IP;
+use const PHP_URL_HOST;
 
 final class Cookie
 {
@@ -32,6 +40,7 @@ final class Cookie
             || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
         $cleanDomain = trim(explode(':', $domain)[0]);
+        $baseHost = parse_url((string) ($_ENV['baseUrl'] ?? ''), PHP_URL_HOST);
 
         $cookieOptions = [
             'expires' => $time,
@@ -41,7 +50,14 @@ final class Cookie
             'samesite' => 'Lax',
         ];
 
-        if ($cleanDomain !== '' && ! filter_var($cleanDomain, FILTER_VALIDATE_IP) && $cleanDomain !== 'localhost') {
+        if (
+            $cleanDomain !== ''
+            && is_string($baseHost)
+            && $baseHost !== ''
+            && strcasecmp($cleanDomain, $baseHost) === 0
+            && ! filter_var($cleanDomain, FILTER_VALIDATE_IP)
+            && strcasecmp($cleanDomain, 'localhost') !== 0
+        ) {
             $cookieOptions['domain'] = $cleanDomain;
         }
 

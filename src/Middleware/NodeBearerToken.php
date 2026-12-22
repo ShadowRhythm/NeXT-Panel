@@ -15,6 +15,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 use RedisException;
 use Slim\Factory\AppFactory;
 use function hash;
+use function hash_equals;
+use function is_array;
 use function preg_match;
 use function trim;
 
@@ -64,20 +66,29 @@ final class NodeBearerToken implements MiddlewareInterface
         $cacheKey = Node::tokenCacheKey($token);
         $cachedNode = Cache::get($cacheKey);
 
-        if ($cachedNode instanceof Node) {
-            $node = $cachedNode;
+        if (is_array($cachedNode) && isset($cachedNode['id'])) {
+            $node = (new Node())->newFromBuilder($cachedNode);
         } else {
             $node = (new Node())->where('password', $token)->first();
-            if ($node !== null && $node->type !== 0) {
-                Cache::set($cacheKey, $node, 30);
+            if ($node !== null && (int) $node->type !== 0) {
+                Cache::set($cacheKey, $node->getAttributes(), 30);
             }
         }
 
-        if ($node === null || $node->type === 0) {
+        if ($node === null || ! hash_equals((string) $node->password, $token)) {
             return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
                 'error' => [
                     'code' => 'unauthorized',
                     'message' => 'Invalid token.',
+                ],
+            ]);
+        }
+
+        if ((int) $node->type === 0) {
+            return AppFactory::determineResponseFactory()->createResponse(403)->withJson([
+                'error' => [
+                    'code' => 'node_disabled',
+                    'message' => 'Node is not enabled.',
                 ],
             ]);
         }

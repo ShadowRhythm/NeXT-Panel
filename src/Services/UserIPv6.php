@@ -398,6 +398,7 @@ final class UserIPv6
         array $eligibleIds,
         int $now
     ): int {
+        Node::where('id', $nodeId)->lockForUpdate()->first();
         $epochs = self::getNodeEpochs($nodeId);
         $activeRows = NodeUserIPv6Allocation::where('node_id', $nodeId)
             ->where('active', 1)
@@ -536,6 +537,7 @@ final class UserIPv6
             $connection = (new NodeUserIPv6Allocation())->getConnection();
             $result = $connection->transaction(
                 static function () use ($nodeId, $userId, $prefix, $nodeKey, $now, $cooldown, $dailyLimit): array {
+                    Node::where('id', $nodeId)->lockForUpdate()->first();
                     $limitFailure = self::checkRotationRateLimit($nodeId, $userId, $now, $cooldown, $dailyLimit);
                     if ($limitFailure !== null) {
                         return $limitFailure;
@@ -798,19 +800,22 @@ final class UserIPv6
     {
         $update = [];
         $currentPrefix = ($node->user_ipv6_prefix ?? '') !== '' ? (string) $node->user_ipv6_prefix : null;
-        $rawPrefix = is_array($body) && isset($body['user_ipv6_prefix']) ? trim((string) $body['user_ipv6_prefix']) : '';
+        $hasPrefixKey = is_array($body) && array_key_exists('user_ipv6_prefix', $body);
         $prefixChanged = false;
 
-        if ($rawPrefix === '') {
-            if ($currentPrefix !== null) {
-                $update['user_ipv6_prefix'] = null;
-                $prefixChanged = true;
-            }
-        } else {
-            $normalizedPrefix = self::normalizePrefix($rawPrefix);
-            if ($normalizedPrefix !== null && $normalizedPrefix !== $currentPrefix) {
-                $update['user_ipv6_prefix'] = $normalizedPrefix;
-                $prefixChanged = true;
+        if ($hasPrefixKey) {
+            $rawPrefix = $body['user_ipv6_prefix'] === null ? '' : trim((string) $body['user_ipv6_prefix']);
+            if ($rawPrefix === '') {
+                if ($currentPrefix !== null) {
+                    $update['user_ipv6_prefix'] = null;
+                    $prefixChanged = true;
+                }
+            } else {
+                $normalizedPrefix = self::normalizePrefix($rawPrefix);
+                if ($normalizedPrefix !== null && $normalizedPrefix !== $currentPrefix) {
+                    $update['user_ipv6_prefix'] = $normalizedPrefix;
+                    $prefixChanged = true;
+                }
             }
         }
 
@@ -835,7 +840,8 @@ final class UserIPv6
         int $now
     ): array {
         $currentStatus = (int) ($node->user_ipv6_status ?? self::STATUS_UNKNOWN);
-        $rawStatus = is_array($body) && isset($body['user_ipv6_status'])
+        $hasStatusKey = is_array($body) && array_key_exists('user_ipv6_status', $body);
+        $rawStatus = $hasStatusKey && $body['user_ipv6_status'] !== null
             ? strtolower(trim((string) $body['user_ipv6_status']))
             : '';
         $mappedStatus = match ($rawStatus) {
@@ -851,16 +857,18 @@ final class UserIPv6
                 $update['user_ipv6_status_updated_at'] = 0;
                 $statusChanged = true;
             }
-        } elseif ($mappedStatus !== null) {
-            if ($mappedStatus !== $currentStatus) {
-                $update['user_ipv6_status'] = $mappedStatus;
-                $update['user_ipv6_status_updated_at'] = $now;
+        } elseif ($hasStatusKey) {
+            if ($mappedStatus !== null) {
+                if ($mappedStatus !== $currentStatus) {
+                    $update['user_ipv6_status'] = $mappedStatus;
+                    $update['user_ipv6_status_updated_at'] = $now;
+                    $statusChanged = true;
+                }
+            } elseif ($rawStatus === '' && $currentStatus !== self::STATUS_UNKNOWN) {
+                $update['user_ipv6_status'] = self::STATUS_UNKNOWN;
+                $update['user_ipv6_status_updated_at'] = 0;
                 $statusChanged = true;
             }
-        } elseif ($rawStatus === '' && $currentStatus !== self::STATUS_UNKNOWN) {
-            $update['user_ipv6_status'] = self::STATUS_UNKNOWN;
-            $update['user_ipv6_status_updated_at'] = 0;
-            $statusChanged = true;
         }
 
         return [
@@ -868,6 +876,30 @@ final class UserIPv6
             'prefix_changed' => $prefixChanged,
             'status_changed' => $statusChanged,
         ];
+    }
+
+    /**
+     * Send admin notifications driven by an authoritative DB status transition.
+     */
+    public static function notifyStatusTransition(Node $node, int $previousStatus, int $newStatus): void
+    {
+        if ($previousStatus === $newStatus) {
+            return;
+        }
+
+        if ($newStatus === self::STATUS_OK) {
+            Cache::set(self::statusCacheKey((int) $node->id), 'ok', 86400);
+        } elseif ($newStatus === self::STATUS_FALLBACK) {
+            Cache::set(self::statusCacheKey((int) $node->id), 'fallback', 86400);
+        } else {
+            self::clearStatusCache((int) $node->id);
+        }
+
+        if ($newStatus === self::STATUS_FALLBACK) {
+            self::sendStatusNotification($node, true);
+        } elseif ($newStatus === self::STATUS_OK && $previousStatus === self::STATUS_FALLBACK) {
+            self::sendStatusNotification($node, false);
+        }
     }
 
     public static function syncStatusFromHeartbeat(Node $node, mixed $body): void

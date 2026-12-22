@@ -13,6 +13,8 @@ use function count;
 use function in_array;
 use function is_array;
 use function json_encode;
+use function strtolower;
+use const ARRAY_FILTER_USE_KEY;
 
 final class SingBox extends Base
 {
@@ -160,9 +162,6 @@ final class SingBox extends Base
                     $security = $node_custom_config['security'] ?? 'none';
                     $network = $node_custom_config['network'] ?? '';
                     $transport = $network === 'tcp' ? '' : $network;
-                    if ($transport === 'httpupgrade') {
-                        $transport = 'ws';
-                    }
 
                     $ws_opts = $node_custom_config['ws-opts'] ?? ($node_custom_config['ws_opts'] ?? []);
                     $ws_headers = is_array($ws_opts) ? ($ws_opts['headers'] ?? []) : [];
@@ -190,8 +189,7 @@ final class SingBox extends Base
                         ($node_custom_config['grpc_opts']['grpc_service_name'] ?? ''));
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? false;
                     $tls_enabled = $security === 'tls' ||
-                        (isset($node_custom_config['tls']) && (bool) $node_custom_config['tls']) ||
-                        $host !== '';
+                        (isset($node_custom_config['tls']) && (bool) $node_custom_config['tls']);
                     $utls = $node_custom_config['utls'] ?? false;
                     $method = $node_custom_config['method'] ?? '';
                     $max_early_data = $node_custom_config['max_early_data'] ??
@@ -228,15 +226,27 @@ final class SingBox extends Base
                     }
 
                     if ($transport !== '') {
-                        $transport_config = [
-                            'type' => $transport,
-                            'path' => $path,
-                            'method' => $method,
-                            'headers' => $headers,
-                            'service_name' => $service_name,
-                            'max_early_data' => (int) $max_early_data,
-                            'early_data_header_name' => $early_data_header_name,
-                        ];
+                        if ($transport === 'httpupgrade') {
+                            $huHeaders = is_array($headers)
+                                ? array_filter($headers, static fn ($k): bool => strtolower((string) $k) !== 'host', ARRAY_FILTER_USE_KEY)
+                                : [];
+                            $transport_config = [
+                                'type' => 'httpupgrade',
+                                'host' => $host,
+                                'path' => $path,
+                                'headers' => $huHeaders,
+                            ];
+                        } else {
+                            $transport_config = [
+                                'type' => $transport,
+                                'path' => $path,
+                                'method' => $method,
+                                'headers' => $headers,
+                                'service_name' => $service_name,
+                                'max_early_data' => (int) $max_early_data,
+                                'early_data_header_name' => $early_data_header_name,
+                            ];
+                        }
                         $node['transport'] = array_filter($transport_config);
                     }
 
@@ -246,9 +256,6 @@ final class SingBox extends Base
                         ($node_custom_config['offset_port_node'] ?? 443);
                     $network = $node_custom_config['network'] ?? 'tcp';
                     $transport = $network === 'tcp' ? '' : $network;
-                    if ($transport === 'httpupgrade') {
-                        $transport = 'ws';
-                    }
 
                     $ws_opts = $node_custom_config['ws-opts'] ?? ($node_custom_config['ws_opts'] ?? []);
                     $ws_headers = is_array($ws_opts) ? ($ws_opts['headers'] ?? []) : [];
@@ -293,12 +300,24 @@ final class SingBox extends Base
                     ];
 
                     if ($transport !== '') {
-                        $transport_config = [
-                            'type' => $transport,
-                            'path' => $path,
-                            'headers' => $headers,
-                            'service_name' => $service_name,
-                        ];
+                        if ($transport === 'httpupgrade') {
+                            $huHeaders = is_array($headers)
+                                ? array_filter($headers, static fn ($k): bool => strtolower((string) $k) !== 'host', ARRAY_FILTER_USE_KEY)
+                                : [];
+                            $transport_config = [
+                                'type' => 'httpupgrade',
+                                'host' => $host,
+                                'path' => $path,
+                                'headers' => $huHeaders,
+                            ];
+                        } else {
+                            $transport_config = [
+                                'type' => $transport,
+                                'path' => $path,
+                                'headers' => $headers,
+                                'service_name' => $service_name,
+                            ];
+                        }
                         $node['transport'] = array_filter($transport_config);
                     }
 
@@ -308,9 +327,6 @@ final class SingBox extends Base
                 case 15:
                     $vless = self::parseVlessConfig($node_custom_config);
                     $transport = $vless['network'] === 'tcp' ? '' : $vless['network'];
-                    if ($transport === 'httpupgrade') {
-                        $transport = 'ws';
-                    }
 
                     $node = [
                         'type' => 'vless',
@@ -352,12 +368,24 @@ final class SingBox extends Base
                     }
 
                     if ($transport !== '' && $vless['flow'] === '') {
-                        $transport_config = [
-                            'type' => $transport,
-                            'path' => $vless['path'],
-                            'headers' => $vless['headers'],
-                            'service_name' => $vless['service_name'],
-                        ];
+                        if ($transport === 'httpupgrade') {
+                            $huHeaders = is_array($vless['headers'])
+                                ? array_filter($vless['headers'], static fn ($k): bool => strtolower((string) $k) !== 'host', ARRAY_FILTER_USE_KEY)
+                                : [];
+                            $transport_config = [
+                                'type' => 'httpupgrade',
+                                'host' => $vless['host'],
+                                'path' => $vless['path'],
+                                'headers' => $huHeaders,
+                            ];
+                        } else {
+                            $transport_config = [
+                                'type' => $transport,
+                                'path' => $vless['path'],
+                                'headers' => $vless['headers'],
+                                'service_name' => $vless['service_name'],
+                            ];
+                        }
                         $node['transport'] = array_filter($transport_config);
                     }
 

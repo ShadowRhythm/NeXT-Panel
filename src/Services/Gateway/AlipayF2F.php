@@ -22,7 +22,9 @@ use GuzzleHttp\Client;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use Throwable;
 use voku\helper\AntiXSS;
+use function is_string;
 
 final class AlipayF2F extends Base
 {
@@ -61,9 +63,6 @@ final class AlipayF2F extends Base
         return View::getSmarty()->fetch('gateway/f2f.tpl');
     }
 
-    /**
-     * @throws ApiException
-     */
     public function purchase(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $user = Auth::getUser();
@@ -101,17 +100,22 @@ final class AlipayF2F extends Base
             ]);
         }
 
-        $pl = (new Paylist())->where('invoice_id', $invoice_id)->first();
+        $gatewayName = self::_readableName();
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoice_id)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
 
         if ($pl === null) {
             $pl = new Paylist();
             $pl->userid = $user->id;
-            $pl->total = $price;
             $pl->invoice_id = $invoice_id;
             $pl->tradeno = self::generateGuid();
+            $pl->gateway = $gatewayName;
         }
 
-        $pl->gateway = self::_readableName();
+        $pl->total = $price;
         $pl->save();
 
         $f2f_pay_notify_url = Config::obtain('f2f_pay_notify_url');
@@ -122,16 +126,30 @@ final class AlipayF2F extends Base
             $notifyUrl = $f2f_pay_notify_url;
         }
 
-        $api = $this->createApi();
-        $aliRequest = new AlipayTradePrecreateModel();
-        $aliRequest->setOutTradeNo($pl->tradeno);
-        $aliRequest->setTotalAmount($price);
-        $aliRequest->setSubject($pl->tradeno);
-        $aliRequest->setNotifyUrl($notifyUrl);
+        try {
+            $api = $this->createApi();
+            $aliRequest = new AlipayTradePrecreateModel();
+            $aliRequest->setOutTradeNo($pl->tradeno);
+            $aliRequest->setTotalAmount($price);
+            $aliRequest->setSubject($pl->tradeno);
+            $aliRequest->setNotifyUrl($notifyUrl);
 
-        $aliResponse = $api->precreate($aliRequest);
-        // 获取收款二维码内容
-        $qrCode = $aliResponse->getQrCode();
+            $aliResponse = $api->precreate($aliRequest);
+            // 获取收款二维码内容
+            $qrCode = $aliResponse->getQrCode();
+        } catch (ApiException|Throwable $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.gateway_payment_request_failed', $locale, ['error' => $e->getMessage()]),
+            ]);
+        }
+
+        if (! is_string($qrCode) || $qrCode === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.gateway_no_payment_url', $locale),
+            ]);
+        }
 
         return $response->withJson([
             'ret' => 1,

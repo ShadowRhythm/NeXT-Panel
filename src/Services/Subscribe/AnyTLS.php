@@ -10,6 +10,7 @@ use function http_build_query;
 use function implode;
 use function rawurlencode;
 use const PHP_EOL;
+use const PHP_QUERY_RFC3986;
 
 final class AnyTLS extends Base
 {
@@ -44,7 +45,7 @@ final class AnyTLS extends Base
             $params['alpn'] = implode(',', $alpn);
         }
 
-        $query = $params !== [] ? '?' . http_build_query($params) : '';
+        $query = $params !== [] ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
 
         return 'anytls://' . rawurlencode((string) $user->passwd) . '@' . $server_host . ':' . $anytls_port . '/' . $query . '#' . rawurlencode((string) $node_raw->name) . PHP_EOL;
     }

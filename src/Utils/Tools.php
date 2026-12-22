@@ -25,6 +25,7 @@ use function in_array;
 use function inet_ntop;
 use function inet_pton;
 use function is_array;
+use function is_finite;
 use function is_numeric;
 use function is_string;
 use function json_decode;
@@ -41,7 +42,6 @@ use function shuffle;
 use function str_starts_with;
 use function strlen;
 use function strpos;
-use function strtolower;
 use function substr;
 use const FILTER_FLAG_GLOBAL_RANGE;
 use const FILTER_FLAG_IPV4;
@@ -230,11 +230,17 @@ final class Tools
 
     public static function gbToB($traffic): int
     {
-        if ($traffic <= 0 || $traffic > PHP_INT_MAX) {
+        $value = (float) $traffic;
+        if ($value <= 0.0 || ! is_finite($value)) {
             return 0;
         }
 
-        return (int) $traffic * 1073741824;
+        $bytes = round($value * 1073741824);
+        if ($bytes <= 0.0 || $bytes >= (float) PHP_INT_MAX) {
+            return 0;
+        }
+
+        return (int) $bytes;
     }
 
     public static function bToMB($traffic): float
@@ -279,7 +285,16 @@ final class Tools
 
     public static function genRandomChar(int $length = 8): string
     {
-        return strtolower(Str::random(max($length, 2)));
+        $length = max($length, 2);
+        $alphabet = '0123456789abcdefghijklmnopqrstuvwxyz';
+        $maxIndex = strlen($alphabet) - 1;
+        $result = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $result .= $alphabet[random_int(0, $maxIndex)];
+        }
+
+        return $result;
     }
 
     public static function genSs2022UserPk(string $passwd, string $method): string|false

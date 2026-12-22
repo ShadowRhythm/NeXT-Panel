@@ -7,25 +7,42 @@ namespace App\Services\Gateway\Epay;
 use App\Models\Config;
 use function hash;
 use function hash_equals;
+use function in_array;
+use function is_scalar;
+use function is_string;
+use function ksort;
+use function stripslashes;
 use function strlen;
 use function strtolower;
+use function substr;
 use function trim;
 
 final class EpayTool
 {
+    private static function getSignAlgo(): string
+    {
+        $algo = strtolower(trim((string) Config::obtain('epay_sign_type')));
+
+        return in_array($algo, ['md5', 'sha256'], true) ? $algo : 'md5';
+    }
+
     public static function sign($prestr, $key): string
     {
         $prestr .= $key;
 
-        return hash(strtolower(trim((string) Config::obtain('epay_sign_type'))), $prestr);
+        return hash(self::getSignAlgo(), $prestr);
     }
 
     public static function verify($prestr, $sign, $key): bool
     {
-        $prestr .= $key;
-        $correct_sign = hash(strtolower(trim((string) Config::obtain('epay_sign_type'))), $prestr);
+        if (! is_string($sign) || $sign === '' || ! is_string($key) || $key === '') {
+            return false;
+        }
 
-        return hash_equals($correct_sign, strtolower(trim((string) $sign)));
+        $prestr .= $key;
+        $correct_sign = hash(self::getSignAlgo(), $prestr);
+
+        return hash_equals($correct_sign, strtolower(trim($sign)));
     }
 
     public static function createLinkstring($para): string
@@ -33,6 +50,9 @@ final class EpayTool
         $arg = '';
 
         foreach ($para as $key => $val) {
+            if (! is_scalar($val)) {
+                continue;
+            }
             $arg .= $key . '=' . $val . '&';
         }
         //去掉最后一个&字符
@@ -46,7 +66,7 @@ final class EpayTool
         $para_filter = [];
 
         foreach ($para as $key => $val) {
-            if ($key === 'sign' || $key === 'sign_type' || $val === '') {
+            if (! is_scalar($val) || $key === 'sign' || $key === 'sign_type' || $val === '') {
                 continue;
             }
             $para_filter[$key] = $val;

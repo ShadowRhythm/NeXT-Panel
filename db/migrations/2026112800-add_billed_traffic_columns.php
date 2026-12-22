@@ -41,6 +41,6 @@ return new class() implements MigrationInterface {
             $pdo->exec('ALTER TABLE `hourly_usage` DROP COLUMN `billed_usage`;');
         }
 
-        return 2026112702;
+        return 2026112703;
     }
 };

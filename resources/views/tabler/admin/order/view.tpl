@@ -14,11 +14,11 @@
                 </div>
                 <div class="col-auto">
                     <div class="btn-list">
-                        <a href="/admin/user/{$order->user_id}/edit" targer="_blank" class="btn btn-primary">
+                        <a href="/admin/user/{$order->user_id}/edit" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                             <i class="icon ti ti-user"></i>
                             查看关联用户
                         </a>
-                        <a href="/admin/invoice/{$invoice->id}/view" targer="_blank" class="btn btn-primary">
+                        <a href="/admin/invoice/{$invoice->id}/view" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                             <i class="icon ti ti-file-dollar"></i>
                             查看关联账单
                         </a>
@@ -71,11 +71,11 @@
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">商品名称</div>
-                            <div class="datagrid-content">{$order->product_name}</div>
+                            <div class="datagrid-content">{$order->product_name|escape}</div>
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">订单优惠码</div>
-                            <div class="datagrid-content">{$order->coupon}</div>
+                            <div class="datagrid-content">{$order->coupon|escape}</div>
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">订单金额</div>
@@ -142,7 +142,7 @@
                             <div class="datagrid-item">
                                 <div class="datagrid-title">速率限制 (Mbps)</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->speed_limit === '0'}
                                         不限制
                                     {else}
                                         {$order->content->speed_limit}
@@ -183,7 +183,7 @@
                                         <tbody>
                                         {foreach $invoice->content as $invoice_content}
                                             <tr>
-                                                <td>{$invoice_content->name}</td>
+                                                <td>{$invoice_content->name|escape}</td>
                                                 <td>{$invoice_content->price}</td>
                                             </tr>
                                         {/foreach}

@@ -21,10 +21,12 @@ use Smarty\Exception;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_merge;
 use function count;
+use function htmlspecialchars;
 use function is_array;
 use function json_decode;
 use function json_encode;
 use function time;
+use const ENT_QUOTES;
 
 final class TicketController extends BaseController
 {
@@ -207,10 +209,13 @@ final class TicketController extends BaseController
             return $response->withRedirect('/admin/ticket');
         }
 
-        $comments = json_decode($ticket->content);
+        $comments = json_decode((string) $ticket->content);
+        if (! is_array($comments)) {
+            $comments = [];
+        }
 
         foreach ($comments as $comment) {
-            $comment->datetime = Tools::toDateTime((int) $comment->datetime);
+            $comment->datetime = Tools::toDateTime((int) ($comment->datetime ?? 0));
         }
 
         return $response->write(
@@ -275,9 +280,10 @@ final class TicketController extends BaseController
             }
 
             $ticket->op .= '
-            <a class="btn btn-primary" href="/admin/ticket/' . $ticket->id . '/view">查看</a>';
-            $ticket->status = $ticket->status();
-            $ticket->type = $ticket->type();
+            <a class="btn btn-primary" href="/admin/ticket/' . (int) $ticket->id . '/view">查看</a>';
+            $ticket->title = htmlspecialchars((string) $ticket->title, ENT_QUOTES, 'UTF-8');
+            $ticket->status = htmlspecialchars((string) $ticket->status(), ENT_QUOTES, 'UTF-8');
+            $ticket->type = htmlspecialchars((string) $ticket->type(), ENT_QUOTES, 'UTF-8');
             $ticket->datetime = Tools::toDateTime((int) $ticket->datetime);
         }
 

@@ -7,11 +7,10 @@ namespace App\Services\Subscribe;
 use App\Models\Config;
 use App\Services\Subscribe;
 use App\Utils\Tools;
-use function filter_var;
-use function trim;
-use const FILTER_FLAG_IPV6;
-use const FILTER_VALIDATE_IP;
+use function http_build_query;
+use function rawurlencode;
 use const PHP_EOL;
+use const PHP_QUERY_RFC3986;
 
 final class Trojan extends Base
 {
@@ -40,16 +39,23 @@ final class Trojan extends Base
                 $servicename = $node_custom_config['servicename'] ?? '';
                 $path = $node_custom_config['path'] ?? '';
 
-                $raw_server = trim((string) $node_raw->server);
-                $unbracketed = trim($raw_server, '[]');
-                $server_host = filter_var($unbracketed, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)
-                    ? '[' . $unbracketed . ']'
-                    : $raw_server;
+                $server_host = self::formatUriHost((string) $node_raw->server);
 
-                $links .= 'trojan://' . $user->uuid . '@' . $server_host . ':' . $trojan_port . '?peer=' . $host . '&sni='
-                    . $host . '&obfs=' . $transport_plugin . '&path=' . $path . '&mux=' . $mux . '&allowInsecure='
-                    . $allow_insecure . '&obfsParam=' . $transport_method . '&type=' . $network . '&security='
-                    . $security . '&serviceName=' . $servicename . '#' . $node_raw->name . PHP_EOL;
+                $query = http_build_query([
+                    'peer' => $host,
+                    'sni' => $host,
+                    'obfs' => $transport_plugin,
+                    'path' => $path,
+                    'mux' => $mux,
+                    'allowInsecure' => $allow_insecure,
+                    'obfsParam' => $transport_method,
+                    'type' => $network,
+                    'security' => $security,
+                    'serviceName' => $servicename,
+                ], '', '&', PHP_QUERY_RFC3986);
+
+                $links .= 'trojan://' . rawurlencode((string) $user->uuid) . '@' . $server_host . ':' . $trojan_port
+                    . '?' . $query . '#' . rawurlencode((string) $node_raw->name) . PHP_EOL;
             }
         }
 

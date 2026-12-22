@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Gateway\Epay;
 
-use function is_null;
+use function is_string;
 
 final class EpayNotify
 {
@@ -18,11 +18,11 @@ final class EpayNotify
     public function verifyNotify(?array $params = null): bool
     {
         $params ??= (! empty($_POST) ? $_POST : $_GET);
-        if (empty($params) || ! isset($params['sign'])) {
+        if (empty($params) || ! isset($params['sign']) || ! is_string($params['sign'])) {
             return false;
         }
 
-        return $this->getSignVeryfy($params, (string) $params['sign']);
+        return $this->getSignVeryfy($params, $params['sign']);
     }
 
     public function getSignVeryfy($para_temp, $sign): bool

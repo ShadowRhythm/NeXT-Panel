@@ -9,6 +9,8 @@ use App\Models\HourlyUsage;
 use App\Models\Node;
 use App\Models\User;
 use App\Utils\Tools;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use function date;
@@ -17,13 +19,16 @@ use function is_array;
 use function json_decode;
 use function json_encode;
 use function round;
+use function str_contains;
+use function strlen;
+use function strtolower;
 use function time;
 
 final class NodeTrafficService
 {
     public const NODE_USERS_CACHE_TTL = 10;
-    private const NODE_USERS_VERSION_KEY = 'next:node_users:ver';
-    private const NODE_IPV6_VERSION_PREFIX = 'next:node_ipv6_ver:';
+    private const NODE_USERS_VERSION_KEY = 'next:node_users:ver2';
+    private const NODE_IPV6_VERSION_PREFIX = 'next:node_ipv6_ver2:';
 
     public static function resolveNodeRate(Node $node): float|int
     {
@@ -48,6 +53,50 @@ final class NodeTrafficService
     }
 
     /**
+     * Claim a (node_id, endpoint, report_id) tuple for idempotent ServerAPI ingestion.
+     *
+     * Returns true when the caller should process the report, false when it is a duplicate.
+     * Gracefully returns true if the server_report_dedup table has not been migrated yet (SQLSTATE 42S02).
+     */
+    public static function claimReportId(
+        ConnectionInterface $connection,
+        int $nodeId,
+        string $endpoint,
+        ?string $reportId,
+        int $now
+    ): bool {
+        if ($reportId === null || $reportId === '' || strlen($reportId) > 64 || $nodeId <= 0) {
+            return true;
+        }
+
+        $driver = strtolower((string) $connection->getDriverName());
+        $sql = $driver === 'sqlite'
+            ? 'INSERT OR IGNORE INTO server_report_dedup (node_id, endpoint, report_id, created_at) VALUES (?, ?, ?, ?)'
+            : 'INSERT IGNORE INTO server_report_dedup (node_id, endpoint, report_id, created_at) VALUES (?, ?, ?, ?)';
+
+        try {
+            $affected = $connection->affectingStatement($sql, [$nodeId, $endpoint, $reportId, $now]);
+            return $affected > 0;
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            $message = strtolower($e->getMessage());
+
+            // Table not migrated yet: fall back gracefully without breaking ingestion.
+            if ($sqlState === '42S02' || $driverCode === 1146 || ($driver === 'sqlite' && str_contains($message, 'no such table'))) {
+                return true;
+            }
+
+            // Duplicate key constraint violation.
+            if ($sqlState === '23000' || $driverCode === 1062 || $driverCode === 19) {
+                return false;
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
      * Aggregate and persist node-reported user traffic, hourly usage, and node bandwidth inside one DB transaction.
      *
      * @param array<int, object|null> $logs
@@ -56,7 +105,9 @@ final class NodeTrafficService
         Node $node,
         array $logs,
         ?callable $nodeUpdater = null,
-        ?int $now = null
+        ?int $now = null,
+        ?string $reportId = null,
+        string $endpoint = 'traffic'
     ): int {
         $rate = self::resolveNodeRate($node);
         $now ??= time();
@@ -100,7 +151,9 @@ final class NodeTrafficService
         }
 
         $connection = (new User())->getConnection();
+        $isDuplicate = false;
         $connection->transaction(static function () use (
+            $connection,
             $node,
             $userDeltas,
             $isTrafficLog,
@@ -108,8 +161,16 @@ final class NodeTrafficService
             $hourlyBilledUsages,
             $sum,
             $now,
-            $nodeUpdater
+            $nodeUpdater,
+            $reportId,
+            $endpoint,
+            &$isDuplicate
         ): void {
+            if (! self::claimReportId($connection, (int) $node->id, $endpoint, $reportId, $now)) {
+                $isDuplicate = true;
+                return;
+            }
+
             if ($userDeltas !== []) {
                 User::addTrafficBatch($userDeltas, $now);
             }
@@ -125,7 +186,7 @@ final class NodeTrafficService
             }
         });
 
-        return $sum;
+        return $isDuplicate ? 0 : $sum;
     }
 
     public static function respondWithCachedNodeUsers(
@@ -251,8 +312,7 @@ final class NodeTrafficService
 
     public static function invalidateNodeUsersCache(): void
     {
-        $ver = (int) (Cache::get(self::NODE_USERS_VERSION_KEY) ?? 1);
-        Cache::set(self::NODE_USERS_VERSION_KEY, $ver + 1, 86400);
+        Cache::incr(self::NODE_USERS_VERSION_KEY, 86400);
     }
 
     public static function invalidateNodeIpv6UsersCache(int $nodeId): void
@@ -261,14 +321,12 @@ final class NodeTrafficService
             return;
         }
 
-        $key = self::NODE_IPV6_VERSION_PREFIX . $nodeId;
-        $ver = (int) (Cache::get($key) ?? 1);
-        Cache::set($key, $ver + 1, 86400);
+        Cache::incr(self::NODE_IPV6_VERSION_PREFIX . $nodeId, 86400);
     }
 
     private static function getNodeIpv6UsersVersion(int $nodeId): int
     {
-        return (int) (Cache::get(self::NODE_IPV6_VERSION_PREFIX . $nodeId) ?? 1);
+        return Cache::getInt(self::NODE_IPV6_VERSION_PREFIX . $nodeId, 0);
     }
 
     private static function buildNodeUsersCacheKey(
@@ -277,7 +335,7 @@ final class NodeTrafficService
         bool $keepConnect,
         string $method
     ): string {
-        $ver = (int) (Cache::get(self::NODE_USERS_VERSION_KEY) ?? 1);
+        $ver = Cache::getInt(self::NODE_USERS_VERSION_KEY, 0);
         $hasUserIpv6 = $scope === 'server' && (($node->user_ipv6_prefix ?? '') !== '');
         $nodeScope = $hasUserIpv6
             ? ':n' . (int) $node->id . ':e' . self::getNodeIpv6UsersVersion((int) $node->id)

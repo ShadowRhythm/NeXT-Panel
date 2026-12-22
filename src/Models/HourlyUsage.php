@@ -15,6 +15,7 @@ use function is_array;
 use function json_decode;
 use function json_encode;
 use function max;
+use function sort;
 
 /**
  * @property int         $id           记录ID
@@ -76,29 +77,46 @@ final class HourlyUsage extends Model
 
         $hour = (int) date('H');
         $date = date('Y-m-d');
-        $existing = self::where('date', $date)
-            ->whereIn('user_id', array_keys($filteredRaw))
-            ->get()
-            ->keyBy('user_id');
+        $userIds = array_keys($filteredRaw);
+        sort($userIds);
 
-        $inserts = [];
-        $updates = [];
-        foreach ($filteredRaw as $userId => $usage) {
-            $billed = $filteredBilled[$userId] ?? $usage;
-            $record = $existing->get($userId);
-            if ($record === null) {
-                $usageArray = array_fill(0, 24, 0);
-                $usageArray[$hour] = $usage;
-                $billedArray = array_fill(0, 24, 0);
-                $billedArray[$hour] = $billed;
-                $inserts[] = [
+        $model = new self();
+        $connection = $model->getConnection();
+
+        $connection->transaction(static function () use ($model, $connection, $date, $hour, $userIds, $filteredRaw, $filteredBilled): void {
+            $emptyJson = (string) json_encode(array_fill(0, 24, 0));
+            $zeroRows = [];
+            foreach ($userIds as $userId) {
+                $zeroRows[] = [
                     'user_id' => $userId,
                     'date' => $date,
-                    'usage' => json_encode($usageArray),
-                    'billed_usage' => json_encode($billedArray),
+                    'usage' => $emptyJson,
+                    'billed_usage' => $emptyJson,
                 ];
-            } else {
-                $usageArray = self::decodeHourlyArray($record->usage);
+            }
+
+            // Insert missing rows BEFORE acquiring FOR UPDATE locks to avoid InnoDB gap-lock deadlocks.
+            foreach (array_chunk($zeroRows, 500) as $chunk) {
+                self::insertOrIgnore($chunk);
+            }
+
+            $existing = self::where('date', $date)
+                ->whereIn('user_id', $userIds)
+                ->orderBy('user_id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('user_id');
+
+            $updates = [];
+            foreach ($userIds as $userId) {
+                $record = $existing->get($userId);
+                if ($record === null) {
+                    continue;
+                }
+
+                $usage = $filteredRaw[$userId];
+                $billed = $filteredBilled[$userId] ?? $usage;
+                $usageArray = self::decodeHourlyArray((string) $record->usage);
                 $billedArray = $record->billed_usage !== null
                     ? self::decodeHourlyArray((string) $record->billed_usage)
                     : $usageArray;
@@ -110,48 +128,40 @@ final class HourlyUsage extends Model
                     'billed_usage' => (string) json_encode($billedArray),
                 ];
             }
-        }
 
-        if ($updates !== []) {
-            $model = new self();
-            $connection = $model->getConnection();
-            $grammar = $connection->getQueryGrammar();
-            $table = $grammar->wrapTable($model->getTable());
-            $idCol = $grammar->wrap('id');
-            $usageCol = $grammar->wrap('usage');
-            $billedCol = $grammar->wrap('billed_usage');
+            if ($updates !== []) {
+                $grammar = $connection->getQueryGrammar();
+                $table = $grammar->wrapTable($model->getTable());
+                $idCol = $grammar->wrap('id');
+                $usageCol = $grammar->wrap('usage');
+                $billedCol = $grammar->wrap('billed_usage');
 
-            foreach (array_chunk($updates, 150) as $chunk) {
-                $cases = [];
-                $usageBindings = [];
-                $billedBindings = [];
-                $ids = [];
+                foreach (array_chunk($updates, 150) as $chunk) {
+                    $cases = [];
+                    $usageBindings = [];
+                    $billedBindings = [];
+                    $ids = [];
 
-                foreach ($chunk as $item) {
-                    $cases[] = 'WHEN ? THEN ?';
-                    $usageBindings[] = $item['id'];
-                    $usageBindings[] = $item['usage'];
-                    $billedBindings[] = $item['id'];
-                    $billedBindings[] = $item['billed_usage'];
-                    $ids[] = $item['id'];
+                    foreach ($chunk as $item) {
+                        $cases[] = 'WHEN ? THEN ?';
+                        $usageBindings[] = $item['id'];
+                        $usageBindings[] = $item['usage'];
+                        $billedBindings[] = $item['id'];
+                        $billedBindings[] = $item['billed_usage'];
+                        $ids[] = $item['id'];
+                    }
+
+                    $caseSql = implode(' ', $cases);
+                    $inPlaceholders = implode(', ', array_fill(0, count($ids), '?'));
+                    $sql = "UPDATE {$table} SET "
+                        . "{$usageCol} = CASE {$idCol} {$caseSql} ELSE {$usageCol} END, "
+                        . "{$billedCol} = CASE {$idCol} {$caseSql} ELSE {$billedCol} END "
+                        . "WHERE {$idCol} IN ({$inPlaceholders})";
+
+                    $connection->update($sql, [...$usageBindings, ...$billedBindings, ...$ids]);
                 }
-
-                $caseSql = implode(' ', $cases);
-                $inPlaceholders = implode(', ', array_fill(0, count($ids), '?'));
-                $sql = "UPDATE {$table} SET "
-                    . "{$usageCol} = CASE {$idCol} {$caseSql} ELSE {$usageCol} END, "
-                    . "{$billedCol} = CASE {$idCol} {$caseSql} ELSE {$billedCol} END "
-                    . "WHERE {$idCol} IN ({$inPlaceholders})";
-
-                $connection->update($sql, [...$usageBindings, ...$billedBindings, ...$ids]);
             }
-        }
-
-        if ($inserts !== []) {
-            foreach (array_chunk($inserts, 500) as $chunk) {
-                self::insert($chunk);
-            }
-        }
+        });
     }
 
     /**

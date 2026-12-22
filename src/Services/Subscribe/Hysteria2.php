@@ -10,6 +10,7 @@ use function http_build_query;
 use function is_numeric;
 use function rawurlencode;
 use const PHP_EOL;
+use const PHP_QUERY_RFC3986;
 
 final class Hysteria2 extends Base
 {
@@ -53,7 +54,7 @@ final class Hysteria2 extends Base
             $port_part = (string) $hy2_port;
         }
 
-        $query = $params !== [] ? '?' . http_build_query($params) : '';
+        $query = $params !== [] ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '';
 
         return 'hysteria2://' . rawurlencode((string) $user->passwd) . '@' . $server_host . ':' . $port_part . '/' . $query . '#' . rawurlencode((string) $node_raw->name) . PHP_EOL;
     }

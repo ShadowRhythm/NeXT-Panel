@@ -212,6 +212,11 @@ final class Config extends Model
 
     public static function getPublicConfig(): array
     {
+        $cached = Cache::get('config_public');
+        if (is_array($cached)) {
+            return $cached;
+        }
+
         $configs = [];
         $all_configs = (new Config())->where('is_public', '1')->get();
 
@@ -223,6 +228,8 @@ final class Config extends Model
                 default => (string) ($config->value ?? ''),
             };
         }
+
+        Cache::set('config_public', $configs, 300);
 
         return $configs;
     }
@@ -257,6 +264,7 @@ final class Config extends Model
             $config->save();
             unset(self::$cache[$item]);
             Cache::forget('config_' . $item);
+            Cache::forget('config_public');
         } catch (QueryException $e) {
             return false;
         }
@@ -268,5 +276,6 @@ final class Config extends Model
     {
         self::$cache = [];
         self::$settingsJsonCache = null;
+        Cache::forget('config_public');
     }
 }

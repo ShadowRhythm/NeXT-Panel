@@ -30,6 +30,7 @@ use voku\helper\AntiXSS;
 use function filter_var;
 use function in_array;
 use function is_array;
+use function is_numeric;
 use function is_string;
 use function json_decode;
 use function number_format;
@@ -252,7 +253,7 @@ final class Epay extends Base
         }
 
         // Verify partner pid if present
-        if (isset($params['pid']) && (string) $params['pid'] !== (string) $this->epay['partner']) {
+        if (isset($params['pid']) && (! is_scalar($params['pid']) || (string) $params['pid'] !== (string) $this->epay['partner'])) {
             return $response->write('failed');
         }
 
@@ -264,13 +265,19 @@ final class Epay extends Base
             $out_trade_no = $params['out_trade_no'] ?? '';
             $money = isset($params['money']) && is_numeric($params['money']) ? (float) $params['money'] : null;
 
-            if ($trade_status === 'TRADE_SUCCESS' && $out_trade_no !== '') {
+            if ($trade_status === 'TRADE_SUCCESS' && is_string($out_trade_no) && $out_trade_no !== '') {
+                if ($money === null) {
+                    return $response->write('failed');
+                }
+
                 $paylist = (new Paylist())->where('tradeno', $out_trade_no)->first();
-                if ($paylist !== null && $money !== null) {
-                    $expectedAmount = round((float) $paylist->total * 1.05, 2);
-                    if ($money < $expectedAmount - 0.01) {
-                        return $response->write('failed');
-                    }
+                if ($paylist === null) {
+                    return $response->write('failed');
+                }
+
+                $expectedAmount = round((float) $paylist->total * 1.05, 2);
+                if ($money < $expectedAmount - 0.01) {
+                    return $response->write('failed');
                 }
 
                 $this->postPayment($out_trade_no);

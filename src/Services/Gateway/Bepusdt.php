@@ -15,10 +15,25 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
+use function curl_close;
+use function curl_error;
+use function curl_exec;
+use function curl_getinfo;
+use function curl_init;
+use function curl_setopt_array;
+use function hash_equals;
 use function is_array;
+use function is_bool;
+use function is_numeric;
+use function is_object;
+use function is_string;
 use function json_decode;
-use function md5;
+use function json_encode;
 use function ksort;
+use function md5;
+use function rtrim;
+use function strtolower;
+use function strtoupper;
 use function trim;
 
 final class Bepusdt extends Base
@@ -92,16 +107,21 @@ final class Bepusdt extends Base
 
         $redir = self::sanitizeReturnUrl($this->antiXss->xss_clean($request->getParam('redir')));
 
-        $pl = (new Paylist())->where('invoice_id', $invoiceId)->first();
+        $gatewayName = self::_readableName();
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoiceId)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
         if ($pl === null) {
-            $pl            = new Paylist();
-            $pl->userid    = $user->id;
-            $pl->total     = $price;
+            $pl             = new Paylist();
+            $pl->userid     = $user->id;
             $pl->invoice_id = $invoiceId;
-            $pl->tradeno   = self::generateGuid();
+            $pl->tradeno    = self::generateGuid();
+            $pl->gateway    = $gatewayName;
         }
 
-        $pl->gateway = self::_readableName();
+        $pl->total = $price;
         $pl->save();
 
         $apiUrl   = rtrim(trim($this->config['bepusdt_api_url']), '/');
@@ -216,9 +236,17 @@ final class Bepusdt extends Base
             return $response->write('ok');
         }
 
-        $tradeno = $data['order_id'] ?? '';
-        if (! $tradeno) {
+        $tradeno = $data['order_id'] ?? null;
+        if (! is_string($tradeno) || $tradeno === '') {
             return $response->withStatus(400)->write('Missing order_id');
+        }
+
+        $expectedFiat = strtoupper(trim((string) ($this->config['bepusdt_fiat'] ?: 'CNY')));
+        if (isset($data['fiat'])) {
+            $webhookFiat = is_string($data['fiat']) ? strtoupper(trim($data['fiat'])) : '';
+            if ($webhookFiat === '' || $webhookFiat !== $expectedFiat) {
+                return $response->withStatus(400)->write('Fiat mismatch');
+            }
         }
 
         $pl = (new Paylist())->where('tradeno', $tradeno)->first();
@@ -226,7 +254,10 @@ final class Bepusdt extends Base
             return $response->withStatus(400)->write('Paylist not found');
         }
 
-        $actualAmount = isset($data['amount']) ? (float) $data['amount'] : null;
+        if (! isset($data['amount']) || ! is_numeric($data['amount'])) {
+            return $response->withStatus(400)->write('Invalid amount');
+        }
+        $actualAmount = (float) $data['amount'];
 
         $this->postPayment($tradeno, $actualAmount);
 
@@ -259,7 +290,7 @@ final class Bepusdt extends Base
 
         $signStr = '';
         foreach ($params as $k => $v) {
-            if ($v === '' || $v === null) {
+            if ($v === '' || $v === null || is_array($v) || is_bool($v) || is_object($v)) {
                 continue;
             }
             $signStr .= $k . '=' . $v . '&';
@@ -271,12 +302,12 @@ final class Bepusdt extends Base
 
     private function verifySignature(array $data, string $token): bool
     {
-        if (! $token) {
+        if ($token === '') {
             return false;
         }
 
-        $signature = $data['signature'] ?? '';
-        if (! $signature) {
+        $signature = $data['signature'] ?? null;
+        if (! is_string($signature) || $signature === '') {
             return false;
         }
 
@@ -284,6 +315,6 @@ final class Bepusdt extends Base
 
         $expected = $this->buildSignature($data, $token);
 
-        return hash_equals($expected, $signature);
+        return hash_equals($expected, strtolower(trim($signature)));
     }
 }

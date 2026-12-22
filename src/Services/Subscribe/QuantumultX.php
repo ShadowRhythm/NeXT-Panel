@@ -10,6 +10,7 @@ use App\Utils\Tools;
 use function base64_encode;
 use function implode;
 use function is_array;
+use function is_string;
 use const PHP_EOL;
 
 /**
@@ -26,10 +27,14 @@ use const PHP_EOL;
  */
 final class QuantumultX extends Base
 {
-    public function getContent($user): string
+    public function getContent($user, ?array $queryParams = null): string
     {
-        if (isset($_GET['type']) && ($_GET['type'] === 'conf' || $_GET['type'] === 'profile') ||
-            isset($_GET['profile']) && $_GET['profile'] === '1'
+        $query = $queryParams ?? $_GET;
+        $type = $query['type'] ?? '';
+        $profile = $query['profile'] ?? '';
+        if (
+            (is_string($type) && ($type === 'conf' || $type === 'profile'))
+            || (is_string($profile) && $profile === '1')
         ) {
             return $this->getProfileContent($user);
         }
@@ -104,10 +109,12 @@ final class QuantumultX extends Base
     ): string {
         $plugin = $config['plugin'] ?? '';
 
+        $server_host = self::formatUriHost($server);
+
         // QX 支持的混淆：tls / http / ws / wss
         // 普通 SS 暂不添加 obfs，可按需扩展
         $parts = [
-            "shadowsocks={$server}:{$port}",
+            "shadowsocks={$server_host}:{$port}",
             "method={$method}",
             "password={$password}",
             'udp-relay=true',
@@ -136,9 +143,10 @@ final class QuantumultX extends Base
         }
 
         $password = $server_key !== '' ? "{$server_key}:{$user_pk}" : $user_pk;
+        $server_host = self::formatUriHost($server);
 
         $parts = [
-            "shadowsocks={$server}:{$port}",
+            "shadowsocks={$server_host}:{$port}",
             "method={$method}",
             "password={$password}",
             'udp-relay=true',
@@ -187,9 +195,10 @@ final class QuantumultX extends Base
 
         // QX VMess method: 只支持 aes-128-gcm / chacha20-poly1305 / none
         $method = 'aes-128-gcm';
+        $server_host = self::formatUriHost($server);
 
         $parts = [
-            "vmess={$server}:{$port}",
+            "vmess={$server_host}:{$port}",
             "method={$method}",
             "password={$uuid}",
         ];
@@ -252,8 +261,10 @@ final class QuantumultX extends Base
             ?? $config['path']
             ?? '';
 
+        $server_host = self::formatUriHost($server);
+
         $parts = [
-            "trojan={$server}:{$port}",
+            "trojan={$server_host}:{$port}",
             "password={$password}",
         ];
 

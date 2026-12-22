@@ -23,8 +23,15 @@ use Ramsey\Uuid\Uuid;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function hash;
+use function hash_equals;
 use function in_array;
+use function is_array;
 use function is_dir;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function mb_strlen;
 use function strlen;
 use function strtolower;
 use function trim;
@@ -39,9 +46,19 @@ final class InfoController extends BaseController
     {
         $themes = Tools::getDir(BASE_PATH . '/resources/views');
         $methods = Tools::getSsMethod();
-        $webauthnDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'passkey')->get()->toArray());
-        $totpDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'totp')->get()->toArray());
-        $fidoDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'fido')->get()->toArray());
+        $allMfaDevices = (new MFADevice())->where('userid', $this->user->id)->get()->toArray();
+        $webauthnDevices = [];
+        $totpDevices = [];
+        $fidoDevices = [];
+        foreach ($allMfaDevices as $item) {
+            $obj = (object) $item;
+            match ($item['type'] ?? '') {
+                'passkey' => $webauthnDevices[] = $obj,
+                'totp' => $totpDevices[] = $obj,
+                'fido' => $fidoDevices[] = $obj,
+                default => null,
+            };
+        }
 
         $locale = I18n::getCurrentLocale($this->user);
         $queryParams = $request->getQueryParams();
@@ -79,9 +96,10 @@ final class InfoController extends BaseController
     public function updateEmail(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $locale = I18n::getCurrentLocale($this->user);
-        $new_email = $this->antiXss->xss_clean($request->getParam('newemail'));
+        $rawEmail = $request->getParam('newemail');
+        $new_email = is_string($rawEmail) ? strtolower(trim((string) $this->antiXss->xss_clean($rawEmail))) : '';
         $user = $this->user;
-        $old_email = $user->email;
+        $old_email = strtolower(trim((string) $user->email));
 
         if (! Config::obtain('enable_change_email') || $user->is_shadow_banned) {
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
@@ -104,15 +122,35 @@ final class InfoController extends BaseController
         }
 
         if (Config::obtain('reg_email_verify')) {
-            $redis = (new Cache())->initRedis();
-            $email_verify_code = $request->getParam('emailcode');
-            $email_verify = $redis->get('email_verify:' . $email_verify_code);
+            $redis = Cache::client();
+            $email_verify_code = trim((string) $this->antiXss->xss_clean((string) $request->getParam('emailcode')));
+            $verifyKey = 'email_verify:' . hash('sha256', $new_email);
+            $rawVerify = ($redis !== null && $email_verify_code !== '') ? $redis->get($verifyKey) : false;
+            $verifyData = is_string($rawVerify) ? json_decode($rawVerify, true) : null;
 
-            if (! $email_verify) {
+            if (! is_array($verifyData) || ! isset($verifyData['code_hash'])) {
                 return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
             }
 
-            $redis->del('email_verify:' . $email_verify_code);
+            $attempts = (int) ($verifyData['attempts'] ?? 0);
+            if ($attempts >= 5) {
+                $redis->del($verifyKey);
+                return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
+            }
+
+            if (! hash_equals((string) $verifyData['code_hash'], hash('sha256', $email_verify_code))) {
+                $attempts++;
+                if ($attempts >= 5) {
+                    $redis->del($verifyKey);
+                } else {
+                    $verifyData['attempts'] = $attempts;
+                    $ttlLeft = (int) $redis->ttl($verifyKey);
+                    $redis->setex($verifyKey, $ttlLeft > 0 ? $ttlLeft : 300, (string) json_encode($verifyData));
+                }
+                return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
+            }
+
+            $redis->del($verifyKey);
         }
 
         $user->email = $new_email;
@@ -135,11 +173,16 @@ final class InfoController extends BaseController
     public function updateUsername(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $locale = I18n::getCurrentLocale($this->user);
-        $newusername = $this->antiXss->xss_clean($request->getParam('newusername'));
+        $rawUsername = $request->getParam('newusername');
+        $newusername = is_string($rawUsername) ? trim((string) $this->antiXss->xss_clean($rawUsername)) : '';
         $user = $this->user;
 
         if ($user->is_shadow_banned) {
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
+        }
+
+        if ($newusername === '' || mb_strlen($newusername) > 32) {
+            return ResponseHelper::error($response, I18n::trans('user.invalid_input', $locale));
         }
 
         $user->user_name = $newusername;
@@ -197,13 +240,23 @@ final class InfoController extends BaseController
         $confirm_new_password = $request->getParam('confirm_new_password');
         $user = $this->user;
 
-        if ($password === '' || $new_password === '' || $confirm_new_password === '') {
+        $failKey = 'pwd_change_fail:' . (int) $user->id;
+        if (Config::obtain('enable_rate_limit') && Cache::getInt($failKey, 0) >= 5) {
+            return ResponseHelper::error($response, I18n::trans('user.request_too_frequent', $locale));
+        }
+
+        if (! is_string($password) || ! is_string($new_password) || ! is_string($confirm_new_password)
+            || $password === '' || $new_password === '' || $confirm_new_password === ''
+        ) {
             return ResponseHelper::error($response, I18n::trans('user.password_empty', $locale));
         }
 
         if (! Hash::checkPassword($user->pass, $password)) {
+            Cache::incr($failKey, 300);
             return ResponseHelper::error($response, I18n::trans('user.wrong_old_password', $locale));
         }
+
+        Cache::forget($failKey);
 
         if ($new_password !== $confirm_new_password) {
             return ResponseHelper::error($response, I18n::trans('user.password_not_match', $locale));
@@ -290,6 +343,8 @@ final class InfoController extends BaseController
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
         }
 
+        NodeTrafficService::invalidateNodeUsersCache();
+
         return ResponseHelper::success($response, I18n::trans('user.update_success', $locale));
     }
 
@@ -317,6 +372,8 @@ final class InfoController extends BaseController
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
         }
 
+        NodeTrafficService::invalidateNodeUsersCache();
+
         return ResponseHelper::success($response, I18n::trans('user.update_success', $locale));
     }
 
@@ -335,6 +392,8 @@ final class InfoController extends BaseController
         if (! $user->save()) {
             return ResponseHelper::error($response, I18n::trans('user.update_failed', $locale));
         }
+
+        NodeTrafficService::invalidateNodeUsersCache();
 
         return ResponseHelper::success($response, I18n::trans('user.update_success', $locale));
     }
@@ -398,9 +457,17 @@ final class InfoController extends BaseController
         $user = $this->user;
         $password = $request->getParam('password');
 
-        if ($password === '' || ! Hash::checkPassword($user->pass, $password)) {
+        $failKey = 'gulag_fail:' . (int) $user->id;
+        if (Config::obtain('enable_rate_limit') && Cache::getInt($failKey, 0) >= 5) {
+            return ResponseHelper::error($response, I18n::trans('user.request_too_frequent', $locale));
+        }
+
+        if (! is_string($password) || $password === '' || ! Hash::checkPassword($user->pass, $password)) {
+            Cache::incr($failKey, 300);
             return ResponseHelper::error($response, I18n::trans('user.wrong_password', $locale));
         }
+
+        Cache::forget($failKey);
 
         if (Config::obtain('enable_kill')) {
             Auth::logout();

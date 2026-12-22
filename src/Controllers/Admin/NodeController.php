@@ -19,13 +19,17 @@ use Slim\Http\ServerRequest;
 use Smarty\Exception as SmartyException;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function htmlspecialchars;
+use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
+use function json_last_error;
 use function mb_substr;
 use function round;
 use function str_replace;
 use function trim;
 use const ENT_QUOTES;
+use const JSON_ERROR_NONE;
 
 final class NodeController extends BaseController
 {
@@ -129,12 +133,24 @@ final class NodeController extends BaseController
         ]);
 
         $custom_config = $request->getParam('custom_config') ?? '{}';
-
-        if ($custom_config !== '') {
-            $node->custom_config = $custom_config;
-        } else {
-            $node->custom_config = '{}';
+        if (! is_string($custom_config)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '自定义配置必须是合法的 JSON 对象',
+            ]);
         }
+        $custom_config = trim($custom_config);
+        if ($custom_config === '') {
+            $custom_config = '{}';
+        }
+        $decodedCustomConfig = json_decode($custom_config, true);
+        if (json_last_error() !== JSON_ERROR_NONE || ! is_array($decodedCustomConfig)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '自定义配置必须是合法的 JSON 格式',
+            ]);
+        }
+        $node->custom_config = $custom_config;
 
         $node->node_speedlimit = $request->getParam('node_speedlimit');
         $node->type = $request->getParam('type') === 'true' ? 1 : 0;
@@ -156,7 +172,7 @@ final class NodeController extends BaseController
                 Notification::notifyUserGroup(
                     str_replace(
                         '%node_name%',
-                        $request->getParam('name'),
+                        $name,
                         I18n::trans('bot.node_added', $_ENV['locale'])
                     )
                 );
@@ -252,12 +268,24 @@ final class NodeController extends BaseController
         ]);
 
         $custom_config = $request->getParam('custom_config') ?? '{}';
-
-        if ($custom_config !== '') {
-            $node->custom_config = $custom_config;
-        } else {
-            $node->custom_config = '{}';
+        if (! is_string($custom_config)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '自定义配置必须是合法的 JSON 对象',
+            ]);
         }
+        $custom_config = trim($custom_config);
+        if ($custom_config === '') {
+            $custom_config = '{}';
+        }
+        $decodedCustomConfig = json_decode($custom_config, true);
+        if (json_last_error() !== JSON_ERROR_NONE || ! is_array($decodedCustomConfig)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '自定义配置必须是合法的 JSON 格式',
+            ]);
+        }
+        $node->custom_config = $custom_config;
 
         $node->node_speedlimit = $request->getParam('node_speedlimit');
         $node->type = $request->getParam('type') === 'true' ? 1 : 0;
@@ -280,7 +308,7 @@ final class NodeController extends BaseController
                 Notification::notifyUserGroup(
                     str_replace(
                         '%node_name%',
-                        $request->getParam('name'),
+                        $name,
                         I18n::trans('bot.node_updated', $_ENV['locale'])
                     )
                 );

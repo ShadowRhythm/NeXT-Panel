@@ -17,6 +17,8 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function ctype_digit;
 use function htmlspecialchars;
+use function is_array;
+use function is_string;
 use function trim;
 use const ENT_QUOTES;
 
@@ -68,22 +70,6 @@ final class IPv6AllocationController extends BaseController
         $activeParam = trim((string) ($request->getParam('active') ?? ''));
         $ipParam = trim((string) ($request->getParam('ip') ?? ''));
 
-        if ($ipParam === '' && $activeParam !== '0') {
-            if ($userIdParam !== '' && ctype_digit($userIdParam)) {
-                $targetUserId = (int) $userIdParam;
-                if ($targetUserId > 0 && User::where('id', $targetUserId)->exists()) {
-                    UserIPv6::ensureUserAllocationsForEnabledNodes($targetUserId);
-                }
-            } elseif ($nodeIdParam !== '' && ctype_digit($nodeIdParam)) {
-                $targetNode = Node::find((int) $nodeIdParam);
-                if ($targetNode !== null && ($targetNode->user_ipv6_prefix ?? '') !== '') {
-                    UserIPv6::syncNodeAllocations($targetNode);
-                }
-            } else {
-                UserIPv6::syncEnabledNodesMissingActiveAllocations();
-            }
-        }
-
         $query = (new NodeUserIPv6Allocation())->newQuery();
 
         if ($userIdParam !== '' && ctype_digit($userIdParam)) {
@@ -107,10 +93,35 @@ final class IPv6AllocationController extends BaseController
             }
         }
 
+        $searchParam = $request->getParam('search');
+        $rawSearch = is_array($searchParam) && is_string($searchParam['value'] ?? null)
+            ? trim($searchParam['value'])
+            : '';
+        if ($rawSearch !== '') {
+            $normalizedSearchIp = UserIPv6::normalizeIp($rawSearch);
+            $query->where(static function ($q) use ($rawSearch, $normalizedSearchIp): void {
+                if (ctype_digit($rawSearch)) {
+                    $num = (int) $rawSearch;
+                    $q->where('id', $num)
+                        ->orWhere('node_id', $num)
+                        ->orWhere('user_id', $num);
+                } elseif ($normalizedSearchIp !== null) {
+                    if ($normalizedSearchIp !== $rawSearch) {
+                        $q->whereIn('ip', [$normalizedSearchIp, $rawSearch]);
+                    } else {
+                        $q->where('ip', $normalizedSearchIp);
+                    }
+                } else {
+                    $escapedSearch = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $rawSearch);
+                    $q->whereRaw('ip LIKE ? ESCAPE ?', [$escapedSearch . '%', '\\']);
+                }
+            });
+        }
+
         $logs = DataTable::paginate(
             $query,
             $request,
-            ['id', 'node_id', 'user_id', 'ip'],
+            [],
             ['id', 'node_id', 'user_id', 'ipv6_epoch', 'ip', 'active', 'rotated_at', 'created_at']
         );
 

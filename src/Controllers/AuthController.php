@@ -34,14 +34,20 @@ use Throwable;
 use function array_rand;
 use function date;
 use function explode;
+use function hash;
+use function hash_equals;
 use function headers_sent;
 use function in_array;
 use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function mb_strlen;
 use function mb_substr;
+use function preg_match;
 use function session_id;
+use function session_regenerate_id;
+use function session_set_cookie_params;
 use function session_start;
 use function session_status;
 use function str_starts_with;
@@ -109,19 +115,42 @@ final class AuthController extends BaseController
         }
 
         $password = $request->getParam('password');
+        if (! is_string($password) || $password === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.invalid_email_or_password', $locale),
+            ]);
+        }
+
         $rememberMe = $request->getParam('remember_me') === 'true' ? 1 : 0;
-        $email = strtolower(trim($this->antiXss->xss_clean($request->getParam('email'))));
+        $rawEmail = $request->getParam('email');
+        $email = is_string($rawEmail) ? strtolower(trim($this->antiXss->xss_clean($rawEmail))) : '';
         $redir_cookie = Cookie::get('redir');
         $redir = ($redir_cookie !== null && $redir_cookie !== '') ? $this->antiXss->xss_clean($redir_cookie) : '/user';
+        $redir = self::sanitizeRedir((string) $redir);
 
-        if (! str_starts_with($redir, '/') || str_starts_with($redir, '//')) {
-            $redir = '/user';
+        if ($email === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.invalid_email_or_password', $locale),
+            ]);
         }
+
+        $emailFailKey = 'login_email_fail:' . hash('sha256', $email);
+        if (Config::obtain('enable_rate_limit') && Cache::getInt($emailFailKey, 0) >= 10) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => I18n::trans('user.request_too_frequent', $locale),
+            ]);
+        }
+
         $user = (new User())->where('email', $email)->first();
         $loginIp = new LoginIp();
+        $remoteAddr = (string) ($request->getServerParam('REMOTE_ADDR') ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
 
         if ($user === null) {
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 1);
+            Cache::incr($emailFailKey, 300);
+            $loginIp->collectLoginIP($remoteAddr, 1);
 
             return $response->withJson([
                 'ret' => 0,
@@ -130,7 +159,8 @@ final class AuthController extends BaseController
         }
 
         if (! Hash::checkPassword($user->pass, $password)) {
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 1, $user->id);
+            Cache::incr($emailFailKey, 300);
+            $loginIp->collectLoginIP($remoteAddr, 1, $user->id);
 
             return $response->withJson([
                 'ret' => 0,
@@ -138,15 +168,27 @@ final class AuthController extends BaseController
             ]);
         }
 
+        Cache::forget($emailFailKey);
+
         $mfaStatus = $user->checkMfaStatus();
         if ($mfaStatus['require']) {
             self::startSessionIfNeeded();
-            $redis = (new Cache())->initRedis();
+            if (! headers_sent() && session_id() !== '') {
+                session_regenerate_id(true);
+            }
+            $redis = Cache::client();
+            if ($redis === null) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => I18n::trans('user.unknown_error', $locale),
+                ]);
+            }
             $redis->setex('mfa_login_' . session_id(), 300, json_encode([
                 'userid' => $user->id,
                 'method' => $mfaStatus,
                 'redir' => $redir,
                 'remember_me' => $rememberMe,
+                'attempts' => 0,
             ]));
 
             return $response
@@ -162,9 +204,34 @@ final class AuthController extends BaseController
         return $response->withHeader('HX-Redirect', $redir);
     }
 
+    public static function sanitizeRedir(string $redir): string
+    {
+        if (
+            $redir === ''
+            || ! str_starts_with($redir, '/')
+            || str_starts_with($redir, '//')
+            || str_starts_with($redir, '/\\')
+            || preg_match('/[\x00-\x1f\x7f]/', $redir) === 1
+        ) {
+            return '/user';
+        }
+
+        return $redir;
+    }
+
     public static function startSessionIfNeeded(): void
     {
         if (session_status() === PHP_SESSION_NONE && ! headers_sent()) {
+            $isHttps = (! empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (($_SERVER['SERVER_PORT'] ?? '') == 443)
+                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path' => '/',
+                'secure' => $isHttps,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
             session_start();
         }
     }
@@ -190,16 +257,23 @@ final class AuthController extends BaseController
      */
     public static function completeLogin(User $user, int $rememberMe = 0, string $redir = '/user'): array
     {
+        $redir = self::sanitizeRedir($redir);
         $mfaStatus = $user->checkMfaStatus();
         if ($mfaStatus['require']) {
             self::startSessionIfNeeded();
-            $redis = (new Cache())->initRedis();
-            $redis->setex('mfa_login_' . session_id(), 300, json_encode([
-                'userid' => $user->id,
-                'method' => $mfaStatus,
-                'redir' => $redir,
-                'remember_me' => $rememberMe,
-            ]));
+            if (! headers_sent() && session_id() !== '') {
+                session_regenerate_id(true);
+            }
+            $redis = Cache::client();
+            if ($redis !== null) {
+                $redis->setex('mfa_login_' . session_id(), 300, json_encode([
+                    'userid' => $user->id,
+                    'method' => $mfaStatus,
+                    'redir' => $redir,
+                    'remember_me' => $rememberMe,
+                    'attempts' => 0,
+                ]));
+            }
 
             return [
                 'mfa' => true,
@@ -218,12 +292,18 @@ final class AuthController extends BaseController
     public function mfaPage(ServerRequest $request, Response $response, $next): ResponseInterface
     {
         self::startSessionIfNeeded();
-        $redis = (new Cache())->initRedis();
+        $redis = Cache::client();
+        if ($redis === null) {
+            return $response->withStatus(302)->withHeader('Location', '/auth/login');
+        }
         $mfa_session = $redis->get('mfa_login_' . session_id());
-        if ($mfa_session === false) {
+        if (! is_string($mfa_session) || $mfa_session === '') {
             return $response->withStatus(302)->withHeader('Location', '/auth/login');
         }
         $mfa_session = json_decode($mfa_session, true);
+        if (! is_array($mfa_session) || ! isset($mfa_session['method'])) {
+            return $response->withStatus(302)->withHeader('Location', '/auth/login');
+        }
         return $response->write(
             $this->view()
                 ->assign('base_url', $_ENV['baseUrl'])
@@ -297,7 +377,7 @@ final class AuthController extends BaseController
             $user = (new User())->where('email', $email)->first();
 
             if ($user !== null) {
-                return ResponseHelper::error($response, I18n::trans('user.email_already_registered', $locale));
+                return ResponseHelper::success($response, I18n::trans('user.verify_code_sent', $locale));
             }
 
             $email_code = Tools::genRandomNum(6);
@@ -306,9 +386,16 @@ final class AuthController extends BaseController
                 $ttl = 3600;
             }
 
+            $verifyKey = 'email_verify:' . hash('sha256', $email);
             try {
-                $redis = (new Cache())->initRedis();
-                $redis->setex('email_verify:' . $email_code, $ttl, $email);
+                $redis = Cache::client();
+                if ($redis === null) {
+                    return ResponseHelper::error($response, I18n::trans('user.email_send_failed_contact_admin', $locale));
+                }
+                $redis->setex($verifyKey, $ttl, (string) json_encode([
+                    'code_hash' => hash('sha256', (string) $email_code),
+                    'attempts' => 0,
+                ]));
             } catch (Throwable) {
                 return ResponseHelper::error($response, I18n::trans('user.email_send_failed_contact_admin', $locale));
             }
@@ -324,6 +411,7 @@ final class AuthController extends BaseController
                     ]
                 );
             } catch (Throwable) {
+                Cache::forget($verifyKey);
                 return ResponseHelper::error($response, I18n::trans('user.email_send_failed_contact_admin', $locale));
             }
 
@@ -451,10 +539,7 @@ final class AuthController extends BaseController
         $locale = (string) I18n::getCurrentLocale();
         $redir_cookie = Cookie::get('redir');
         $redir = ($redir_cookie !== null && $redir_cookie !== '') ? $this->antiXss->xss_clean($redir_cookie) : '/user';
-
-        if (! str_starts_with($redir, '/') || str_starts_with($redir, '//')) {
-            $redir = '/user';
-        }
+        $redir = self::sanitizeRedir((string) $redir);
 
         try {
             $user = self::createUserAccount(
@@ -526,7 +611,11 @@ final class AuthController extends BaseController
         $name = trim($this->antiXss->xss_clean((string) $request->getParam('name')));
         $password = $request->getParam('password');
         $confirm_password = $request->getParam('confirm_password');
-        $invite_code = $this->antiXss->xss_clean(trim($request->getParam('invite_code')));
+        $invite_code = $this->antiXss->xss_clean(trim((string) $request->getParam('invite_code')));
+
+        if (! is_string($password) || ! is_string($confirm_password)) {
+            return ResponseHelper::error($response, I18n::trans('user.password_not_match', $locale));
+        }
 
         if (! $tos) {
             return ResponseHelper::error($response, I18n::trans('user.tos_not_agreed', $locale));
@@ -573,15 +662,35 @@ final class AuthController extends BaseController
         }
 
         if (Config::obtain('reg_email_verify')) {
-            $redis = (new Cache())->initRedis();
-            $email_verify_code = trim($this->antiXss->xss_clean($request->getParam('emailcode')));
-            $email_verify = $redis->get('email_verify:' . $email_verify_code);
+            $redis = Cache::client();
+            $email_verify_code = trim((string) $this->antiXss->xss_clean((string) $request->getParam('emailcode')));
+            $verifyKey = 'email_verify:' . hash('sha256', $email);
+            $rawVerify = ($redis !== null && $email_verify_code !== '') ? $redis->get($verifyKey) : false;
+            $verifyData = is_string($rawVerify) ? json_decode($rawVerify, true) : null;
 
-            if (! $email_verify || $email_verify !== $email) {
+            if (! is_array($verifyData) || ! isset($verifyData['code_hash'])) {
                 return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
             }
 
-            $redis->del('email_verify:' . $email_verify_code);
+            $attempts = (int) ($verifyData['attempts'] ?? 0);
+            if ($attempts >= 5) {
+                $redis->del($verifyKey);
+                return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
+            }
+
+            if (! hash_equals((string) $verifyData['code_hash'], hash('sha256', $email_verify_code))) {
+                $attempts++;
+                if ($attempts >= 5) {
+                    $redis->del($verifyKey);
+                } else {
+                    $verifyData['attempts'] = $attempts;
+                    $ttlLeft = (int) $redis->ttl($verifyKey);
+                    $redis->setex($verifyKey, $ttlLeft > 0 ? $ttlLeft : 300, (string) json_encode($verifyData));
+                }
+                return ResponseHelper::error($response, I18n::trans('user.email_verify_code_incorrect', $locale));
+            }
+
+            $redis->del($verifyKey);
         }
 
         return $this->registerHelper($response, $name, $email, $password, $invite_code, $imtype, $imvalue, 0, 0);
@@ -605,10 +714,7 @@ final class AuthController extends BaseController
         $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
         $redir_cookie = Cookie::get('redir');
         $redir = ($redir_cookie !== null && $redir_cookie !== '') ? $this->antiXss->xss_clean($redir_cookie) : '/user';
-
-        if (! str_starts_with($redir, '/') || str_starts_with($redir, '//')) {
-            $redir = '/user';
-        }
+        $redir = self::sanitizeRedir((string) $redir);
         $result = WebAuthn::assertHandle($data);
         if ($result['ret'] === 1) {
             $user = $result['user'];
@@ -622,7 +728,7 @@ final class AuthController extends BaseController
             $time = $rememberMe ? 86400 * (int) (Config::obtain('rememberMeDuration') ?? 7) : 3600;
             Auth::login($user->id, $time);
             $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
+            $loginIp->collectLoginIP((string) ($request->getServerParam('REMOTE_ADDR') ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, $user->id);
             $user->last_login_time = time();
             $user->is_inactive = 0;
             $user->save();
@@ -639,32 +745,58 @@ final class AuthController extends BaseController
     {
         self::startSessionIfNeeded();
         $locale = I18n::getCurrentLocale();
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
+        $redis = Cache::client();
+        if ($redis === null) {
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.unknown_error', $locale)]);
+        }
+        $sessionKey = 'mfa_login_' . session_id();
+        $rawSession = $redis->get($sessionKey);
+        if (! is_string($rawSession) || $rawSession === '') {
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
-        $login_session = json_decode($login_session, true);
-        $code = $this->antiXss->xss_clean($request->getParam('code'));
-        $user = (new User())->where('id', $login_session['userid'])->first();
+        $login_session = json_decode($rawSession, true);
+        if (! is_array($login_session) || ! isset($login_session['userid'])) {
+            $redis->del($sessionKey);
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
+        }
+        $userId = (int) $login_session['userid'];
+        $userFailKey = 'mfa_totp_fail:' . $userId;
+        $sessionAttempts = (int) ($login_session['attempts'] ?? 0);
+        if ($sessionAttempts >= 5 || Cache::getInt($userFailKey, 0) >= 10) {
+            $redis->del($sessionKey);
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.request_too_frequent', $locale)])->withHeader('HX-Redirect', '/auth/login');
+        }
+        $code = (string) $this->antiXss->xss_clean((string) $request->getParam('code'));
+        $user = (new User())->where('id', $userId)->first();
         if ($user === null) {
+            $redis->del($sessionKey);
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.user_not_found', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
         $result = TOTP::assertHandle($user, $code);
         if ($result['ret'] === 1) {
-            $redis->del('mfa_login_' . session_id());
-            $rememberMe = $login_session['remember_me'];
+            $redis->del($sessionKey);
+            Cache::forget($userFailKey);
+            $rememberMe = (int) ($login_session['remember_me'] ?? 0);
             $time = $rememberMe ? 86400 * (int) (Config::obtain('rememberMeDuration') ?? 7) : 3600;
             Auth::login($user->id, $time);
             $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
+            $loginIp->collectLoginIP((string) ($request->getServerParam('REMOTE_ADDR') ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, $user->id);
             $user->last_login_time = time();
             $user->is_inactive = 0;
             $user->save();
             return $response
-                ->withHeader('HX-Redirect', $login_session['redir'])
+                ->withHeader('HX-Redirect', self::sanitizeRedir((string) ($login_session['redir'] ?? '/user')))
                 ->withJson(['ret' => 1, 'msg' => I18n::trans('user.login_success', $locale)]);
         }
+        $sessionAttempts++;
+        Cache::incr($userFailKey, 900);
+        if ($sessionAttempts >= 5) {
+            $redis->del($sessionKey);
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.request_too_frequent', $locale)])->withHeader('HX-Redirect', '/auth/login');
+        }
+        $login_session['attempts'] = $sessionAttempts;
+        $ttlLeft = (int) $redis->ttl($sessionKey);
+        $redis->setex($sessionKey, $ttlLeft > 0 ? $ttlLeft : 300, (string) json_encode($login_session));
         return $response->withJson($result);
     }
 
@@ -672,13 +804,19 @@ final class AuthController extends BaseController
     {
         self::startSessionIfNeeded();
         $locale = I18n::getCurrentLocale();
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
+        $redis = Cache::client();
+        if ($redis === null) {
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.unknown_error', $locale)]);
+        }
+        $rawSession = $redis->get('mfa_login_' . session_id());
+        if (! is_string($rawSession) || $rawSession === '') {
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
-        $login_session = json_decode($login_session, true);
-        $user = (new User())->where('id', $login_session['userid'])->first();
+        $login_session = json_decode($rawSession, true);
+        if (! is_array($login_session) || ! isset($login_session['userid'])) {
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
+        }
+        $user = (new User())->where('id', (int) $login_session['userid'])->first();
         if ($user === null) {
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.user_not_found', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
@@ -689,29 +827,41 @@ final class AuthController extends BaseController
     {
         self::startSessionIfNeeded();
         $locale = I18n::getCurrentLocale();
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
+        $redis = Cache::client();
+        if ($redis === null) {
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.unknown_error', $locale)]);
+        }
+        $sessionKey = 'mfa_login_' . session_id();
+        $rawSession = $redis->get($sessionKey);
+        if (! is_string($rawSession) || $rawSession === '') {
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
-        $login_session = json_decode($login_session, true);
+        $login_session = json_decode($rawSession, true);
+        if (! is_array($login_session) || ! isset($login_session['userid'])) {
+            $redis->del($sessionKey);
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.login_session_expired', $locale)])->withHeader('HX-Redirect', '/auth/login');
+        }
         $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
-        $user = (new User())->where('id', $login_session['userid'])->first();
+        $user = (new User())->where('id', (int) $login_session['userid'])->first();
         if ($user === null) {
             return $response->withJson(['ret' => 0, 'msg' => I18n::trans('user.user_not_found', $locale)])->withHeader('HX-Redirect', '/auth/login');
         }
         $result = FIDO::assertHandle($user, $data);
         if ($result['ret'] === 1) {
-            $redis->del('mfa_login_' . session_id());
-            $rememberMe = $login_session['remember_me'];
+            $redis->del($sessionKey);
+            $rememberMe = (int) ($login_session['remember_me'] ?? 0);
             $time = $rememberMe ? 86400 * (int) (Config::obtain('rememberMeDuration') ?? 7) : 3600;
             Auth::login($user->id, $time);
             $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
+            $loginIp->collectLoginIP((string) ($request->getServerParam('REMOTE_ADDR') ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'), 0, $user->id);
             $user->last_login_time = time();
             $user->is_inactive = 0;
             $user->save();
-            return $response->withJson(['ret' => 1, 'msg' => I18n::trans('user.login_success', $locale), 'redir' => $login_session['redir']]);
+            return $response->withJson([
+                'ret' => 1,
+                'msg' => I18n::trans('user.login_success', $locale),
+                'redir' => self::sanitizeRedir((string) ($login_session['redir'] ?? '/user')),
+            ]);
         }
         return $response->withJson($result);
     }

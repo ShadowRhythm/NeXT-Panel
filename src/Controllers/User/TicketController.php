@@ -7,6 +7,7 @@ namespace App\Controllers\User;
 use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Ticket;
+use App\Services\Cache;
 use App\Services\I18n;
 use App\Services\Notification;
 use App\Services\RateLimit;
@@ -122,6 +123,13 @@ final class TicketController extends BaseController
             return ResponseHelper::error($response, I18n::trans('user.ticket_reply_failed', $locale));
         }
 
+        if (Config::obtain('enable_rate_limit')) {
+            $replyCount = Cache::incr('ticket_reply_rate:' . (int) $this->user->id, 60, false);
+            if ($replyCount !== null && $replyCount > 10) {
+                return ResponseHelper::error($response, I18n::trans('user.request_too_frequent', $locale));
+            }
+        }
+
         $ticket = (new Ticket())->where('id', $id)->where('userid', $this->user->id)->first();
 
         if ($ticket === null) {
@@ -201,10 +209,13 @@ final class TicketController extends BaseController
             return $response->withRedirect('/user/ticket');
         }
 
-        $comments = json_decode($ticket->content);
+        $comments = json_decode((string) $ticket->content);
+        if (! is_array($comments)) {
+            $comments = [];
+        }
 
         foreach ($comments as $comment) {
-            $comment->datetime = Tools::toDateTime((int) $comment->datetime);
+            $comment->datetime = Tools::toDateTime((int) ($comment->datetime ?? 0));
         }
 
         $ticket->status = $ticket->status();

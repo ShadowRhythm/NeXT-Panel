@@ -35,15 +35,17 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use Throwable;
 use function array_chunk;
 use function array_fill;
-use function array_merge;
+use function array_keys;
+use function array_shift;
 use function array_sum;
-use function array_unique;
 use function count;
 use function date;
 use function fclose;
 use function file_exists;
 use function fopen;
 use function fread;
+use function htmlspecialchars;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
@@ -61,18 +63,23 @@ use function strtotime;
 use function time;
 use function unlink;
 use function unpack;
+use const ENT_QUOTES;
+use const ENT_SUBSTITUTE;
 use const PHP_EOL;
 
 final class Cron
 {
     public static function cleanDb(): void
     {
+        $now = time();
+
         try {
+            $subLogCutoff = $now - 86400 * (int) Config::obtain('subscribe_log_retention_days');
             do {
                 $deleted = (new SubscribeLog())->where(
                     'request_time',
                     '<',
-                    time() - 86400 * Config::obtain('subscribe_log_retention_days')
+                    $subLogCutoff
                 )->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
@@ -80,11 +87,12 @@ final class Cron
         }
 
         try {
+            $trafficLogCutoff = date('Y-m-d', $now - 86400 * (int) Config::obtain('traffic_log_retention_days'));
             do {
                 $deleted = (new HourlyUsage())->where(
                     'date',
                     '<',
-                    date('Y-m-d', time() - 86400 * Config::obtain('traffic_log_retention_days'))
+                    $trafficLogCutoff
                 )->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
@@ -92,16 +100,18 @@ final class Cron
         }
 
         try {
+            $detectLogCutoff = $now - 86400 * 3;
             do {
-                $deleted = (new DetectLog())->where('datetime', '<', time() - 86400 * 3)->limit(2000)->delete();
+                $deleted = (new DetectLog())->where('datetime', '<', $detectLogCutoff)->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
             echo 'Clean DetectLog failed: ' . $e->getMessage() . PHP_EOL;
         }
 
         try {
+            $emailQueueCutoff = $now - 86400 * 30;
             do {
-                $deleted = (new EmailQueue())->where('time', '<', time() - 86400 * 30)->limit(2000)->delete();
+                $deleted = (new EmailQueue())->where('time', '<', $emailQueueCutoff)->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
             echo 'Clean EmailQueue failed: ' . $e->getMessage() . PHP_EOL;
@@ -109,26 +119,43 @@ final class Cron
 
         try {
             do {
-                $deleted = UserSession::where('expires_at', '<', time())->limit(2000)->delete();
+                $deleted = UserSession::where('expires_at', '<', $now)->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
             echo 'Clean UserSession failed: ' . $e->getMessage() . PHP_EOL;
         }
 
         try {
+            $onlineLogCutoff = $now - 86400;
             do {
-                $deleted = (new OnlineLog())->where('last_time', '<', time() - 86400)->limit(2000)->delete();
+                $deleted = (new OnlineLog())->where('last_time', '<', $onlineLogCutoff)->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
             echo 'Clean OnlineLog failed: ' . $e->getMessage() . PHP_EOL;
         }
 
         try {
+            $streamMediaCutoff = $now - 86400 * 3;
             do {
-                $deleted = (new StreamMedia())->where('created_at', '<', time() - 86400 * 3)->limit(2000)->delete();
+                $deleted = (new StreamMedia())->where('created_at', '<', $streamMediaCutoff)->limit(2000)->delete();
             } while ($deleted > 0);
         } catch (Throwable $e) {
             echo 'Clean StreamMedia failed: ' . $e->getMessage() . PHP_EOL;
+        }
+
+        try {
+            $dedupTableExists = (bool) DB::getPdo()->query("SHOW TABLES LIKE 'server_report_dedup'")->fetch();
+            if ($dedupTableExists) {
+                $dedupCutoff = $now - 86400 * 7;
+                do {
+                    $deleted = DB::table('server_report_dedup')
+                        ->where('created_at', '<', $dedupCutoff)
+                        ->limit(2000)
+                        ->delete();
+                } while ($deleted > 0);
+            }
+        } catch (Throwable $e) {
+            echo 'Clean server_report_dedup failed: ' . $e->getMessage() . PHP_EOL;
         }
 
         try {
@@ -392,7 +419,11 @@ final class Cron
                         ->exists();
 
                     if ($hasActiveTabpOrder) {
-                        TrafficRollover::snapshotOnTabpExpire($user, $now, false);
+                        $hasPendingReplacement = Order::where('user_id', $user->id)
+                            ->where('product_type', 'tabp')
+                            ->where('status', 'pending_activation')
+                            ->exists();
+                        TrafficRollover::snapshotOnTabpExpire($user, $now, $hasPendingReplacement);
                     } else {
                         TrafficRollover::stripUnusedRollover($user);
                         $rolloverConfig = TrafficRollover::getConfig();
@@ -455,71 +486,73 @@ final class Cron
 
     public static function processEmailQueue(): void
     {
-        if ((new EmailQueue())->count() === 0) {
-            echo Tools::toDateTime(time()) . ' 邮件队列为空' . PHP_EOL;
-        } else {
-            //记录当前时间戳
-            $timestamp = time();
-            //邮件队列处理
-            while (true) {
-                if (time() - $timestamp > 180) {
-                    echo Tools::toDateTime(time()) . '邮件队列处理超时，已跳过' . PHP_EOL;
-                    break;
-                }
-
-                $email_queue = DB::transaction(static function (): ?EmailQueue {
-                    $email = (new EmailQueue())->where('next_attempt_at', '<=', time())
-                        ->orderBy('id')->lock('FOR UPDATE SKIP LOCKED')->first();
-                    if ($email === null) {
-                        return null;
-                    }
-                    $email->attempts++;
-                    $email->next_attempt_at = time() + 600;
-                    $email->save();
-                    return $email;
-                });
-
-                if ($email_queue === null) {
-                    break;
-                }
-
-                echo '发送邮件至 ' . $email_queue->to_email . PHP_EOL;
-
-                if (Tools::isEmail($email_queue->to_email)) {
-                    try {
-                        $mailVars = json_decode((string) $email_queue->array);
-                        if (! is_array($mailVars) && ! is_object($mailVars)) {
-                            $mailVars = [];
-                        }
-                        Mail::send(
-                            $email_queue->to_email,
-                            $email_queue->subject,
-                            $email_queue->template,
-                            $mailVars
-                        );
-                        $email_queue->delete();
-                    } catch (Throwable $e) {
-                        $email_queue->last_error = mb_substr($e->getMessage(), 0, 1000);
-                        $email_queue->next_attempt_at = time() + min(86400, 60 * (2 ** min(10, $email_queue->attempts)));
-                        $email_queue->save();
-                        echo $e->getMessage() . PHP_EOL;
-                    }
-                } else {
-                    echo $email_queue->to_email . ' 邮箱格式错误，已跳过' . PHP_EOL;
-                    $email_queue->delete();
-                }
+        //记录当前时间戳
+        $timestamp = time();
+        $processed = 0;
+        //邮件队列处理
+        while (true) {
+            if (time() - $timestamp > 180) {
+                echo Tools::toDateTime(time()) . '邮件队列处理超时，已跳过' . PHP_EOL;
+                break;
             }
 
+            $email_queue = DB::transaction(static function (): ?EmailQueue {
+                $email = (new EmailQueue())->where('next_attempt_at', '<=', time())
+                    ->orderBy('id')->lock('FOR UPDATE SKIP LOCKED')->first();
+                if ($email === null) {
+                    return null;
+                }
+                $email->attempts++;
+                $email->next_attempt_at = time() + 600;
+                $email->save();
+                return $email;
+            });
+
+            if ($email_queue === null) {
+                break;
+            }
+
+            $processed++;
+            echo '发送邮件至 ' . $email_queue->to_email . PHP_EOL;
+
+            if (Tools::isEmail($email_queue->to_email)) {
+                try {
+                    $mailVars = json_decode((string) $email_queue->array);
+                    if (! is_array($mailVars) && ! is_object($mailVars)) {
+                        $mailVars = [];
+                    }
+                    Mail::send(
+                        $email_queue->to_email,
+                        $email_queue->subject,
+                        $email_queue->template,
+                        $mailVars
+                    );
+                    $email_queue->delete();
+                } catch (Throwable $e) {
+                    $email_queue->last_error = mb_substr($e->getMessage(), 0, 1000);
+                    $email_queue->next_attempt_at = time() + min(86400, 60 * (2 ** min(10, $email_queue->attempts)));
+                    $email_queue->save();
+                    echo $e->getMessage() . PHP_EOL;
+                }
+            } else {
+                echo $email_queue->to_email . ' 邮箱格式错误，已跳过' . PHP_EOL;
+                $email_queue->delete();
+            }
+        }
+
+        if ($processed === 0) {
+            echo Tools::toDateTime(time()) . ' 邮件队列为空' . PHP_EOL;
+        } else {
             echo Tools::toDateTime(time()) . ' 邮件队列处理完成' . PHP_EOL;
         }
     }
 
-    public static function activateOrder(int|Order $order, bool $force = false): bool
+    public static function activateOrder(int|Order $order, bool $force = false, bool $verbose = false): bool
     {
         $orderId = $order instanceof Order ? $order->id : $order;
         $invalidateCache = false;
 
-        $activated = (bool) DB::transaction(static function () use ($orderId, $force, &$invalidateCache): bool {
+        $activated = (bool) DB::transaction(static function () use ($orderId, $force, $verbose, &$invalidateCache): bool {
             $order = Order::where('id', $orderId)->lockForUpdate()->first();
             if ($order === null || $order->status !== 'pending_activation') {
                 return false;
@@ -530,12 +563,17 @@ final class Cron
                 return false;
             }
 
-            $content = json_decode($order->product_content);
+            $content = json_decode((string) $order->product_content);
+            if (! is_object($content)) {
+                return false;
+            }
 
             switch ($order->product_type) {
                 case 'topup':
-                    $money_before = (float) $user->money;
-                    $user->money += $content->amount;
+                    $amount = round((float) ($content->amount ?? 0), 2);
+                    $money_before = round((float) $user->money, 2);
+                    $money_after = round($money_before + $amount, 2);
+                    $user->money = $money_after;
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = time();
@@ -543,15 +581,17 @@ final class Cron
                     (new UserMoneyLog())->add(
                         $user->id,
                         $money_before,
-                        (float) $user->money,
-                        $content->amount,
+                        $money_after,
+                        $amount,
                         "充值订单 #{$order->id}"
                     );
-                    echo "充值订单 #{$order->id} 已激活。\n";
+                    if ($verbose) {
+                        echo "充值订单 #{$order->id} 已激活。\n";
+                    }
                     return true;
 
                 case 'bandwidth':
-                    $addedBytes = Tools::gbToB($content->bandwidth);
+                    $addedBytes = Tools::gbToB($content->bandwidth ?? 0);
                     $user->transfer_enable += $addedBytes;
                     if (Order::where('user_id', $user->id)
                         ->where('product_type', 'tabp')
@@ -565,7 +605,9 @@ final class Cron
                     $order->update_time = time();
                     $order->save();
                     $invalidateCache = true;
-                    echo "流量包订单 #{$order->id} 已激活。\n";
+                    if ($verbose) {
+                        echo "流量包订单 #{$order->id} 已激活。\n";
+                    }
                     return true;
 
                 case 'time':
@@ -573,17 +615,17 @@ final class Cron
                     if ($days <= 0) {
                         $days = 30;
                     }
-                    $currentExpireTimestamp = strtotime($user->class_expire ?? '');
-                    if ($user->class === (int) $content->class && $currentExpireTimestamp > time()) {
+                    $currentExpireTimestamp = strtotime((string) ($user->class_expire ?? ''));
+                    if ((int) $user->class === (int) ($content->class ?? 0) && $currentExpireTimestamp !== false && $currentExpireTimestamp > time()) {
                         $base = new DateTime($user->class_expire);
                     } else {
                         $base = new DateTime();
                     }
-                    $user->class = (int) $content->class;
+                    $user->class = (int) ($content->class ?? 0);
                     $user->class_expire = $base->modify('+' . $days . ' days')->format('Y-m-d H:i:s');
-                    $user->node_group = $content->node_group;
-                    $user->node_speedlimit = $content->speed_limit;
-                    $user->node_iplimit = $content->ip_limit;
+                    $user->node_group = (int) ($content->node_group ?? 0);
+                    $user->node_speedlimit = (int) ($content->speed_limit ?? 0);
+                    $user->node_iplimit = (int) ($content->ip_limit ?? 0);
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = time();
@@ -595,7 +637,9 @@ final class Cron
                         ->where('id', '!=', $order->id)
                         ->update(['status' => 'expired', 'update_time' => time()]);
 
-                    echo "时间包订单 #{$order->id} 已激活。\n";
+                    if ($verbose) {
+                        echo "时间包订单 #{$order->id} 已激活。\n";
+                    }
                     return true;
 
                 case 'tabp':
@@ -618,8 +662,8 @@ final class Cron
                                 $activeTabpOrder->update_time = $now;
                                 $activeTabpOrder->save();
                             } else {
-                                $activeContent = json_decode($activeTabpOrder->product_content);
-                                $expireTime = $activeTabpOrder->update_time + ((int) ($activeContent->time ?? $activeContent->class_time ?? 0)) * 86400;
+                                $duration = Product::getCycleDaysFromContent($activeTabpOrder->product_content, 0);
+                                $expireTime = $activeTabpOrder->update_time + $duration * 86400;
                                 if ($expireTime > $now) {
                                     if (! $force) {
                                         return false;
@@ -631,6 +675,7 @@ final class Cron
                                         ->update(['status' => 'superseded', 'auto_renew' => 0, 'update_time' => $now]);
                                 } else {
                                     $activeTabpOrder->status = 'expired';
+                                    $activeTabpOrder->auto_renew = 0;
                                     $activeTabpOrder->update_time = $now;
                                     $activeTabpOrder->save();
                                 }
@@ -645,8 +690,7 @@ final class Cron
                             ->orderBy('id', 'desc')
                             ->first();
                         if ($activeTabpOrder !== null) {
-                            $activeContent = json_decode($activeTabpOrder->product_content);
-                            $duration = (int) ($activeContent->time ?? $activeContent->class_time ?? 0);
+                            $duration = Product::getCycleDaysFromContent($activeTabpOrder->product_content, 0);
                             $expireTime = $activeTabpOrder->update_time + $duration * 86400;
                             if ($expireTime > $now) {
                                 if (! $force) {
@@ -666,7 +710,7 @@ final class Cron
                                     ->where('product_type', 'tabp')
                                     ->where('status', 'activated')
                                     ->where('id', '!=', $order->id)
-                                    ->update(['status' => 'expired', 'update_time' => $now]);
+                                    ->update(['status' => 'expired', 'auto_renew' => 0, 'update_time' => $now]);
                             }
                         }
                     }
@@ -679,23 +723,32 @@ final class Cron
                         $now
                     );
 
-                    $baseBandwidthBytes = Tools::gbToB($content->bandwidth);
+                    $baseBandwidthBytes = Tools::gbToB($content->bandwidth ?? 0);
+                    $classDays = (int) ($content->class_time ?? 0);
+                    if ($classDays <= 0) {
+                        $classDays = (int) ($content->time ?? 0);
+                    }
+                    if ($classDays <= 0) {
+                        $classDays = 30;
+                    }
                     $user->u = 0;
                     $user->d = 0;
                     $user->transfer_today = 0;
                     $user->rollover_base_traffic = $baseBandwidthBytes;
                     $user->transfer_enable = $baseBandwidthBytes + $rolloverGrant;
-                    $user->class = $content->class;
-                    $user->class_expire = (new DateTime())->modify('+' . $content->class_time . ' days')->format('Y-m-d H:i:s');
-                    $user->node_group = $content->node_group;
-                    $user->node_speedlimit = $content->speed_limit;
-                    $user->node_iplimit = $content->ip_limit;
+                    $user->class = (int) ($content->class ?? 0);
+                    $user->class_expire = (new DateTime())->modify('+' . $classDays . ' days')->format('Y-m-d H:i:s');
+                    $user->node_group = (int) ($content->node_group ?? 0);
+                    $user->node_speedlimit = (int) ($content->speed_limit ?? 0);
+                    $user->node_iplimit = (int) ($content->ip_limit ?? 0);
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = $now;
                     $order->save();
                     $invalidateCache = true;
-                    echo "TABP订单 #{$order->id} 已激活。\n";
+                    if ($verbose) {
+                        echo "TABP订单 #{$order->id} 已激活。\n";
+                    }
                     return true;
 
                 default:
@@ -722,8 +775,7 @@ final class Cron
 
         foreach ($activated_orders as $order) {
             try {
-                $content = json_decode($order->product_content);
-                $duration = (int) ($content->time ?? $content->class_time ?? 0);
+                $duration = Product::getCycleDaysFromContent($order->product_content, 0);
 
                 if ($order->update_time + $duration * 86400 < time()) {
                     $orderId = (int) $order->id;
@@ -741,6 +793,7 @@ final class Cron
                         }
 
                         $lockedOrder->status = 'expired';
+                        $lockedOrder->auto_renew = 0;
                         $lockedOrder->update_time = $now;
                         $lockedOrder->save();
 
@@ -769,7 +822,7 @@ final class Cron
 
         foreach ($pending_order_ids as $orderId) {
             try {
-                self::activateOrder($orderId);
+                self::activateOrder($orderId, false, true);
             } catch (Throwable $e) {
                 echo 'Cron processTabpOrderActivation failed for order #' . $orderId . ': ' . $e->getMessage() . PHP_EOL;
             }
@@ -787,7 +840,7 @@ final class Cron
 
         foreach ($orderIds as $orderId) {
             try {
-                self::activateOrder($orderId);
+                self::activateOrder($orderId, false, true);
             } catch (Throwable $e) {
                 echo 'Cron processBandwidthOrderActivation failed for order #' . $orderId . ': ' . $e->getMessage() . PHP_EOL;
             }
@@ -804,20 +857,22 @@ final class Cron
         $activeTimeOrders = Order::where('status', 'activated')
             ->where('product_type', 'time')
             ->get();
-        $userIds = $activeTimeOrders->pluck('user_id')->unique()->filter()->values();
-        $users = User::whereIn('id', $userIds)->get()->keyBy('id');
+        if ($activeTimeOrders->isNotEmpty()) {
+            $userIds = $activeTimeOrders->pluck('user_id')->unique()->filter()->values();
+            $users = $userIds->isEmpty() ? [] : User::whereIn('id', $userIds)->get()->keyBy('id');
 
-        foreach ($activeTimeOrders as $activeOrder) {
-            try {
-                $user = $users->get($activeOrder->user_id);
-                if ($user === null || strtotime($user->class_expire ?? '') <= time()) {
-                    $activeOrder->status = 'expired';
-                    $activeOrder->update_time = time();
-                    $activeOrder->save();
-                    echo "时间包订单 #{$activeOrder->id} 已过期。\n";
+            foreach ($activeTimeOrders as $activeOrder) {
+                try {
+                    $user = $users[$activeOrder->user_id] ?? null;
+                    if ($user === null || strtotime((string) ($user->class_expire ?? '')) <= time()) {
+                        $activeOrder->status = 'expired';
+                        $activeOrder->update_time = time();
+                        $activeOrder->save();
+                        echo "时间包订单 #{$activeOrder->id} 已过期。\n";
+                    }
+                } catch (Throwable $e) {
+                    echo 'Cron processTimeOrderActivation check failed for order #' . $activeOrder->id . ': ' . $e->getMessage() . PHP_EOL;
                 }
-            } catch (Throwable $e) {
-                echo 'Cron processTimeOrderActivation check failed for order #' . $activeOrder->id . ': ' . $e->getMessage() . PHP_EOL;
             }
         }
 
@@ -828,7 +883,7 @@ final class Cron
 
         foreach ($orderIds as $orderId) {
             try {
-                self::activateOrder($orderId);
+                self::activateOrder($orderId, false, true);
             } catch (Throwable $e) {
                 echo 'Cron processTimeOrderActivation failed for order #' . $orderId . ': ' . $e->getMessage() . PHP_EOL;
             }
@@ -850,7 +905,7 @@ final class Cron
 
         foreach ($orderIds as $orderId) {
             try {
-                self::activateOrder($orderId);
+                self::activateOrder($orderId, false, true);
             } catch (Throwable $e) {
                 echo 'Cron processTopupOrderActivation failed for order #' . $orderId . ': ' . $e->getMessage() . PHP_EOL;
             }
@@ -866,32 +921,36 @@ final class Cron
             ->whereIn('auto_renew', [1, 2])
             ->get();
 
+        if ($orders->isEmpty()) {
+            echo Tools::toDateTime(time()) . ' 自动续费检测处理完成' . PHP_EOL;
+            return;
+        }
+
         $userIds = $orders->pluck('user_id')->unique()->filter()->values();
         $productIds = $orders->pluck('product_id')->unique()->filter()->values();
-        $users = User::whereIn('id', $userIds)->get()->keyBy('id');
-        $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
+        $users = $userIds->isEmpty() ? [] : User::whereIn('id', $userIds)->get()->keyBy('id');
+        $products = $productIds->isEmpty() ? [] : Product::whereIn('id', $productIds)->get()->keyBy('id');
 
         foreach ($orders as $order) {
             try {
-                $expireTime = 0;
+                $now = time();
                 if ($order->product_type === 'tabp') {
-                    $content = json_decode($order->product_content);
-                    $duration = (int) ($content->time ?? $content->class_time ?? 0);
+                    $duration = Product::getCycleDaysFromContent($order->product_content, 0);
                     $expireTime = $order->update_time + $duration * 86400;
-                    $timeLeft = $expireTime - time();
+                    $timeLeft = $expireTime - $now;
                     if ($expireTime <= 0 || $timeLeft > 86400 || $timeLeft < 0 || $order->status === 'expired') {
                         continue;
                     }
                 } elseif ($order->product_type === 'time') {
-                    $user = $users->get($order->user_id);
+                    $user = $users[$order->user_id] ?? null;
                     if ($user === null) {
                         continue;
                     }
-                    $expireTime = strtotime($user->class_expire ?? '');
+                    $expireTime = strtotime((string) ($user->class_expire ?? ''));
                     if ($expireTime === false || $expireTime <= 0) {
                         continue;
                     }
-                    $timeLeft = $expireTime - time();
+                    $timeLeft = $expireTime - $now;
                     if ($timeLeft > 86400 || $timeLeft < 0) {
                         continue;
                     }
@@ -907,12 +966,12 @@ final class Cron
                     continue;
                 }
 
-                $product = $products->get($order->product_id);
-                if ($product === null || $product->status !== 1) {
+                $product = $products[$order->product_id] ?? null;
+                if ($product === null || (int) $product->status !== 1) {
                     if ($order->auto_renew === 1) {
                         $order->auto_renew = 0;
                         $order->save();
-                        $user = $users->get($order->user_id);
+                        $user = $users[$order->user_id] ?? null;
                         if ($user !== null) {
                             try {
                                 $locale = I18n::getCurrentLocale($user);
@@ -931,34 +990,37 @@ final class Cron
                     }
                     continue;
                 }
-                $price = (float) $product->price;
 
-                DB::transaction(static function () use ($order, $product, $price): void {
+                // Lock order -> user -> product, and send notifications strictly outside the DB transaction
+                $result = DB::transaction(static function () use ($order): ?array {
                     $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->first();
                     if ($lockedOrder === null || $lockedOrder->status !== 'activated' ||
-                        ! in_array($lockedOrder->auto_renew, [1, 2], true) ||
-                        $lockedOrder->product_type !== $product->type
+                        ! in_array($lockedOrder->auto_renew, [1, 2], true)
                     ) {
-                        return;
+                        return null;
                     }
 
                     $user = User::where('id', $lockedOrder->user_id)->lockForUpdate()->first();
                     if ($user === null) {
-                        return;
+                        return null;
                     }
 
+                    $now = time();
                     if ($lockedOrder->product_type === 'tabp') {
-                        $content = json_decode($lockedOrder->product_content);
-                        $duration = (int) ($content->time ?? $content->class_time ?? 0);
+                        $duration = Product::getCycleDaysFromContent($lockedOrder->product_content, 0);
                         $expireTime = $lockedOrder->update_time + $duration * 86400;
-                        if ($expireTime - time() < 0) {
-                            return;
+                        $timeLeft = $expireTime - $now;
+                        if ($expireTime <= 0 || $timeLeft > 86400 || $timeLeft < 0) {
+                            return null;
                         }
                     } elseif ($lockedOrder->product_type === 'time') {
-                        $expireTime = strtotime($user->class_expire ?? '');
-                        if ($expireTime === false || $expireTime <= 0 || ($expireTime - time()) > 86400 || ($expireTime - time()) < 0) {
-                            return;
+                        $expireTime = strtotime((string) ($user->class_expire ?? ''));
+                        $timeLeft = $expireTime !== false ? ($expireTime - $now) : -1;
+                        if ($expireTime === false || $expireTime <= 0 || $timeLeft > 86400 || $timeLeft < 0) {
+                            return null;
                         }
+                    } else {
+                        return null;
                     }
 
                     if (Order::where('user_id', $user->id)
@@ -966,93 +1028,110 @@ final class Cron
                         ->whereIn('status', ['pending_payment', 'pending_activation'])
                         ->exists()
                     ) {
-                        return;
+                        return null;
                     }
 
-                    if ($user->money < $price) {
+                    $lockedProduct = Product::where('id', $lockedOrder->product_id)->lockForUpdate()->first();
+                    if ($lockedProduct === null || (int) $lockedProduct->status !== 1 || $lockedOrder->product_type !== $lockedProduct->type) {
+                        if ($lockedOrder->auto_renew === 1) {
+                            $lockedOrder->auto_renew = 0;
+                            $lockedOrder->save();
+                            $locale = I18n::getCurrentLocale($user);
+                            return [
+                                'user' => $user,
+                                'subject' => I18n::trans('email.auto_renew_disabled_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'body' => I18n::trans('email.auto_renew_disabled_off_shelf_body', $locale, [
+                                    'product' => $lockedOrder->product_name,
+                                    'order_id' => $lockedOrder->id,
+                                ]),
+                                'log' => null,
+                            ];
+                        }
+                        return null;
+                    }
+
+                    $price = round((float) $lockedProduct->price, 2);
+                    $moneyBefore = round((float) $user->money, 2);
+
+                    if ($moneyBefore < $price) {
                         if ($lockedOrder->auto_renew === 1) {
                             $lockedOrder->auto_renew = 2;
                             $lockedOrder->save();
-                            try {
-                                $locale = I18n::getCurrentLocale($user);
-                                $bodyKey = $lockedOrder->product_type === 'tabp'
-                                    ? 'email.auto_renew_failed_tabp_body'
-                                    : 'email.auto_renew_failed_time_body';
-                                Notification::notifyUser(
-                                    $user,
-                                    I18n::trans('email.auto_renew_failed_subject', $locale, ['app_name' => $_ENV['appName']]),
-                                    I18n::trans($bodyKey, $locale, [
-                                        'product' => $product->name,
-                                        'order_id' => $lockedOrder->id,
-                                        'price' => $price,
-                                        'balance' => $user->money,
-                                    ])
-                                );
-                            } catch (Throwable $e) {
-                                echo $e->getMessage() . PHP_EOL;
-                            }
+                            $locale = I18n::getCurrentLocale($user);
+                            $bodyKey = $lockedOrder->product_type === 'tabp'
+                                ? 'email.auto_renew_failed_tabp_body'
+                                : 'email.auto_renew_failed_time_body';
+                            return [
+                                'user' => $user,
+                                'subject' => I18n::trans('email.auto_renew_failed_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'body' => I18n::trans($bodyKey, $locale, [
+                                    'product' => $lockedProduct->name,
+                                    'order_id' => $lockedOrder->id,
+                                    'price' => $price,
+                                    'balance' => $moneyBefore,
+                                ]),
+                                'log' => null,
+                            ];
                         }
-                        return;
+                        return null;
                     }
 
-                    if ($product->stock === 0) {
+                    if ($lockedProduct->stock === 0) {
                         if ($lockedOrder->auto_renew === 1) {
                             $lockedOrder->auto_renew = 2;
                             $lockedOrder->save();
-                            try {
-                                $locale = I18n::getCurrentLocale($user);
-                                Notification::notifyUser(
-                                    $user,
-                                    I18n::trans('email.auto_renew_out_of_stock_subject', $locale, ['app_name' => $_ENV['appName']]),
-                                    I18n::trans('email.auto_renew_out_of_stock_body', $locale, [
-                                        'product' => $product->name,
-                                        'order_id' => $lockedOrder->id,
-                                    ])
-                                );
-                            } catch (Throwable $e) {
-                                echo $e->getMessage() . PHP_EOL;
-                            }
+                            $locale = I18n::getCurrentLocale($user);
+                            return [
+                                'user' => $user,
+                                'subject' => I18n::trans('email.auto_renew_out_of_stock_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'body' => I18n::trans('email.auto_renew_out_of_stock_body', $locale, [
+                                    'product' => $lockedProduct->name,
+                                    'order_id' => $lockedOrder->id,
+                                ]),
+                                'log' => null,
+                            ];
                         }
-                        return;
+                        return null;
                     }
-                    if ($product->stock > 0) {
-                        $affected = Product::where('id', $product->id)->where('stock', '>', 0)->decrement('stock', 1);
+
+                    if ($lockedProduct->stock > 0) {
+                        $affected = Product::where('id', $lockedProduct->id)->where('stock', '>', 0)->decrement('stock', 1);
                         if ($affected === 0) {
-                            return;
+                            return null;
                         }
                     }
-                    Product::where('id', $product->id)->increment('sale_count', 1);
+                    Product::where('id', $lockedProduct->id)->increment('sale_count', 1);
 
-                    $moneyBefore = (float) $user->money;
-                    $user->money -= $price;
+                    $moneyAfter = round($moneyBefore - $price, 2);
+                    $user->money = $moneyAfter;
                     $user->save();
 
                     (new UserMoneyLog())->add(
                         $user->id,
                         $moneyBefore,
-                        (float) $user->money,
+                        $moneyAfter,
                         -$price,
-                        "自动续费订单商品 {$product->name}"
+                        "自动续费订单商品 {$lockedProduct->name}"
                     );
 
                     $newOrder = new Order();
                     $newOrder->user_id = $user->id;
-                    $newOrder->product_id = $product->id;
-                    $newOrder->product_type = $product->type;
-                    $newOrder->product_name = $product->name;
-                    $newOrder->product_content = $product->content;
+                    $newOrder->product_id = $lockedProduct->id;
+                    $newOrder->product_type = $lockedProduct->type;
+                    $newOrder->product_name = $lockedProduct->name;
+                    $newOrder->product_content = $lockedProduct->content;
                     $newOrder->coupon = '';
                     $newOrder->price = $price;
                     $newOrder->status = 'pending_activation';
                     $newOrder->auto_renew = 1;
-                    $newOrder->create_time = time();
-                    $newOrder->update_time = time();
+                    $newOrder->create_time = $now;
+                    $newOrder->update_time = $now;
                     $newOrder->save();
 
                     $invoiceContent = [
                         [
                             'content_id' => 0,
-                            'name' => $product->name . ' (自动续费)',
+                            'name' => $lockedProduct->name . ' (自动续费)',
                             'price' => $price,
                         ],
                     ];
@@ -1062,32 +1141,38 @@ final class Cron
                     $invoice->content = json_encode($invoiceContent);
                     $invoice->price = $price;
                     $invoice->status = 'paid_balance';
-                    $invoice->create_time = time();
-                    $invoice->update_time = time();
-                    $invoice->pay_time = time();
+                    $invoice->create_time = $now;
+                    $invoice->update_time = $now;
+                    $invoice->pay_time = $now;
                     $invoice->type = 'product';
                     $invoice->save();
 
                     $lockedOrder->auto_renew = 0;
                     $lockedOrder->save();
 
-                    echo "订单 #{$lockedOrder->id} 自动续费成功，创建新订单 #{$newOrder->id}。\n";
+                    $locale = I18n::getCurrentLocale($user);
+                    return [
+                        'user' => $user,
+                        'subject' => I18n::trans('email.auto_renew_success_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'body' => I18n::trans('email.auto_renew_success_body', $locale, [
+                            'product' => $lockedProduct->name,
+                            'order_id' => $newOrder->id,
+                            'price' => $price,
+                        ]),
+                        'log' => "订单 #{$lockedOrder->id} 自动续费成功，创建新订单 #{$newOrder->id}。\n",
+                    ];
+                });
 
+                if ($result !== null) {
+                    if ($result['log'] !== null) {
+                        echo $result['log'];
+                    }
                     try {
-                        $locale = I18n::getCurrentLocale($user);
-                        Notification::notifyUser(
-                            $user,
-                            I18n::trans('email.auto_renew_success_subject', $locale, ['app_name' => $_ENV['appName']]),
-                            I18n::trans('email.auto_renew_success_body', $locale, [
-                                'product' => $product->name,
-                                'order_id' => $newOrder->id,
-                                'price' => $price,
-                            ])
-                        );
+                        Notification::notifyUser($result['user'], $result['subject'], $result['body']);
                     } catch (Throwable $e) {
                         echo $e->getMessage() . PHP_EOL;
                     }
-                });
+                }
             } catch (Throwable $e) {
                 echo 'Cron processAutoRenew failed for order #' . $order->id . ': ' . $e->getMessage() . PHP_EOL;
             }
@@ -1121,33 +1206,38 @@ final class Cron
                         $shouldActivate = true;
                         return;
                     }
-                    if ($order->create_time + 86400 < time() && $invoice->status !== 'partially_paid') {
+                    if ($order->create_time + 86400 < time() && in_array($invoice->status, ['unpaid', 'cancelled'], true)) {
+                        $wasUnpaid = $invoice->status === 'unpaid';
                         $order->status = 'cancelled';
                         $order->update_time = time();
                         $order->save();
-                        $invoice->status = 'cancelled';
-                        $invoice->update_time = time();
-                        $invoice->save();
+                        if ($wasUnpaid) {
+                            $invoice->status = 'cancelled';
+                            $invoice->update_time = time();
+                            $invoice->save();
 
-                        // Rollback stock and sale count
-                        $product = Product::find($order->product_id);
-                        if ($product !== null) {
-                            if ($product->stock >= 0) {
-                                Product::where('id', $product->id)->increment('stock', 1);
+                            // Rollback stock and sale count
+                            $product = Product::find($order->product_id);
+                            if ($product !== null) {
+                                if ($product->stock >= 0) {
+                                    Product::where('id', $product->id)->increment('stock', 1);
+                                }
+                                Product::where('id', $product->id)->where('sale_count', '>', 0)->decrement('sale_count', 1);
                             }
-                            Product::where('id', $product->id)->where('sale_count', '>', 0)->decrement('sale_count', 1);
-                        }
-                        // Rollback coupon usage
-                        if ($order->coupon !== '') {
-                            UserCoupon::where('code', $order->coupon)->where('use_count', '>', 0)->decrement('use_count', 1);
-                        }
+                            // Rollback coupon usage
+                            if ($order->coupon !== '') {
+                                UserCoupon::where('code', $order->coupon)->where('use_count', '>', 0)->decrement('use_count', 1);
+                            }
 
-                        echo "已取消超时订单 #{$order->id} 和账单 #{$invoice->id}，并恢复库存及优惠码使用次数。\n";
+                            echo "已取消超时订单 #{$order->id} 和账单 #{$invoice->id}，并恢复库存及优惠码使用次数。\n";
+                        } else {
+                            echo "已同步取消账单已取消的超时订单 #{$order->id}。\n";
+                        }
                     }
                 });
 
                 if ($shouldActivate) {
-                    self::activateOrder($orderId);
+                    self::activateOrder($orderId, false, true);
                 }
             } catch (Throwable $e) {
                 echo 'Cron processPendingOrder failed for order #' . $orderId . ': ' . $e->getMessage() . PHP_EOL;
@@ -1188,15 +1278,156 @@ final class Cron
     public static function resetTodayBandwidth(): void
     {
         $yesterday = date('Y-m-d', strtotime('-1 day'));
-        $userIdsFromHourly = (new HourlyUsage())->where('date', $yesterday)->pluck('user_id')->toArray();
-        $userIdsFromUser = (new User())->where('transfer_today', '>', 0)->pluck('id')->toArray();
-        $activeUserIds = array_unique(array_merge($userIdsFromHourly, $userIdsFromUser));
+        $dayBeforeYesterday = date('Y-m-d', strtotime('-2 days'));
+        $yesterdayMonth = date('Y-m', strtotime($yesterday));
 
-        foreach ($activeUserIds as $userId) {
-            try {
-                UserTrafficStat::getOrUpdate((int) $userId);
-            } catch (Throwable $e) {
-                echo 'Archive user traffic stat failed for user ' . $userId . ': ' . $e->getMessage() . PHP_EOL;
+        $activeUserMap = [];
+        HourlyUsage::where('date', $yesterday)
+            ->select(['id', 'user_id'])
+            ->chunkById(500, static function ($rows) use (&$activeUserMap): void {
+                foreach ($rows as $row) {
+                    $activeUserMap[(int) $row->user_id] = true;
+                }
+            });
+        User::where('transfer_today', '>', 0)
+            ->select(['id'])
+            ->chunkById(500, static function ($rows) use (&$activeUserMap): void {
+                foreach ($rows as $row) {
+                    $activeUserMap[(int) $row->id] = true;
+                }
+            });
+
+        $activeUserIds = array_keys($activeUserMap);
+        $statModel = new UserTrafficStat();
+        $connection = $statModel->getConnection();
+        $grammar = $connection->getQueryGrammar();
+        $table = $grammar->wrapTable($statModel->getTable());
+        $idCol = $grammar->wrap('id');
+        $dailyLastDateCol = $grammar->wrap('daily_last_date');
+        $dailyUsageCol = $grammar->wrap('daily_usage');
+        $dailyBilledCol = $grammar->wrap('daily_billed_usage');
+        $monthlyLastMonthCol = $grammar->wrap('monthly_last_month');
+        $monthlyUsageCol = $grammar->wrap('monthly_usage');
+        $monthlyBilledCol = $grammar->wrap('monthly_billed_usage');
+
+        foreach (array_chunk($activeUserIds, 200) as $chunk) {
+            $stats = UserTrafficStat::whereIn('user_id', $chunk)->get()->keyBy('user_id');
+            $hourlies = HourlyUsage::where('date', $yesterday)
+                ->whereIn('user_id', $chunk)
+                ->get()
+                ->keyBy('user_id');
+
+            $batchUpdates = [];
+            foreach ($chunk as $userId) {
+                try {
+                    $stat = $stats->get($userId);
+                    if ($stat !== null && $stat->daily_last_date >= $yesterday) {
+                        continue;
+                    }
+
+                    if ($stat !== null && $stat->daily_last_date === $dayBeforeYesterday) {
+                        $hourly = $hourlies->get($userId);
+                        $daySum = 0;
+                        $billedDaySum = 0;
+                        if ($hourly !== null) {
+                            $hours = json_decode((string) $hourly->usage, true);
+                            if (is_array($hours)) {
+                                $daySum = (int) array_sum($hours);
+                            }
+                            $billedHours = $hourly->billed_usage !== null
+                                ? json_decode((string) $hourly->billed_usage, true)
+                                : $hours;
+                            $billedDaySum = is_array($billedHours) ? (int) array_sum($billedHours) : $daySum;
+                        }
+
+                        $dailyUsage = UserTrafficStat::decodeUsageArray($stat->daily_usage, 30);
+                        $dailyBilled = UserTrafficStat::decodeUsageArray($stat->daily_billed_usage, 30, $dailyUsage);
+                        array_shift($dailyUsage);
+                        $dailyUsage[] = $daySum;
+                        array_shift($dailyBilled);
+                        $dailyBilled[] = $billedDaySum;
+
+                        $monthlyUsage = UserTrafficStat::decodeUsageArray($stat->monthly_usage, 12);
+                        $monthlyBilled = UserTrafficStat::decodeUsageArray($stat->monthly_billed_usage, 12, $monthlyUsage);
+                        $monthlyLastMonth = $stat->monthly_last_month;
+                        if ($monthlyLastMonth === '1970-01') {
+                            $monthlyLastMonth = $yesterdayMonth;
+                        } elseif ($monthlyLastMonth !== $yesterdayMonth) {
+                            array_shift($monthlyUsage);
+                            $monthlyUsage[] = 0;
+                            array_shift($monthlyBilled);
+                            $monthlyBilled[] = 0;
+                            $monthlyLastMonth = $yesterdayMonth;
+                        }
+                        $monthlyUsage[11] += $daySum;
+                        $monthlyBilled[11] += $billedDaySum;
+
+                        $batchUpdates[] = [
+                            'id' => (int) $stat->id,
+                            'daily_last_date' => $yesterday,
+                            'daily_usage' => (string) json_encode($dailyUsage),
+                            'daily_billed_usage' => (string) json_encode($dailyBilled),
+                            'monthly_last_month' => $monthlyLastMonth,
+                            'monthly_usage' => (string) json_encode($monthlyUsage),
+                            'monthly_billed_usage' => (string) json_encode($monthlyBilled),
+                        ];
+                    } else {
+                        UserTrafficStat::getOrUpdate((int) $userId);
+                    }
+                } catch (Throwable $e) {
+                    echo 'Archive user traffic stat failed for user ' . $userId . ': ' . $e->getMessage() . PHP_EOL;
+                }
+            }
+
+            if ($batchUpdates !== []) {
+                foreach (array_chunk($batchUpdates, 100) as $updateChunk) {
+                    $cases = [];
+                    $dailyDateBindings = [];
+                    $dailyUsageBindings = [];
+                    $dailyBilledBindings = [];
+                    $monthlyMonthBindings = [];
+                    $monthlyUsageBindings = [];
+                    $monthlyBilledBindings = [];
+                    $ids = [];
+
+                    foreach ($updateChunk as $item) {
+                        $cases[] = 'WHEN ? THEN ?';
+                        $dailyDateBindings[] = $item['id'];
+                        $dailyDateBindings[] = $item['daily_last_date'];
+                        $dailyUsageBindings[] = $item['id'];
+                        $dailyUsageBindings[] = $item['daily_usage'];
+                        $dailyBilledBindings[] = $item['id'];
+                        $dailyBilledBindings[] = $item['daily_billed_usage'];
+                        $monthlyMonthBindings[] = $item['id'];
+                        $monthlyMonthBindings[] = $item['monthly_last_month'];
+                        $monthlyUsageBindings[] = $item['id'];
+                        $monthlyUsageBindings[] = $item['monthly_usage'];
+                        $monthlyBilledBindings[] = $item['id'];
+                        $monthlyBilledBindings[] = $item['monthly_billed_usage'];
+                        $ids[] = $item['id'];
+                    }
+
+                    $caseSql = implode(' ', $cases);
+                    $inPlaceholders = implode(', ', array_fill(0, count($ids), '?'));
+                    $sql = "UPDATE {$table} SET "
+                        . "{$dailyLastDateCol} = CASE {$idCol} {$caseSql} ELSE {$dailyLastDateCol} END, "
+                        . "{$dailyUsageCol} = CASE {$idCol} {$caseSql} ELSE {$dailyUsageCol} END, "
+                        . "{$dailyBilledCol} = CASE {$idCol} {$caseSql} ELSE {$dailyBilledCol} END, "
+                        . "{$monthlyLastMonthCol} = CASE {$idCol} {$caseSql} ELSE {$monthlyLastMonthCol} END, "
+                        . "{$monthlyUsageCol} = CASE {$idCol} {$caseSql} ELSE {$monthlyUsageCol} END, "
+                        . "{$monthlyBilledCol} = CASE {$idCol} {$caseSql} ELSE {$monthlyBilledCol} END "
+                        . "WHERE {$idCol} IN ({$inPlaceholders})";
+
+                    $connection->update($sql, [
+                        ...$dailyDateBindings,
+                        ...$dailyUsageBindings,
+                        ...$dailyBilledBindings,
+                        ...$monthlyMonthBindings,
+                        ...$monthlyUsageBindings,
+                        ...$monthlyBilledBindings,
+                        ...$ids,
+                    ]);
+                }
             }
         }
 
@@ -1212,30 +1443,49 @@ final class Cron
 
         $query = (new User())->where('class', 0);
         if ($today === $lastDay) {
-            $freeUsers = $query->where('auto_reset_day', '>=', $today)->get();
+            $freeUserIds = $query->where('auto_reset_day', '>=', $today)->pluck('id');
         } else {
-            $freeUsers = $query->where('auto_reset_day', $today)->get();
+            $freeUserIds = $query->where('auto_reset_day', $today)->pluck('id');
         }
 
-        foreach ($freeUsers as $user) {
+        foreach ($freeUserIds as $userId) {
             try {
-                try {
-                    $locale = I18n::getCurrentLocale($user);
-                    Notification::notifyUser(
-                        $user,
-                        I18n::trans('email.free_traffic_reset_subject', $locale, ['app_name' => $_ENV['appName']]),
-                        I18n::trans('email.free_traffic_reset_body', $locale, ['bandwidth' => $user->auto_reset_bandwidth])
-                    );
-                } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                    echo $e->getMessage() . PHP_EOL;
-                }
+                $notifyPayload = DB::transaction(static function () use ($userId, $today, $lastDay): ?array {
+                    $user = User::where('id', (int) $userId)->lockForUpdate()->first();
+                    if ($user === null || (int) $user->class !== 0) {
+                        return null;
+                    }
+                    $resetDay = (int) $user->auto_reset_day;
+                    if (($today === $lastDay && $resetDay < $today) || ($today !== $lastDay && $resetDay !== $today)) {
+                        return null;
+                    }
 
-                $user->u = 0;
-                $user->d = 0;
-                $user->transfer_enable = $user->auto_reset_bandwidth * 1024 * 1024 * 1024;
-                $user->save();
+                    $user->u = 0;
+                    $user->d = 0;
+                    $user->transfer_enable = (int) $user->auto_reset_bandwidth * 1024 * 1024 * 1024;
+                    $user->save();
+
+                    $locale = I18n::getCurrentLocale($user);
+                    return [
+                        'user' => $user,
+                        'subject' => I18n::trans('email.free_traffic_reset_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'body' => I18n::trans('email.free_traffic_reset_body', $locale, ['bandwidth' => $user->auto_reset_bandwidth]),
+                    ];
+                });
+
+                if ($notifyPayload !== null) {
+                    try {
+                        Notification::notifyUser(
+                            $notifyPayload['user'],
+                            $notifyPayload['subject'],
+                            $notifyPayload['body']
+                        );
+                    } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
+                        echo $e->getMessage() . PHP_EOL;
+                    }
+                }
             } catch (Throwable $e) {
-                echo 'Cron resetFreeUserBandwidth failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
+                echo 'Cron resetFreeUserBandwidth failed for user #' . $userId . ': ' . $e->getMessage() . PHP_EOL;
             }
         }
 
@@ -1261,7 +1511,7 @@ final class Cron
 
             foreach ($paylists as $paylist) {
                 try {
-                    $userName = $userNames[$paylist->userid] ?? '已删除用户';
+                    $userName = htmlspecialchars((string) ($userNames[$paylist->userid] ?? '已删除用户'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                     $text_html .= '<tr>';
                     $text_html .= '<td>' . $paylist->total . '</td>';
                     $text_html .= '<td>' . $paylist->userid . '</td>';
@@ -1274,7 +1524,7 @@ final class Cron
             }
 
             $text_html .= '</table>';
-            $text_html .= '<br>昨日总收入笔数：' . count($paylists) . '<br>昨日总收入金额：' . $paylists->sum('total');
+            $text_html .= '<br>昨日总收入笔数：' . count($paylists) . '<br>昨日总收入金额：' . round((float) $paylists->sum('total'), 2);
 
             $text_html = str_replace([
                 '<table>',
@@ -1307,12 +1557,15 @@ final class Cron
     public static function sendWeeklyFinanceMail(): void
     {
         $today = strtotime('00:00:00');
-        $paylists = (new Paylist())->where('status', 1)
+        $summary = (new Paylist())->where('status', 1)
             ->where('datetime', '>=', strtotime('-1 week', $today))
             ->where('datetime', '<', $today)
-            ->get();
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(total), 0) as total_sum')
+            ->first();
 
-        $text_html = '<br>上周总收入笔数：' . count($paylists) . '<br>上周总收入金额：' . $paylists->sum('total');
+        $count = (int) ($summary->cnt ?? 0);
+        $totalSum = round((float) ($summary->total_sum ?? 0), 2);
+        $text_html = '<br>上周总收入笔数：' . $count . '<br>上周总收入金额：' . $totalSum;
         echo 'Sending weekly finance email to admin user' . PHP_EOL;
 
         try {
@@ -1331,12 +1584,15 @@ final class Cron
     public static function sendMonthlyFinanceMail(): void
     {
         $today = strtotime('00:00:00');
-        $paylists = (new Paylist())->where('status', 1)
+        $summary = (new Paylist())->where('status', 1)
             ->where('datetime', '>=', strtotime('-1 month', $today))
             ->where('datetime', '<', $today)
-            ->get();
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(total), 0) as total_sum')
+            ->first();
 
-        $text_html = '<br>上月总收入笔数：' . count($paylists) . '<br>上月总收入金额：' . $paylists->sum('total');
+        $count = (int) ($summary->cnt ?? 0);
+        $totalSum = round((float) ($summary->total_sum ?? 0), 2);
+        $text_html = '<br>上月总收入笔数：' . $count . '<br>上月总收入金额：' . $totalSum;
         echo 'Sending monthly finance email to admin user' . PHP_EOL;
 
         try {
@@ -1354,61 +1610,63 @@ final class Cron
 
     public static function sendPaidUserUsageLimitNotification(): void
     {
-        $paidUsers = (new User())->where('class', '>', 0)->get();
+        $notifyMode = (string) Config::obtain('notify_limit_mode');
+        $notifyValue = (float) Config::obtain('notify_limit_value');
 
-        foreach ($paidUsers as $user) {
-            try {
-                $user_traffic_left = $user->transfer_enable - $user->u - $user->d;
-                $under_limit = false;
-                $unit_text = '';
+        User::where('class', '>', 0)->chunkById(500, static function ($paidUsers) use ($notifyMode, $notifyValue): void {
+            foreach ($paidUsers as $user) {
+                try {
+                    $user_traffic_left = $user->transfer_enable - $user->u - $user->d;
+                    $under_limit = false;
+                    $unit_text = '';
 
-                if (Config::obtain('notify_limit_mode') === 'per' &&
-                    $user->transfer_enable > 0 &&
-                    $user_traffic_left / $user->transfer_enable * 100 < Config::obtain('notify_limit_value')
-                ) {
-                    $under_limit = true;
-                    $unit_text = '%';
-                } elseif (Config::obtain('notify_limit_mode') === 'mb' &&
-                    Tools::bToMB($user_traffic_left) < Config::obtain('notify_limit_value')
-                ) {
-                    $under_limit = true;
-                    $unit_text = 'MB';
-                }
-
-                if ($under_limit && ! $user->traffic_notified) {
-                    try {
-                        $locale = I18n::getCurrentLocale($user);
-                        Notification::notifyUser(
-                            $user,
-                            I18n::trans('email.low_traffic_subject', $locale, ['app_name' => $_ENV['appName']]),
-                            I18n::trans('email.low_traffic_body', $locale, [
-                                'limit' => Config::obtain('notify_limit_value'),
-                                'unit' => $unit_text,
-                            ]),
-                        );
-
-                        $user->traffic_notified = true;
-                    } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                        $user->traffic_notified = false;
-                        echo $e->getMessage() . PHP_EOL;
+                    if ($notifyMode === 'per' &&
+                        $user->transfer_enable > 0 &&
+                        $user_traffic_left / $user->transfer_enable * 100 < $notifyValue
+                    ) {
+                        $under_limit = true;
+                        $unit_text = '%';
+                    } elseif ($notifyMode === 'mb' &&
+                        Tools::bToMB($user_traffic_left) < $notifyValue
+                    ) {
+                        $under_limit = true;
+                        $unit_text = 'MB';
                     }
 
-                    $user->save();
-                } elseif (! $under_limit && $user->traffic_notified) {
-                    $user->traffic_notified = false;
-                    $user->save();
+                    if ($under_limit && ! $user->traffic_notified) {
+                        try {
+                            $locale = I18n::getCurrentLocale($user);
+                            Notification::notifyUser(
+                                $user,
+                                I18n::trans('email.low_traffic_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                I18n::trans('email.low_traffic_body', $locale, [
+                                    'limit' => $notifyValue,
+                                    'unit' => $unit_text,
+                                ]),
+                            );
+
+                            $user->traffic_notified = true;
+                        } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
+                            $user->traffic_notified = false;
+                            echo $e->getMessage() . PHP_EOL;
+                        }
+
+                        $user->save();
+                    } elseif (! $under_limit && $user->traffic_notified) {
+                        $user->traffic_notified = false;
+                        $user->save();
+                    }
+                } catch (Throwable $e) {
+                    echo 'Cron sendPaidUserUsageLimitNotification failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
                 }
-            } catch (Throwable $e) {
-                echo 'Cron sendPaidUserUsageLimitNotification failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
             }
-        }
+        });
 
         echo Tools::toDateTime(time()) . ' 付费用户用量限制提醒完成' . PHP_EOL;
     }
 
     public static function sendDailyTrafficReport(): void
     {
-        $users = (new User())->whereIn('daily_mail_enable', [1, 2])->get();
         $ann_latest_raw = (new Ann())->where('status', '>', 0)
             ->orderBy('status', 'desc')
             ->orderBy('sort')
@@ -1420,13 +1678,15 @@ final class Cron
             $ann_latest = $ann_latest_raw->content . '<br><br>';
         }
 
-        foreach ($users as $user) {
-            try {
-                $user->sendDailyNotification($ann_latest);
-            } catch (Throwable $e) {
-                echo 'Cron sendDailyTrafficReport failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
+        User::whereIn('daily_mail_enable', [1, 2])->chunkById(500, static function ($users) use ($ann_latest): void {
+            foreach ($users as $user) {
+                try {
+                    $user->sendDailyNotification($ann_latest);
+                } catch (Throwable $e) {
+                    echo 'Cron sendDailyTrafficReport failed for user #' . $user->id . ': ' . $e->getMessage() . PHP_EOL;
+                }
             }
-        }
+        });
 
         echo Tools::toDateTime(time()) . ' Successfully sent daily traffic report' . PHP_EOL;
     }
@@ -1457,7 +1717,7 @@ final class Cron
 
         // 昨日总流量（从 hourly_usage 读取，不受 resetTodayBandwidth 影响）
         $trafficBytes = 0;
-        HourlyUsage::where('date', $yesterday)->chunk(500, function ($records) use (&$trafficBytes): void {
+        HourlyUsage::where('date', $yesterday)->chunkById(500, function ($records) use (&$trafficBytes): void {
             foreach ($records as $record) {
                 $hours = json_decode($record->usage, true);
                 if (is_array($hours)) {
@@ -1537,7 +1797,7 @@ final class Cron
         $billedTraffic = 0;
         $hourlyTraffic = array_fill(0, 24, 0);
         $activeTrafficUserMap = [];
-        HourlyUsage::where('date', $yesterday)->chunk(500, function ($records) use (&$traffic, &$billedTraffic, &$hourlyTraffic, &$activeTrafficUserMap): void {
+        HourlyUsage::where('date', $yesterday)->chunkById(500, function ($records) use (&$traffic, &$billedTraffic, &$hourlyTraffic, &$activeTrafficUserMap): void {
             foreach ($records as $record) {
                 $hours = json_decode((string) $record->usage, true);
                 if (! is_array($hours)) {
@@ -1646,10 +1906,9 @@ final class Cron
                 throw new Exception('Not a valid ipdb file.');
             }
 
-            if (file_exists($dest)) {
-                unlink($dest);
+            if (! rename($tmp, $dest)) {
+                throw new Exception('Failed to replace ipdb file.');
             }
-            rename($tmp, $dest);
 
             // 重置单例
             $ref = new \ReflectionClass(\App\Services\QQWryIpdb::class);

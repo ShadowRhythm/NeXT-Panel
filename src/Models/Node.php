@@ -54,6 +54,10 @@ final class Node extends Model
     protected $table = 'node';
 
     protected $casts = [
+        'sort' => 'int',
+        'type' => 'int',
+        'upgrade_pending' => 'int',
+        'restart_pending' => 'int',
         'traffic_rate' => 'float',
         'user_ipv6_status' => 'int',
         'user_ipv6_status_updated_at' => 'int',

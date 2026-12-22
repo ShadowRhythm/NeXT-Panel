@@ -77,15 +77,33 @@ final class NodeController extends BaseController
             $update['backend_version'] = (string) $body['version'];
         }
 
+        $freshNode = Node::where('id', $node->id)->first();
+        if ($freshNode !== null) {
+            $node = $freshNode;
+        }
+        $previousIpv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
         $ipv6Heartbeat = UserIPv6::buildHeartbeatUpdate($node, $body);
         $prefixChanged = $ipv6Heartbeat['prefix_changed'];
         $statusChanged = $ipv6Heartbeat['status_changed'];
         $update += $ipv6Heartbeat['update'];
 
-        $shouldUpgrade = $node->upgrade_pending === 1;
-        $shouldRestart = $node->restart_pending === 1;
+        $shouldUpgrade = (int) $node->upgrade_pending === 1;
+        $shouldRestart = (int) $node->restart_pending === 1;
 
-        $node->update($update);
+        $statusClaimed = false;
+        if ($statusChanged) {
+            $affected = Node::where('id', $node->id)
+                ->where('user_ipv6_status', $previousIpv6Status)
+                ->update($update);
+            $statusClaimed = $affected > 0;
+            if (! $statusClaimed) {
+                $node->update($update);
+            } else {
+                $node->fill($update);
+            }
+        } else {
+            $node->update($update);
+        }
 
         if ($prefixChanged) {
             UserIPv6::deactivateNodeAllocations((int) $node->id);
@@ -95,7 +113,12 @@ final class NodeController extends BaseController
             NodeTrafficService::invalidateNodeIpv6UsersCache((int) $node->id);
         }
 
-        UserIPv6::syncStatusFromHeartbeat($node, $body);
+        $newIpv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
+        if (($node->user_ipv6_prefix ?? '') === '') {
+            UserIPv6::clearStatusCache((int) $node->id);
+        } elseif ($statusClaimed) {
+            UserIPv6::notifyStatusTransition($node, $previousIpv6Status, $newIpv6Status);
+        }
 
         if ($shouldUpgrade) {
             Node::where('id', $node->id)->update(['upgrade_pending' => 0]);

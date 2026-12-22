@@ -60,10 +60,13 @@ final class InvoiceController extends BaseController
             return $response->withStatus(302)->withHeader('Location', '/admin/invoice');
         }
 
-        $paylist = [];
+        $paylist = null;
 
         if ($invoice->status === 'paid_gateway') {
             $paylist = (new Paylist())->where('invoice_id', $invoice->id)->where('status', 1)->first();
+            if ($paylist === null) {
+                $paylist = (object) ['tradeno' => '-'];
+            }
         }
 
         $invoice->status_text = $invoice->status();
@@ -86,6 +89,16 @@ final class InvoiceController extends BaseController
         $invoice_id = $args['id'];
 
         $result = DB::transaction(static function () use ($invoice_id): array {
+            $preInvoice = (new Invoice())->where('id', $invoice_id)->first();
+
+            if ($preInvoice === null) {
+                return [
+                    'ret' => 0,
+                    'msg' => '账单不存在',
+                ];
+            }
+
+            $order = (new Order())->where('id', $preInvoice->order_id)->lockForUpdate()->first();
             $invoice = (new Invoice())->where('id', $invoice_id)->lockForUpdate()->first();
 
             if ($invoice === null) {
@@ -95,15 +108,6 @@ final class InvoiceController extends BaseController
                 ];
             }
 
-            if (in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin'], true)) {
-                return [
-                    'ret' => 0,
-                    'msg' => '不能标记已经支付的账单',
-                ];
-            }
-
-            $order = (new Order())->where('id', $invoice->order_id)->lockForUpdate()->first();
-
             if ($order === null) {
                 return [
                     'ret' => 0,
@@ -111,10 +115,17 @@ final class InvoiceController extends BaseController
                 ];
             }
 
-            if ($order->status === 'cancelled') {
+            if (! in_array($invoice->status, ['unpaid', 'partially_paid'], true)) {
                 return [
                     'ret' => 0,
-                    'msg' => '关联订单已被取消，标记失败',
+                    'msg' => '只能标记未支付或部分支付的账单',
+                ];
+            }
+
+            if ($order->status !== 'pending_payment') {
+                return [
+                    'ret' => 0,
+                    'msg' => '关联订单状态无效，标记失败',
                 ];
             }
 

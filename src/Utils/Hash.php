@@ -7,6 +7,7 @@ namespace App\Utils;
 use function hash;
 use function hash_equals;
 use function in_array;
+use function is_string;
 use function password_hash;
 use function password_verify;
 use function substr;
@@ -33,11 +34,15 @@ final class Hash
 
     public static function checkPassword($hashedPassword, $password): bool
     {
+        if (! is_string($password) || ! is_string($hashedPassword)) {
+            return false;
+        }
+
         if (in_array($_ENV['pwdMethod'], ['bcrypt', 'argon2i', 'argon2id'])) {
             return password_verify($password, $hashedPassword);
         }
 
-        return hash_equals((string) $hashedPassword, (string) self::passwordHash($password));
+        return hash_equals($hashedPassword, self::passwordHash($password));
     }
 
     public static function passwordHash($pass): string

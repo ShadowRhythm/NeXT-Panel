@@ -12,22 +12,66 @@ use App\Models\StreamMedia;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function base64_decode;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function preg_match;
+use function strlen;
+use function time;
 use const VERSION;
 
 final class NodeController extends BaseController
 {
+    private const MAX_REPORT_CONTENT_BYTES = 1_048_576; // 1 MB base64 cap
+
     /**
      * @param array     $args
      */
     public function saveReport(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $node_id = $request->getParam('node_id');
+        if (! is_numeric($node_id) || (int) $node_id <= 0) {
+            return ResponseHelper::error($response, 'Invalid node_id.');
+        }
+
+        $targetId = (int) $node_id;
+        /** @var Node|null $verifiedNode */
+        $verifiedNode = $request->getAttribute('node');
+        if ($verifiedNode instanceof Node && (int) $verifiedNode->id !== $targetId) {
+            return ResponseHelper::error($response, 'Node mismatch.');
+        }
+
+        $node = $verifiedNode instanceof Node ? $verifiedNode : (new Node())->find($targetId);
+        if ($node === null) {
+            return ResponseHelper::error($response, 'Node not found.');
+        }
+
+        if ((int) $node->type === 0) {
+            return ResponseHelper::error($response, 'Node is not enabled.');
+        }
+
         $content = $request->getParam('content');
-        $result = \json_decode(base64_decode($content), true);
+        if (! is_string($content) || $content === '' || strlen($content) > self::MAX_REPORT_CONTENT_BYTES) {
+            return ResponseHelper::error($response, 'Invalid report content.');
+        }
+
+        $decoded = base64_decode($content, true);
+        if ($decoded === false) {
+            return ResponseHelper::error($response, 'Invalid report encoding.');
+        }
+
+        $result = json_decode($decoded, true);
+        if (! is_array($result)) {
+            return ResponseHelper::error($response, 'Invalid report payload.');
+        }
+
         $report = new StreamMedia();
-        $report->node_id = $node_id;
-        $report->result = \json_encode($result);
-        $report->created_at = \time();
+        $report->node_id = $targetId;
+        $report->result = (string) json_encode($result);
+        $report->created_at = time();
         $report->save();
 
         return $response->withJson([
@@ -40,14 +84,20 @@ final class NodeController extends BaseController
      */
     public function getInfo(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $node_id = $args['id'];
-        $node = (new Node())->find($node_id);
+        $targetId = (int) $args['id'];
+        /** @var Node|null $verifiedNode */
+        $verifiedNode = $request->getAttribute('node');
+        if ($verifiedNode instanceof Node && (int) $verifiedNode->id !== $targetId) {
+            return ResponseHelper::error($response, 'Node mismatch.');
+        }
+
+        $node = $verifiedNode instanceof Node ? $verifiedNode : (new Node())->find($targetId);
 
         if ($node === null) {
             return ResponseHelper::error($response, 'Node not found.');
         }
 
-        if ($node->type === 0) {
+        if ((int) $node->type === 0) {
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 

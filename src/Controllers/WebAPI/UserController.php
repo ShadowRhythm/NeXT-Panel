@@ -18,6 +18,7 @@ use Slim\Http\ServerRequest;
 use function array_chunk;
 use function count;
 use function is_array;
+use function is_finite;
 use function is_numeric;
 use function json_decode;
 use function max;
@@ -25,19 +26,39 @@ use function time;
 
 final class UserController extends BaseController
 {
+    private const MAX_TRAFFIC_BYTES = 1_000_000_000_000_000; // 1 PB per entry sanity bound
+    private const MAX_DETECT_LOG_BATCH = 5000;
+
+    private function resolveVerifiedNode(ServerRequest $request, mixed $nodeId): ?Node
+    {
+        /** @var Node|null $verifiedNode */
+        $verifiedNode = $request->getAttribute('node');
+        if ($verifiedNode instanceof Node) {
+            if ($nodeId !== null && $nodeId !== '' && (int) $verifiedNode->id !== (int) $nodeId) {
+                return null;
+            }
+            return $verifiedNode;
+        }
+
+        if ($nodeId === null || $nodeId === '' || ! is_numeric($nodeId)) {
+            return null;
+        }
+
+        return (new Node())->find((int) $nodeId);
+    }
     /**
      * GET /mod_mu/users
      */
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $node_id = $request->getQueryParam('node_id');
-        $node = (new Node())->find($node_id);
+        $node = $this->resolveVerifiedNode($request, $node_id);
 
         if ($node === null) {
             return ResponseHelper::error($response, 'Node not found.');
         }
 
-        if ($node->type === 0) {
+        if ((int) $node->type === 0) {
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 
@@ -105,19 +126,24 @@ final class UserController extends BaseController
             $u = $log?->u ?? 0;
             $d = $log?->d ?? 0;
 
-            if (! is_numeric($u) || ! is_numeric($d) || $u < 0 || $d < 0) {
+            if (
+                ! is_numeric($u) || ! is_numeric($d)
+                || ! is_finite((float) $u) || ! is_finite((float) $d)
+                || (float) $u < 0 || (float) $d < 0
+                || (float) $u > self::MAX_TRAFFIC_BYTES || (float) $d > self::MAX_TRAFFIC_BYTES
+            ) {
                 return ResponseHelper::error($response, 'Invalid data.');
             }
         }
 
         $node_id = $request->getQueryParam('node_id');
-        $node = (new Node())->find($node_id);
+        $node = $this->resolveVerifiedNode($request, $node_id);
 
         if ($node === null) {
             return ResponseHelper::error($response, 'Node not found.');
         }
 
-        if ($node->type === 0) {
+        if ((int) $node->type === 0) {
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 
@@ -148,13 +174,13 @@ final class UserController extends BaseController
 
         $data = $data->data;
         $node_id = $request->getQueryParam('node_id');
-        $node = (new Node())->find($node_id);
+        $node = $this->resolveVerifiedNode($request, $node_id);
 
         if ($node === null) {
             return ResponseHelper::error($response, 'Node not found.');
         }
 
-        if ($node->type === 0) {
+        if ((int) $node->type === 0) {
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 
@@ -175,14 +201,17 @@ final class UserController extends BaseController
         }
 
         $data = $data->data;
+        if (count($data) > self::MAX_DETECT_LOG_BATCH) {
+            return ResponseHelper::error($response, 'Too many detect logs.');
+        }
         $node_id = $request->getQueryParam('node_id');
-        $node = (new Node())->find($node_id);
+        $node = $this->resolveVerifiedNode($request, $node_id);
 
         if ($node === null) {
             return ResponseHelper::error($response, 'Node not found.');
         }
 
-        if ($node->type === 0) {
+        if ((int) $node->type === 0) {
             return ResponseHelper::error($response, 'Node is not enabled.');
         }
 

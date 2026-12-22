@@ -1121,7 +1121,7 @@ final class AnalyticsTest extends TestCase
         $this->assertGreaterThanOrEqual(27, $health['dailyJobAgeHours']);
         $this->assertSame(1, $health['ipv6FallbackCount']);
         $this->assertSame(1, $health['emailFailedCount']);
-        $this->assertSame(1, $health['emailPendingCount']);
+        $this->assertSame(0, $health['emailPendingCount']);
         $this->assertTrue($health['hasIssue']);
     }
 

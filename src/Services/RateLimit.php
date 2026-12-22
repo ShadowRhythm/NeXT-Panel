@@ -13,15 +13,19 @@ use Throwable;
 
 final class RateLimit
 {
-    private Redis $redis;
+    private ?Redis $redis;
 
     public function __construct()
     {
-        $this->redis = Cache::client() ?? (new Cache())->initRedis();
+        $this->redis = Cache::client();
     }
 
     public function checkRateLimit(string $limit_type, string $value): bool
     {
+        if ($this->redis === null) {
+            return true;
+        }
+
         $limiter = match ($limit_type) {
             'sub_ip' => $this->getSubIpLimiter(),
             'sub_token' => $this->getSubTokenLimiter(),

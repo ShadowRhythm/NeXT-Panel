@@ -13,8 +13,10 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use RedisException;
 use Slim\Factory\AppFactory;
-use voku\helper\AntiXSS;
+use function hash;
 use function hash_equals;
+use function is_numeric;
+use function is_string;
 
 final class NodeToken implements MiddlewareInterface
 {
@@ -25,18 +27,16 @@ final class NodeToken implements MiddlewareInterface
     {
         $key = $request->getQueryParams()['key'] ?? null;
 
-        if ($key === null) {
+        if (! is_string($key) || $key === '') {
             return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
                 'ret' => 0,
                 'msg' => 'Invalid request.',
             ]);
         }
 
-        $antiXss = new AntiXSS();
-
         if (Config::obtain('enable_rate_limit') &&
-            (! (new RateLimit())->checkRateLimit('webapi_ip', $request->getServerParam('REMOTE_ADDR')) ||
-                ! (new RateLimit())->checkRateLimit('webapi_key', $antiXss->xss_clean($key)))
+            (! (new RateLimit())->checkRateLimit('webapi_ip', (string) ($request->getServerParam('REMOTE_ADDR') ?? '')) ||
+                ! (new RateLimit())->checkRateLimit('webapi_key', hash('sha256', $key)))
         ) {
             return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
                 'ret' => 0,
@@ -46,7 +46,7 @@ final class NodeToken implements MiddlewareInterface
 
         if (! $_ENV['webAPI'] ||
             empty($_ENV['muKey']) ||
-            ! hash_equals((string) $_ENV['muKey'], (string) $key) ||
+            ! hash_equals((string) $_ENV['muKey'], $key) ||
             'https://' . $request->getHeaderLine('Host') !== $_ENV['webAPIUrl']
         ) {
             return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
@@ -55,20 +55,30 @@ final class NodeToken implements MiddlewareInterface
             ]);
         }
 
-        if ($_ENV['checkNodeIp']) {
-            $node_id = $request->getQueryParam('node_id');
-            $ip = $request->getServerParam('REMOTE_ADDR');
+        $node_id = $request->getQueryParams()['node_id'] ?? null;
+        $verifiedNode = null;
+        if (is_numeric($node_id) && (int) $node_id > 0) {
+            $verifiedNode = (new Node())->find((int) $node_id);
+        }
 
-            if ($ip !== '127.0.0.1' && $ip !== '::1' && $ip !== '0:0:0:0:0:0:0:1' &&
-                ! (new Node())->where('id', $node_id)->where(static function ($query) use ($ip): void {
-                    $query->where('ipv4', $ip)->orWhere('ipv6', $ip);
-                })->exists()
-            ) {
-                return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
-                    'ret' => 0,
-                    'msg' => 'Invalid request IP.',
-                ]);
+        if ($_ENV['checkNodeIp']) {
+            $ip = (string) ($request->getServerParam('REMOTE_ADDR') ?? '');
+
+            if ($ip !== '127.0.0.1' && $ip !== '::1' && $ip !== '0:0:0:0:0:0:0:1') {
+                $ipAllowed = $verifiedNode !== null &&
+                    ((string) $verifiedNode->ipv4 === $ip || (string) $verifiedNode->ipv6 === $ip);
+
+                if (! $ipAllowed) {
+                    return AppFactory::determineResponseFactory()->createResponse(401)->withJson([
+                        'ret' => 0,
+                        'msg' => 'Invalid request IP.',
+                    ]);
+                }
             }
+        }
+
+        if ($verifiedNode !== null) {
+            $request = $request->withAttribute('node', $verifiedNode);
         }
 
         return $handler->handle($request);

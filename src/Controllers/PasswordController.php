@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\Config;
 use App\Models\User;
+use App\Services\Auth\Cookie as AuthCookie;
 use App\Services\Cache;
 use App\Services\Captcha;
 use App\Services\I18n;
@@ -13,15 +14,18 @@ use App\Services\Password;
 use App\Services\RateLimit;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
-use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
 use Throwable;
+use function error_log;
+use function is_string;
+use function str_contains;
 use function strlen;
 use function strtolower;
+use function trim;
 
 final class PasswordController extends BaseController
 {
@@ -55,13 +59,14 @@ final class PasswordController extends BaseController
             }
         }
 
-        $email = strtolower($this->antiXss->xss_clean($request->getParam('email')));
+        $rawEmail = $request->getParam('email');
+        $email = is_string($rawEmail) ? strtolower(trim($this->antiXss->xss_clean($rawEmail))) : '';
 
         if ($email === '') {
             return ResponseHelper::error($response, I18n::trans('user.email_empty', $locale));
         }
 
-        if (! (new RateLimit())->checkRateLimit('email_request_ip', $request->getServerParam('REMOTE_ADDR')) ||
+        if (! (new RateLimit())->checkRateLimit('email_request_ip', (string) ($request->getServerParam('REMOTE_ADDR') ?? '')) ||
             ! (new RateLimit())->checkRateLimit('email_request_address', $email)
         ) {
             return ResponseHelper::error($response, I18n::trans('user.request_too_frequent', $locale));
@@ -74,11 +79,7 @@ final class PasswordController extends BaseController
             try {
                 Password::sendResetEmail($email);
             } catch (Throwable $e) {
-                $errorMsg = I18n::trans('user.email_send_failed', $locale);
-                if (! empty($_ENV['debug'])) {
-                    $errorMsg .= ': ' . $e->getMessage();
-                }
-                return ResponseHelper::error($response, $errorMsg);
+                error_log('Password reset email send error: ' . $e->getMessage());
             }
         }
 
@@ -91,7 +92,10 @@ final class PasswordController extends BaseController
     public function token(ServerRequest $request, Response $response, array $args)
     {
         $token = $this->antiXss->xss_clean($args['token']);
-        $redis = (new Cache())->initRedis();
+        $redis = Cache::client();
+        if ($redis === null) {
+            return $response->withStatus(302)->withHeader('Location', '/password/reset');
+        }
 
         try {
             $email = $redis->get('password_reset:' . $token);
@@ -121,6 +125,10 @@ final class PasswordController extends BaseController
         $password = $request->getParam('password');
         $confirm_password = $request->getParam('confirm_password');
 
+        if (! is_string($password) || ! is_string($confirm_password)) {
+            return ResponseHelper::error($response, I18n::trans('user.password_not_match', $locale));
+        }
+
         if ($password !== $confirm_password) {
             return ResponseHelper::error($response, I18n::trans('user.password_not_match', $locale));
         }
@@ -129,7 +137,10 @@ final class PasswordController extends BaseController
             return ResponseHelper::error($response, I18n::trans('user.password_too_short', $locale));
         }
 
-        $redis = (new Cache())->initRedis();
+        $redis = Cache::client();
+        if ($redis === null) {
+            return ResponseHelper::error($response, I18n::trans('user.invalid_token', $locale));
+        }
 
         try {
             $email = $redis->get('password_reset:' . $token);
@@ -158,6 +169,12 @@ final class PasswordController extends BaseController
             $redis->del('password_reset:' . $token);
         } catch (RedisException) {
             // ignore
+        }
+
+        try {
+            AuthCookie::revokeOtherSessions((int) $user->id);
+        } catch (Throwable) {
+            // ignore if user_session table is not migrated yet
         }
 
         if (Config::obtain('enable_forced_replacement')) {

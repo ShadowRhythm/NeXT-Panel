@@ -16,13 +16,20 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_chunk;
+use function count;
 use function is_array;
+use function is_finite;
 use function is_numeric;
+use function is_string;
 use function json_decode;
+use function strlen;
 use function time;
+use function trim;
 
 final class UserController extends BaseController
 {
+    private const MAX_TRAFFIC_BYTES = 1_000_000_000_000_000; // 1 PB per entry sanity bound
+    private const MAX_DETECT_LOG_BATCH = 5000;
     /**
      * GET /api/server/v1/users
      */
@@ -154,13 +161,40 @@ final class UserController extends BaseController
             ]);
         }
 
+        $reportId = null;
+        if (isset($body->report_id) && $body->report_id !== null) {
+            if (! is_string($body->report_id)) {
+                return $response->withStatus(400)->withJson([
+                    'error' => [
+                        'code' => 'invalid_data',
+                        'message' => 'Invalid report_id.',
+                    ],
+                ]);
+            }
+            $trimmedReportId = trim($body->report_id);
+            if (strlen($trimmedReportId) > 64) {
+                return $response->withStatus(400)->withJson([
+                    'error' => [
+                        'code' => 'invalid_data',
+                        'message' => 'Invalid report_id.',
+                    ],
+                ]);
+            }
+            $reportId = $trimmedReportId !== '' ? $trimmedReportId : null;
+        }
+
         $data = $body->traffic;
 
         foreach ($data as $log) {
             $u = $log?->u ?? 0;
             $d = $log?->d ?? 0;
 
-            if (! is_numeric($u) || ! is_numeric($d) || $u < 0 || $d < 0) {
+            if (
+                ! is_numeric($u) || ! is_numeric($d)
+                || ! is_finite((float) $u) || ! is_finite((float) $d)
+                || (float) $u < 0 || (float) $d < 0
+                || (float) $u > self::MAX_TRAFFIC_BYTES || (float) $d > self::MAX_TRAFFIC_BYTES
+            ) {
                 return $response->withStatus(400)->withJson([
                     'error' => [
                         'code' => 'invalid_data',
@@ -170,7 +204,7 @@ final class UserController extends BaseController
             }
         }
 
-        NodeTrafficService::recordNodeTraffic($node, $data);
+        NodeTrafficService::recordNodeTraffic($node, $data, null, null, $reportId, 'traffic');
 
         return $response->withJson([
             'data' => 'ok',
@@ -240,6 +274,37 @@ final class UserController extends BaseController
             ]);
         }
 
+        if (count($body->logs) > self::MAX_DETECT_LOG_BATCH) {
+            return $response->withStatus(400)->withJson([
+                'error' => [
+                    'code' => 'invalid_data',
+                    'message' => 'Too many detect logs.',
+                ],
+            ]);
+        }
+
+        $reportId = null;
+        if (isset($body->report_id) && $body->report_id !== null) {
+            if (! is_string($body->report_id)) {
+                return $response->withStatus(400)->withJson([
+                    'error' => [
+                        'code' => 'invalid_data',
+                        'message' => 'Invalid report_id.',
+                    ],
+                ]);
+            }
+            $trimmedReportId = trim($body->report_id);
+            if (strlen($trimmedReportId) > 64) {
+                return $response->withStatus(400)->withJson([
+                    'error' => [
+                        'code' => 'invalid_data',
+                        'message' => 'Invalid report_id.',
+                    ],
+                ]);
+            }
+            $reportId = $trimmedReportId !== '' ? $trimmedReportId : null;
+        }
+
         $now = time();
         $rows = [];
 
@@ -259,9 +324,16 @@ final class UserController extends BaseController
             ];
         }
 
-        foreach (array_chunk($rows, 500) as $chunk) {
-            (new DetectLog())->insert($chunk);
-        }
+        $connection = (new DetectLog())->getConnection();
+        $connection->transaction(static function () use ($connection, $node, $reportId, $now, $rows): void {
+            if (! NodeTrafficService::claimReportId($connection, (int) $node->id, 'detect-logs', $reportId, $now)) {
+                return;
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                (new DetectLog())->insert($chunk);
+            }
+        });
 
         return $response->withJson([
             'data' => 'ok',

@@ -327,10 +327,24 @@ final class UserIPv6Test extends TestCase
         self::assertSame(200, $hbFallbackRes->getStatusCode());
         self::assertSame(1, NodeUserIPv6Allocation::where('node_id', $node->id)->where('active', 1)->count());
 
-        // Heartbeat clearing prefix deactivates active allocations.
+        // Partial heartbeat omitting prefix/status preserves current DB state and active allocations.
+        $hbReqPartial = $reqFactory->createServerRequest('PUT', '/api/server/v1/heartbeat')
+            ->withAttribute('node', $node);
+        $hbReqPartial->getBody()->write((string) json_encode(['online_user' => 1]));
+        $hbReqPartial->getBody()->rewind();
+        $nodeCtrl->heartbeat($hbReqPartial, $resFactory->createResponse(), []);
+        $node->refresh();
+        self::assertSame('2a13:edc0:1:8::/64', $node->user_ipv6_prefix);
+        self::assertSame(UserIPv6::STATUS_FALLBACK, (int) $node->user_ipv6_status);
+        self::assertSame(1, NodeUserIPv6Allocation::where('node_id', $node->id)->where('active', 1)->count());
+
+        // Heartbeat explicitly clearing prefix deactivates active allocations.
         $hbReqClear = $reqFactory->createServerRequest('PUT', '/api/server/v1/heartbeat')
             ->withAttribute('node', $node);
-        $hbReqClear->getBody()->write((string) json_encode(['online_user' => 0]));
+        $hbReqClear->getBody()->write((string) json_encode([
+            'online_user' => 0,
+            'user_ipv6_prefix' => '',
+        ]));
         $hbReqClear->getBody()->rewind();
         $nodeCtrl->heartbeat($hbReqClear, $resFactory->createResponse(), []);
         $node->refresh();

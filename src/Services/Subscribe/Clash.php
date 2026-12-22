@@ -11,6 +11,8 @@ use function array_merge;
 use function array_splice;
 use function in_array;
 use function is_array;
+use function is_string;
+use function strtolower;
 use function yaml_emit;
 use const YAML_UTF8_ENCODING;
 
@@ -186,11 +188,23 @@ final class Clash extends Base
                     $grpc_opts = $node_custom_config['grpc-opts'] ?? $node_custom_config['grpc_opts'] ?? null;
                     if ($network === 'ws' || $network === 'httpupgrade') {
                         $ws_opts = is_array($ws_opts) ? $ws_opts : [];
+                        $resolvedPath = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '/';
                         $ws_opts += [
-                            'path' => $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '/',
+                            'path' => (is_string($resolvedPath) && $resolvedPath !== '') ? $resolvedPath : '/',
                         ];
                         if ($host !== '') {
-                            $ws_opts['headers'] = (is_array($ws_opts['headers'] ?? null) ? $ws_opts['headers'] : []) + ['Host' => $host];
+                            $headers = is_array($ws_opts['headers'] ?? null) ? $ws_opts['headers'] : [];
+                            $hasHostHeader = false;
+                            foreach ($headers as $hk => $_hv) {
+                                if (strtolower((string) $hk) === 'host') {
+                                    $hasHostHeader = true;
+                                    break;
+                                }
+                            }
+                            if (! $hasHostHeader) {
+                                $headers['Host'] = $host;
+                            }
+                            $ws_opts['headers'] = $headers;
                         }
                     }
                     // HTTPUpgrade 在 Clash.Meta 内核中属于 ws 类型
@@ -227,16 +241,41 @@ final class Clash extends Base
                 case 14:
                     $trojan_port = $node_custom_config['offset_port_user'] ??
                         ($node_custom_config['offset_port_node'] ?? 443);
-                    $network = $node_custom_config['header']['type'] ?? $node_custom_config['network'] ?? 'tcp';
+                    $network = $node_custom_config['network'] ?? 'tcp';
+                    if ($network === '') {
+                        $network = 'tcp';
+                    }
                     $host = $node_custom_config['host'] ?? '';
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? false;
                     // Clash 特定配置
                     $udp = $node_custom_config['udp'] ?? true;
                     $ws_opts = $node_custom_config['ws-opts'] ?? $node_custom_config['ws_opts'] ?? null;
                     $grpc_opts = $node_custom_config['grpc-opts'] ?? $node_custom_config['grpc_opts'] ?? null;
+                    if ($network === 'ws' || $network === 'httpupgrade') {
+                        $ws_opts = is_array($ws_opts) ? $ws_opts : [];
+                        $resolvedPath = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '/';
+                        $ws_opts += [
+                            'path' => (is_string($resolvedPath) && $resolvedPath !== '') ? $resolvedPath : '/',
+                        ];
+                        if ($host !== '') {
+                            $headers = is_array($ws_opts['headers'] ?? null) ? $ws_opts['headers'] : [];
+                            $hasHostHeader = false;
+                            foreach ($headers as $hk => $_hv) {
+                                if (strtolower((string) $hk) === 'host') {
+                                    $hasHostHeader = true;
+                                    break;
+                                }
+                            }
+                            if (! $hasHostHeader) {
+                                $headers['Host'] = $host;
+                            }
+                            $ws_opts['headers'] = $headers;
+                        }
+                    }
                     // HTTPUpgrade 在 Clash.Meta 内核中属于 ws 类型
                     if ($network === 'httpupgrade') {
                         $network = 'ws';
+                        $ws_opts += ['v2ray-http-upgrade' => true];
                     }
 
                     $node = [
@@ -316,10 +355,10 @@ final class Clash extends Base
                         $node['skip-cert-verify'] = $vless['allow_insecure'];
                     }
 
-                    if ($ws_opts !== []) {
+                    if ($network === 'ws' && $ws_opts !== []) {
                         $node['ws-opts'] = $ws_opts;
                     }
-                    if ($grpc_opts !== []) {
+                    if ($network === 'grpc' && $grpc_opts !== []) {
                         $node['grpc-opts'] = $grpc_opts;
                     }
 

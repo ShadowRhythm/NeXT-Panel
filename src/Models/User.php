@@ -10,6 +10,7 @@ use App\Services\IM\Telegram;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_chunk;
 use function array_fill;
@@ -22,6 +23,8 @@ use function implode;
 use function ksort;
 use function max;
 use function round;
+use function str_contains;
+use function strtolower;
 use function strtotime;
 use function time;
 use const PHP_EOL;
@@ -333,7 +336,35 @@ final class User extends Model
         (new UserTrafficExchangeLog())->where('user_id', $uid)->delete();
         (new UserTrafficRolloverLog())->where('user_id', $uid)->delete();
 
+        $connection = $this->getConnection();
+        foreach (['user_traffic_stat', 'user_session', 'user_device_alias', 'hourly_usage'] as $table) {
+            $this->runKillQuerySafely(static function () use ($connection, $table, $uid): void {
+                $connection->table($table)->where('user_id', $uid)->delete();
+            });
+        }
+        $this->runKillQuerySafely(static function () use ($connection, $uid): void {
+            $connection->table('node_user_ipv6_allocations')
+                ->where('user_id', $uid)
+                ->where('active', 1)
+                ->update(['active' => 0, 'updated_at' => time()]);
+        });
+
         return $this->delete();
+    }
+
+    private function runKillQuerySafely(callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            $message = strtolower($e->getMessage());
+            if ($sqlState === '42S02' || $driverCode === 1146 || str_contains($message, 'no such table')) {
+                return;
+            }
+            throw $e;
+        }
     }
 
     public function unbindIM(): bool

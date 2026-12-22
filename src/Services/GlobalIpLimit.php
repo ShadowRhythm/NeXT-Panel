@@ -17,6 +17,7 @@ use function array_values;
 use function count;
 use function explode;
 use function is_array;
+use function method_exists;
 use function sort;
 use function sprintf;
 use function time;
@@ -178,6 +179,7 @@ final class GlobalIpLimit
 
         $queueKey = self::queueKey($nodeId);
 
+        $fields = null;
         try {
             if ($redis instanceof Redis) {
                 $result = $redis->multi()
@@ -185,6 +187,11 @@ final class GlobalIpLimit
                     ->del($queueKey)
                     ->exec();
                 $raw = is_array($result) && is_array($result[0] ?? null) ? $result[0] : [];
+            } elseif (method_exists($redis, 'eval')) {
+                $lua = "local keys = redis.call('HKEYS', KEYS[1])\nif #keys > 0 then redis.call('DEL', KEYS[1]) end\nreturn keys";
+                $evalResult = $redis->eval($lua, [$queueKey], 1);
+                $fields = is_array($evalResult) ? $evalResult : [];
+                $raw = [];
             } else {
                 $raw = $redis->hGetAll($queueKey);
                 $redis->del($queueKey);
@@ -193,11 +200,18 @@ final class GlobalIpLimit
             return [];
         }
 
-        if (! is_array($raw) || $raw === []) {
+        if ($fields === null) {
+            if (! is_array($raw) || $raw === []) {
+                return [];
+            }
+
+            $fields = array_keys($raw);
+        }
+
+        if ($fields === []) {
             return [];
         }
 
-        $fields = array_keys($raw);
         sort($fields);
 
         $kickIps = [];

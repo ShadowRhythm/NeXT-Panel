@@ -10,6 +10,7 @@ use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Auth;
+use App\Services\Auth\Cookie as AuthCookie;
 use App\Services\DataTable;
 use App\Models\UserMoneyLog;
 use App\Services\I18n;
@@ -20,6 +21,12 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use Throwable;
+use function error_log;
+use function htmlspecialchars;
+use function round;
+use function trim;
+use const ENT_QUOTES;
 
 final class UserController extends BaseController
 {
@@ -207,8 +214,10 @@ final class UserController extends BaseController
             ]);
         }
 
+        $passwordChanged = false;
         if ($request->getParam('pass') !== '' && $request->getParam('pass') !== null) {
             $user->pass = Hash::passwordHash($request->getParam('pass'));
+            $passwordChanged = true;
 
             if (Config::obtain('enable_forced_replacement')) {
                 $user->removeLink();
@@ -266,11 +275,20 @@ final class UserController extends BaseController
                     'msg' => '修改失败',
                 ]);
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
+            error_log('Admin user update error: ' . $e->getMessage());
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '保存失败: ' . $e->getMessage(),
+                'msg' => '保存失败，请检查输入或稍后重试',
             ]);
+        }
+
+        if ($passwordChanged) {
+            try {
+                AuthCookie::revokeOtherSessions((int) $user->id);
+            } catch (Throwable) {
+                // ignore if user_session table is not migrated yet
+            }
         }
 
         if ((int) $user->id === (int) $this->user->id) {
@@ -341,6 +359,8 @@ final class UserController extends BaseController
             $user->op = '<button class="btn btn-red" id="delete-user-' . $user->id . '" 
             onclick="deleteUser(' . $user->id . ')">删除</button>
             <a class="btn btn-primary" href="/admin/user/' . $user->id . '/edit">编辑</a>';
+            $user->user_name = htmlspecialchars((string) $user->user_name, ENT_QUOTES, 'UTF-8');
+            $user->email = htmlspecialchars((string) $user->email, ENT_QUOTES, 'UTF-8');
             $user->transfer_enable = $user->enableTraffic();
             $user->transfer_used = $user->usedTraffic();
             $user->transfer_today = round(Tools::bToGB($user->transfer_today), 2);

@@ -14,6 +14,8 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use Throwable;
+use function error_log;
 
 /**
  *  MFAController
@@ -31,8 +33,9 @@ final class MFAController extends BaseController
         try {
             $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
             return $response->withJson(WebAuthn::registerHandle($this->user, $data));
-        } catch (\Throwable $e) {
-            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => $e->getMessage()])]);
+        } catch (Throwable $e) {
+            error_log('MFAController webauthnRegisterHandle error: ' . $e->getMessage());
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => 'internal error'])]);
         }
     }
 
@@ -66,9 +69,10 @@ final class MFAController extends BaseController
     {
         $locale = I18n::getCurrentLocale($this->user);
         try {
-            return $response->withJson(TOTP::registerHandle($this->user, $this->antiXss->xss_clean($request->getParam('code', ''))));
+            return $response->withJson(TOTP::registerHandle($this->user, (string) $this->antiXss->xss_clean((string) $request->getParam('code', ''))));
         } catch (Exception $e) {
-            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => $e->getMessage()])]);
+            error_log('MFAController totpRegisterHandle error: ' . $e->getMessage());
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => 'internal error'])]);
         }
     }
 
@@ -101,9 +105,10 @@ final class MFAController extends BaseController
     {
         $locale = I18n::getCurrentLocale($this->user);
         try {
-            return $response->withJson(FIDO::registerHandle($this->user, $this->antiXss->xss_clean($request->getParsedBody())));
+            return $response->withJson(FIDO::registerHandle($this->user, $this->antiXss->xss_clean((array) $request->getParsedBody())));
         } catch (Exception $e) {
-            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => $e->getMessage()])]);
+            error_log('MFAController fidoRegisterHandle error: ' . $e->getMessage());
+            return $response->withJson(['ret' => 0, 'msg' => I18n::trans('common.request_failed', $locale, ['message' => 'internal error'])]);
         }
     }
 

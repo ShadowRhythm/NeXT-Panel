@@ -23,7 +23,7 @@ final class TrafficRollover
     public static function getConfig(): array
     {
         $enabled = (bool) Config::obtain('enable_traffic_rollover');
-        $rate = max(0.0, (float) Config::obtain('traffic_rollover_rate'));
+        $rate = max(0.0, min(1.0, (float) Config::obtain('traffic_rollover_rate')));
         $maxGb = max(0, (int) Config::obtain('traffic_rollover_max_gb'));
         $graceDays = (int) Config::obtain('traffic_rollover_grace_days');
         if ($graceDays < -1) {

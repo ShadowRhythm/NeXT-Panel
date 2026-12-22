@@ -23,6 +23,7 @@ use function in_array;
 use function is_array;
 use function is_string;
 use function parse_url;
+use function round;
 use function rtrim;
 use function str_starts_with;
 use function strtolower;
@@ -90,19 +91,22 @@ abstract class Base
             }
 
             $invoice = (new Invoice())->where('id', $paylist->invoice_id)->lockForUpdate()->first();
+            $settledThisInvoice = false;
 
             if ($invoice !== null &&
                 ($invoice->status === 'unpaid' || $invoice->status === 'partially_paid') &&
                 (float) $paylist->total >= (float) $invoice->price
             ) {
+                $now = time();
                 $invoice->status = 'paid_gateway';
-                $invoice->update_time = time();
-                $invoice->pay_time = time();
+                $invoice->update_time = $now;
+                $invoice->pay_time = $now;
                 $invoice->save();
+                $settledThisInvoice = true;
 
                 if ($order !== null && $order->status === 'pending_payment') {
                     $order->status = 'pending_activation';
-                    $order->update_time = time();
+                    $order->update_time = $now;
                     $order->save();
                     Cron::activateOrder($order);
                 }
@@ -110,37 +114,68 @@ abstract class Base
 
             $user = (new User())->where('id', $paylist->userid)->lockForUpdate()->first();
 
-            if ($user !== null && $invoice !== null && $invoice->status === 'cancelled') {
-                $money_before = (float) $user->money;
-                $user->money += (float) $paylist->total;
-                $user->save();
-                $invoice->status = 'refunded_balance';
-                $invoice->update_time = time();
-                $invoice->pay_time = time();
-                $invoice->save();
-                (new UserMoneyLog())->add(
-                    $user->id,
-                    $money_before,
-                    (float) $user->money,
-                    (float) $paylist->total,
-                    '已取消账单 #' . $invoice->id . ' 支付自动退款至余额'
-                );
-            } elseif ($user !== null && $invoice !== null && (float) $paylist->total > (float) $invoice->price) {
-                $money_before = (float) $user->money;
-                $user->money += (float) $paylist->total - (float) $invoice->price;
-                $user->save();
-                (new UserMoneyLog())->add(
-                    $user->id,
-                    $money_before,
-                    (float) $user->money,
-                    (float) $paylist->total - (float) $invoice->price,
-                    '超额支付账单 #' . $invoice->id
-                );
-            }
+            if ($settledThisInvoice) {
+                if ($user !== null && $invoice !== null && (float) $paylist->total > (float) $invoice->price) {
+                    $overpay = round((float) $paylist->total - (float) $invoice->price, 2);
+                    if ($overpay > 0.0) {
+                        $money_before = round((float) $user->money, 2);
+                        $money_after = round($money_before + $overpay, 2);
+                        $user->money = $money_after;
+                        $user->save();
+                        (new UserMoneyLog())->add(
+                            $user->id,
+                            $money_before,
+                            $money_after,
+                            $overpay,
+                            '超额支付账单 #' . $invoice->id
+                        );
+                    }
+                }
 
-            if ($invoice !== null && $invoice->status === 'paid_gateway' &&
-                $user !== null && $user->ref_by > 0 && Config::obtain('invite_mode') === 'reward') {
-                Reward::issuePaybackReward($user->id, $user->ref_by, $invoice->price, $paylist->invoice_id);
+                if ($invoice !== null && $user !== null && $user->ref_by > 0 && Config::obtain('invite_mode') === 'reward') {
+                    Reward::issuePaybackReward($user->id, $user->ref_by, $invoice->price, $paylist->invoice_id);
+                }
+            } elseif ($user !== null && $invoice !== null && $invoice->status === 'cancelled') {
+                $refundAmount = round((float) $paylist->total, 2);
+                if ($refundAmount > 0.0) {
+                    $now = time();
+                    $money_before = round((float) $user->money, 2);
+                    $money_after = round($money_before + $refundAmount, 2);
+                    $user->money = $money_after;
+                    $user->save();
+                    $invoice->status = 'refunded_balance';
+                    $invoice->update_time = $now;
+                    $invoice->pay_time = $now;
+                    $invoice->save();
+                    (new UserMoneyLog())->add(
+                        $user->id,
+                        $money_before,
+                        $money_after,
+                        $refundAmount,
+                        '已取消账单 #' . $invoice->id . ' 支付自动退款至余额'
+                    );
+                }
+            } elseif ($user !== null && (
+                $invoice === null ||
+                in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin', 'refunded_balance'], true)
+            )) {
+                $creditAmount = round((float) $paylist->total, 2);
+                if ($creditAmount > 0.0) {
+                    $money_before = round((float) $user->money, 2);
+                    $money_after = round($money_before + $creditAmount, 2);
+                    $user->money = $money_after;
+                    $user->save();
+                    $remark = $invoice !== null
+                        ? '账单 #' . $invoice->id . ' 重复支付自动退回至余额'
+                        : '关联账单 #' . $paylist->invoice_id . ' 不存在，支付自动退回至余额';
+                    (new UserMoneyLog())->add(
+                        $user->id,
+                        $money_before,
+                        $money_after,
+                        $creditAmount,
+                        $remark
+                    );
+                }
             }
         });
     }

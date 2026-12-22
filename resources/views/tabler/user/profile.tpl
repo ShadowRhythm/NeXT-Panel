@@ -139,9 +139,10 @@
                                                         <span class="text-secondary">{trans key='user.unnamed_device'}</span>
                                                     {/if}
                                                     <button type="button"
-                                                            class="btn btn-primary btn-icon btn-sm"
+                                                            class="btn btn-primary btn-icon btn-sm js-edit-device-alias"
                                                             title="{trans key='user.edit_device_alias'}"
-                                                            onclick="openAliasModal('{$ip->ip|escape:'javascript'}', '{$ip->alias|escape:'javascript'}')">
+                                                            data-ip="{$ip->ip|escape}"
+                                                            data-alias="{$ip->alias|escape}">
                                                         <i class="ti ti-pencil icon"></i>
                                                     </button>
                                                 </div>
@@ -421,6 +422,14 @@
                 inst.show();
             }
         }
+
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.js-edit-device-alias');
+            if (!btn) {
+                return;
+            }
+            openAliasModal(btn.dataset.ip || '', btn.dataset.alias || '');
+        });
     </script>
 
 {include file='user/footer.tpl'}

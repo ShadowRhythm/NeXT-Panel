@@ -14,7 +14,7 @@
                 </div>
                 <div class="col-auto">
                     <div class="btn-list">
-                        <a href="/user/invoice/{$invoice->id}/view" targer="_blank" class="btn btn-primary">
+                        <a href="/user/invoice/{$invoice->id}/view" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                             <i class="icon ti ti-file-dollar"></i>
                             {trans key='user.view_invoice'}
                         </a>
@@ -37,11 +37,11 @@
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">{trans key='user.product_name'}</div>
-                            <div class="datagrid-content">{$order->product_name}</div>
+                            <div class="datagrid-content">{$order->product_name|escape}</div>
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">{trans key='user.order_coupon'}</div>
-                            <div class="datagrid-content">{$order->coupon}</div>
+                            <div class="datagrid-content">{$order->coupon|escape}</div>
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">{trans key='user.order_amount'}</div>
@@ -108,7 +108,7 @@
                             <div class="datagrid-item">
                                 <div class="datagrid-title">{trans key='user.speed_limit_mbps'}</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->speed_limit === '0'}
                                         {trans key='user.unlimited'}
                                     {else}
                                         {$order->content->speed_limit}
@@ -150,7 +150,7 @@
                                         <tbody>
                                         {foreach $invoice->content as $invoice_content}
                                             <tr>
-                                                <td>{$invoice_content->name}</td>
+                                                <td>{$invoice_content->name|escape}</td>
                                                 <td>{$invoice_content->price}</td>
                                             </tr>
                                         {/foreach}

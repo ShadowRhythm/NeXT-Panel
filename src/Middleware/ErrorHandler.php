@@ -17,7 +17,12 @@ use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
 use Slim\Handlers\ErrorHandler as SlimErrorHandler;
 use Throwable;
+use function json_encode;
+use function preg_match;
+use function rawurlencode;
+use function str_contains;
 use function Sentry\captureException;
+use const JSON_UNESCAPED_UNICODE;
 
 final class ErrorHandler implements MiddlewareInterface
 {
@@ -29,8 +34,22 @@ final class ErrorHandler implements MiddlewareInterface
         $user = AuthService::getUser();
         $path = $request->getUri()->getPath();
 
-        if (str_contains($path, '/admin') && ! $user->is_admin) {
+        if (preg_match('#^/admin(?:/|$)#', $path) === 1 && ! $user->is_admin) {
             $response_factory = AppFactory::determineResponseFactory();
+            $isAjax = $request->hasHeader('HX-Request')
+                || str_contains($request->getHeaderLine('Accept'), 'application/json')
+                || str_contains($request->getHeaderLine('X-Requested-With'), 'XMLHttpRequest');
+
+            if ($isAjax) {
+                $response = $response_factory->createResponse(403)
+                    ->withHeader('Content-Type', 'application/json; charset=utf-8');
+                $response->getBody()->write((string) json_encode([
+                    'ret' => 0,
+                    'msg' => 'Forbidden',
+                ], JSON_UNESCAPED_UNICODE));
+                return $response;
+            }
+
             $response = $response_factory->createResponse(302);
 
             if ($user->isLogin) {

@@ -6,6 +6,7 @@ namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
 use App\Models\Node;
+use App\Models\NodeUserIPv6Allocation;
 use App\Services\I18n;
 use App\Services\Subscribe;
 use App\Services\UserIPv6;
@@ -14,6 +15,7 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_chunk;
 use function array_values;
 use function chr;
 use function count;
@@ -30,8 +32,13 @@ use function strtolower;
 use function strtoupper;
 use function substr;
 use function substr_count;
+use function time;
 use function trim;
 use function usort;
+use const JSON_HEX_AMP;
+use const JSON_HEX_APOS;
+use const JSON_HEX_QUOT;
+use const JSON_HEX_TAG;
 use const JSON_UNESCAPED_UNICODE;
 use const SORT_NUMERIC;
 
@@ -208,19 +215,20 @@ final class ServerController extends BaseController
     {
         $trimmed = trim($name);
 
-        // Match formats like "US🇺🇸XB BUF|..." or "JP🇯🇵AB TYO|..." where a 2-letter ISO code precedes a flag emoji
+        // Match formats like "US🇺🇸XB BUF|..." or "LA🇺🇸" where a 2-letter ISO code precedes a flag emoji
         if (preg_match('/^[\s\[\(【|\/\-_]*([A-Za-z]{2})([\x{1F1E6}-\x{1F1FF}]{2})/u', $trimmed, $mPrefix)) {
             $prefixIso = strtoupper($mPrefix[1]);
             if ($prefixIso === 'UK') {
                 $prefixIso = 'GB';
             }
             $flagIso = self::flagEmojiToIsoCode($mPrefix[2]);
-            if ($prefixIso === $flagIso || isset(self::COUNTRY_COORDS[$prefixIso])) {
+            $resolvedIso = $flagIso !== '' ? $flagIso : (isset(self::COUNTRY_COORDS[$prefixIso]) ? $prefixIso : '');
+            if ($resolvedIso !== '') {
                 return [
-                    'key' => $prefixIso,
-                    'code' => $prefixIso,
-                    'label' => $prefixIso,
-                    'coords' => self::COUNTRY_COORDS[$prefixIso] ?? null,
+                    'key' => $resolvedIso,
+                    'code' => $resolvedIso,
+                    'label' => $resolvedIso,
+                    'coords' => self::COUNTRY_COORDS[$resolvedIso] ?? null,
                 ];
             }
         }
@@ -241,12 +249,6 @@ final class ServerController extends BaseController
             $label = $w1 . ' ' . $w2;
         } elseif (isset(self::COUNTRY_ALIASES[$oneWordKey])) {
             $code = self::COUNTRY_ALIASES[$oneWordKey];
-        } elseif (preg_match('/^([A-Za-z]{2})\d/u', $w1, $mNum)) {
-            $numPrefixKey = strtolower($mNum[1]);
-            if (isset(self::COUNTRY_ALIASES[$numPrefixKey])) {
-                $code = self::COUNTRY_ALIASES[$numPrefixKey];
-                $label = $code;
-            }
         }
 
         if ($code !== '') {
@@ -270,6 +272,19 @@ final class ServerController extends BaseController
             }
         }
 
+        if (preg_match('/^([A-Za-z]{2})\d/u', $w1, $mNum)) {
+            $numPrefixKey = strtolower($mNum[1]);
+            if (isset(self::COUNTRY_ALIASES[$numPrefixKey])) {
+                $code = self::COUNTRY_ALIASES[$numPrefixKey];
+                return [
+                    'key' => $code,
+                    'code' => $code,
+                    'label' => $code,
+                    'coords' => self::COUNTRY_COORDS[$code] ?? null,
+                ];
+            }
+        }
+
         return [
             'key' => 'NAME:' . $oneWordKey,
             'code' => '',
@@ -289,6 +304,8 @@ final class ServerController extends BaseController
         $country_stats = [];
         $ipv6Snapshot = null;
         $ipv6TodayCounts = null;
+        $missingIpv6Rows = [];
+        $userId = (int) $this->user->id;
 
         foreach ($nodes as $node) {
             $country = self::resolveNodeCountry((string) $node->name);
@@ -315,18 +332,39 @@ final class ServerController extends BaseController
             if (
                 ($node->user_ipv6_prefix ?? '') !== ''
                 && ($node->password ?? '') !== ''
+                && $userId > 0
                 && ((int) $this->user->is_admin === 1 || (int) $this->user->class >= (int) $node->node_class)
             ) {
-                $ipv6Snapshot ??= UserIPv6::getUserNodesSnapshot((int) $this->user->id);
-                $ipv6TodayCounts ??= UserIPv6::getUserTodayRotateCounts((int) $this->user->id);
-                $allocation = UserIPv6::syncUserAllocation($node, (int) $this->user->id, null, $ipv6Snapshot);
-                if ($allocation !== null) {
-                    $parsedPrefix = UserIPv6::parsePrefix((string) $node->user_ipv6_prefix);
-                    $userIpv6PrefixBits = $parsedPrefix !== null ? (string) $parsedPrefix['bits'] : '';
+                $parsedPrefix = UserIPv6::parsePrefix((string) $node->user_ipv6_prefix);
+                if ($parsedPrefix !== null) {
+                    $ipv6Snapshot ??= UserIPv6::getUserNodesSnapshot($userId);
+                    $ipv6TodayCounts ??= UserIPv6::getUserTodayRotateCounts($userId);
+                    $nodeId = (int) $node->id;
+                    $epoch = (int) ($ipv6Snapshot['epochs'][$nodeId] ?? 0);
+                    $expectedIp = UserIPv6::deriveUserIPv6($parsedPrefix['cidr'], (string) $node->password, $userId, $epoch);
+                    $activeRow = $ipv6Snapshot['active'][$nodeId] ?? null;
+                    if (
+                        ! ($activeRow instanceof NodeUserIPv6Allocation)
+                        || (int) $activeRow->ipv6_epoch !== $epoch
+                        || $activeRow->ip !== $expectedIp
+                    ) {
+                        $missingIpv6Rows[] = [
+                            'node_id' => $nodeId,
+                            'user_id' => $userId,
+                            'ipv6_epoch' => $epoch,
+                            'ip' => $expectedIp,
+                            'active' => 1,
+                            'rotated_at' => 0,
+                            'created_at' => 0,
+                            'updated_at' => 0,
+                        ];
+                    }
+
+                    $userIpv6PrefixBits = (string) $parsedPrefix['bits'];
                     $userIpv6Status = (int) ($node->user_ipv6_status ?? UserIPv6::STATUS_UNKNOWN);
-                    $userIpv6 = (string) $allocation->ip;
-                    $userIpv6Epoch = (int) $allocation->ipv6_epoch;
-                    $userIpv6TodayUsed = (int) ($ipv6TodayCounts[(int) $node->id] ?? 0);
+                    $userIpv6 = $expectedIp;
+                    $userIpv6Epoch = $epoch;
+                    $userIpv6TodayUsed = (int) ($ipv6TodayCounts[$nodeId] ?? 0);
                     [$userIpv6Head, $userIpv6Tail] = self::splitIpv6Display($userIpv6, $userIpv6PrefixBits);
                 }
             }
@@ -355,6 +393,88 @@ final class ServerController extends BaseController
                 'user_ipv6_epoch' => $userIpv6Epoch,
                 'user_ipv6_today_used' => $userIpv6TodayUsed,
             ];
+        }
+
+        if ($missingIpv6Rows !== []) {
+            $now = time();
+            $targetNodeIds = array_values(array_unique(array_map(
+                static fn (array $row): int => (int) $row['node_id'],
+                $missingIpv6Rows
+            )));
+            sort($targetNodeIds);
+
+            $connection = (new NodeUserIPv6Allocation())->getConnection();
+            $connection->transaction(static function () use ($userId, $targetNodeIds, $now): void {
+                $lockedNodes = Node::whereIn('id', $targetNodeIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                $lockedRows = NodeUserIPv6Allocation::where('user_id', $userId)
+                    ->whereIn('node_id', $targetNodeIds)
+                    ->lockForUpdate()
+                    ->get();
+
+                $maxEpochs = [];
+                $activeByNode = [];
+                foreach ($lockedRows as $row) {
+                    $nid = (int) $row->node_id;
+                    $ep = (int) $row->ipv6_epoch;
+                    if (! isset($maxEpochs[$nid]) || $ep > $maxEpochs[$nid]) {
+                        $maxEpochs[$nid] = $ep;
+                    }
+                    if ((int) $row->active === 1) {
+                        $activeByNode[$nid][] = $row;
+                    }
+                }
+
+                $toDeactivate = [];
+                $toInsert = [];
+                foreach ($targetNodeIds as $nid) {
+                    $lockedNode = $lockedNodes->get($nid);
+                    if ($lockedNode === null || ($lockedNode->password ?? '') === '') {
+                        continue;
+                    }
+                    $parsed = UserIPv6::parsePrefix((string) ($lockedNode->user_ipv6_prefix ?? ''));
+                    if ($parsed === null) {
+                        continue;
+                    }
+                    $epoch = (int) ($maxEpochs[$nid] ?? 0);
+                    $expectedIp = UserIPv6::deriveUserIPv6($parsed['cidr'], (string) $lockedNode->password, $userId, $epoch);
+                    $actives = $activeByNode[$nid] ?? [];
+                    $keptValid = false;
+                    foreach ($actives as $activeRow) {
+                        if (! $keptValid && (int) $activeRow->ipv6_epoch === $epoch && $activeRow->ip === $expectedIp) {
+                            $keptValid = true;
+                        } else {
+                            $toDeactivate[] = (int) $activeRow->id;
+                        }
+                    }
+                    if (! $keptValid) {
+                        $toInsert[] = [
+                            'node_id' => $nid,
+                            'user_id' => $userId,
+                            'ipv6_epoch' => $epoch,
+                            'ip' => $expectedIp,
+                            'active' => 1,
+                            'rotated_at' => 0,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                }
+
+                foreach (array_chunk($toDeactivate, 500) as $chunk) {
+                    NodeUserIPv6Allocation::whereIn('id', $chunk)->update([
+                        'active' => 0,
+                        'updated_at' => $now,
+                    ]);
+                }
+                foreach (array_chunk($toInsert, 500) as $chunk) {
+                    NodeUserIPv6Allocation::insert($chunk);
+                }
+            });
         }
 
         $map_countries = array_values($country_stats);
@@ -391,7 +511,7 @@ final class ServerController extends BaseController
                 ->assign('server_groups', $server_groups)
                 ->assign('total_server_count', count($node_list))
                 ->assign('map_countries', $map_countries)
-                ->assign('map_countries_json', json_encode($map_countries, JSON_UNESCAPED_UNICODE))
+                ->assign('map_countries_json', json_encode($map_countries, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT))
                 ->assign('ipv6_rotate_cooldown', UserIPv6::getCooldownSeconds())
                 ->assign('ipv6_rotate_daily_limit', UserIPv6::getDailyLimit())
                 ->fetch('user/server.tpl')

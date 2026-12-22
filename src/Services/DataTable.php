@@ -7,6 +7,15 @@ namespace App\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Psr\Http\Message\ServerRequestInterface;
 use Illuminate\Support\Collection;
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_string;
+use function max;
+use function min;
+use function str_contains;
+use function str_replace;
+use function strtolower;
 
 final class DataTable
 {
@@ -23,10 +32,12 @@ final class DataTable
         $input = is_array($body) ? $body : $queryParams;
         $search = $input['search']['value'] ?? '';
         if (is_string($search) && $search !== '') {
-            $query->where(static function (Builder $query) use ($search, $searchable): void {
+            $escapedSearch = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $query->where(static function (Builder $query) use ($escapedSearch, $searchable): void {
+                $pattern = '%' . $escapedSearch . '%';
                 foreach ($searchable as $index => $column) {
-                    $method = $index === 0 ? 'where' : 'orWhere';
-                    $query->{$method}($column, 'LIKE', '%' . $search . '%');
+                    $method = $index === 0 ? 'whereRaw' : 'orWhereRaw';
+                    $query->{$method}("{$column} LIKE ? ESCAPE ?", [$pattern, '\\']);
                 }
             });
         }
@@ -38,9 +49,9 @@ final class DataTable
         $columnName = $columns[$columnIndex]['data'] ?? '';
         $columnName = is_string($columnName) ? $columnName : '';
         $direction = strtolower((string) ($order['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
-        if (isset($orderable[$columnName])) {
+        if (array_key_exists($columnName, $orderable) && is_string($orderable[$columnName])) {
             $orderTarget = $orderable[$columnName];
-            if (str_contains((string) $orderTarget, '+') || str_contains((string) $orderTarget, '(')) {
+            if (str_contains($orderTarget, '+') || str_contains($orderTarget, '(')) {
                 $query->orderByRaw("{$orderTarget} {$direction}");
             } else {
                 $query->orderBy($orderTarget, $direction);

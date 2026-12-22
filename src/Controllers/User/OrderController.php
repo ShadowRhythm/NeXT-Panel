@@ -22,6 +22,7 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_map;
 use function ceil;
 use function explode;
 use function in_array;
@@ -34,6 +35,7 @@ use function min;
 use function property_exists;
 use function round;
 use function time;
+use function trim;
 
 final class OrderController extends BaseController
 {
@@ -79,12 +81,12 @@ final class OrderController extends BaseController
             return null;
         }
 
-        $activeContent = json_decode($activeTabpOrder->product_content);
-        if ($activeContent === null) {
+        $activeContent = json_decode((string) $activeTabpOrder->product_content);
+        if (! is_object($activeContent)) {
             return null;
         }
 
-        $totalDuration = max(1, (int) ($activeContent->time ?? $activeContent->class_time ?? 30) * 86400);
+        $totalDuration = max(1, Product::getCycleDaysFromContent($activeContent, 30) * 86400);
         $expireTime = $activeTabpOrder->update_time + $totalDuration;
         if ($expireTime <= time()) {
             return null;
@@ -146,7 +148,7 @@ final class OrderController extends BaseController
 
         $activeContent = json_decode((string) $activeOrder->product_content);
         if (is_object($activeContent)) {
-            $activeDurationSeconds = max(1, (int) ($activeContent->time ?? $activeContent->class_time ?? 30)) * 86400;
+            $activeDurationSeconds = max(1, Product::getCycleDaysFromContent($activeContent, 30)) * 86400;
             $expireTime = (int) $activeOrder->update_time + $activeDurationSeconds;
             $remainingDays = (int) ceil(max(0, $expireTime - time()) / 86400);
             if ($product->getCycleDays() < $remainingDays) {
@@ -175,7 +177,7 @@ final class OrderController extends BaseController
         }
 
         $product = (new Product())->where('id', $product_id)->first();
-        if ($product === null) {
+        if ($product === null || (int) $product->status !== 1) {
             return $response->withRedirect('/user/product');
         }
 
@@ -196,7 +198,7 @@ final class OrderController extends BaseController
             }
 
             $hasPendingUpgrade = Order::where('user_id', $this->user->id)
-                ->where('status', 'pending_payment')
+                ->whereIn('status', ['pending_payment', 'pending_activation'])
                 ->where('product_content', 'like', '%"is_upgrade":true%')
                 ->first();
 
@@ -356,7 +358,7 @@ final class OrderController extends BaseController
 
     public function product(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $coupon_raw = (string) $this->antiXss->xss_clean($request->getParam('coupon'));
+        $coupon_raw = trim((string) $this->antiXss->xss_clean($request->getParam('coupon')));
         $product_id = (int) $this->antiXss->xss_clean($request->getParam('product_id'));
         $auto_renew = $request->getParam('auto_renew');
         $auto_renew = ($auto_renew === 'true' || $auto_renew === '1' || $auto_renew === 1 || $auto_renew === true) ? 1 : 0;
@@ -383,23 +385,31 @@ final class OrderController extends BaseController
                     throw new Exception(I18n::trans('user.product_out_of_stock', $locale));
                 }
 
+                $product = Product::where('id', $product_id)->lockForUpdate()->first();
+                if ($product === null || $product->stock === 0 || (int) $product->status !== 1) {
+                    throw new Exception(I18n::trans('user.product_out_of_stock', $locale));
+                }
+
+                $effectiveAutoRenew = in_array($product->type, ['tabp', 'time'], true) ? $auto_renew : 0;
+
                 // Rapid duplicate click / order deduplication (within 5 seconds)
-                $recentPendingOrder = Order::where('user_id', $user->id)
+                $recentQuery = Order::where('user_id', $user->id)
                     ->where('product_id', $product_id)
                     ->where('status', 'pending_payment')
-                    ->where('create_time', '>=', time() - 5)
-                    ->orderBy('id', 'desc')
-                    ->first();
+                    ->where('coupon', $is_upgrade ? '' : $coupon_raw)
+                    ->where('auto_renew', $effectiveAutoRenew)
+                    ->where('create_time', '>=', time() - 5);
+                if ($is_upgrade) {
+                    $recentQuery->where('product_content', 'like', '%"is_upgrade":true%');
+                } else {
+                    $recentQuery->where('product_content', 'not like', '%"is_upgrade":true%');
+                }
+                $recentPendingOrder = $recentQuery->orderBy('id', 'desc')->first();
                 if ($recentPendingOrder !== null) {
                     $recentInvoice = Invoice::where('order_id', $recentPendingOrder->id)->first();
                     if ($recentInvoice !== null) {
                         return $recentInvoice;
                     }
-                }
-
-                $product = Product::where('id', $product_id)->first();
-                if ($product === null || $product->stock === 0 || (int) $product->status !== 1) {
-                    throw new Exception(I18n::trans('user.product_out_of_stock', $locale));
                 }
 
                 $buy_price = (float) $product->price;
@@ -428,7 +438,7 @@ final class OrderController extends BaseController
                     }
 
                     $hasPendingUpgrade = Order::where('user_id', $user->id)
-                        ->where('status', 'pending_payment')
+                        ->whereIn('status', ['pending_payment', 'pending_activation'])
                         ->where('product_content', 'like', '%"is_upgrade":true%')
                         ->exists();
                     if ($hasPendingUpgrade) {
@@ -444,7 +454,7 @@ final class OrderController extends BaseController
                     if ($coupon_raw !== '') {
                         $coupon = UserCoupon::where('code', $coupon_raw)->lockForUpdate()->first();
 
-                        if ($coupon === null || ($coupon->expire_time !== 0 && $coupon->expire_time < time())) {
+                        if ($coupon === null || ((int) $coupon->expire_time !== 0 && (int) $coupon->expire_time < time())) {
                             throw new Exception(I18n::trans('user.coupon_not_exist_or_expired', $locale));
                         }
 
@@ -452,17 +462,24 @@ final class OrderController extends BaseController
                             throw new Exception(I18n::trans('user.coupon_not_applicable', $locale));
                         }
 
-                        $coupon_limit = json_decode($coupon->limit);
-
-                        if ($coupon_limit->disabled) {
-                            throw new Exception(I18n::trans('user.coupon_disabled', $locale));
-                        }
-
-                        if ($coupon_limit->product_id !== '' && ! in_array((string) $product_id, explode(',', (string) $coupon_limit->product_id), true)) {
+                        $coupon_limit = json_decode((string) $coupon->limit);
+                        if (! is_object($coupon_limit)) {
                             throw new Exception(I18n::trans('user.coupon_not_applicable', $locale));
                         }
 
-                        $coupon_use_limit = (int) ($coupon_limit->use_time ?? 0);
+                        if (property_exists($coupon_limit, 'disabled') && (int) $coupon_limit->disabled === 1) {
+                            throw new Exception(I18n::trans('user.coupon_disabled', $locale));
+                        }
+
+                        $allowedProductIds = trim((string) ($coupon_limit->product_id ?? ''));
+                        if ($allowedProductIds !== '') {
+                            $productList = array_map('trim', explode(',', $allowedProductIds));
+                            if (! in_array((string) $product_id, $productList, true)) {
+                                throw new Exception(I18n::trans('user.coupon_not_applicable', $locale));
+                            }
+                        }
+
+                        $coupon_use_limit = property_exists($coupon_limit, 'use_time') ? (int) $coupon_limit->use_time : -1;
 
                         if ($coupon_use_limit > 0) {
                             $user_use_count = Order::where('user_id', $user->id)
@@ -480,12 +497,16 @@ final class OrderController extends BaseController
                             throw new Exception(I18n::trans('user.coupon_limit_reached', $locale));
                         }
 
-                        $content = json_decode($coupon->content);
+                        $content = json_decode((string) $coupon->content);
+                        if (! is_object($content)) {
+                            throw new Exception(I18n::trans('user.coupon_not_applicable', $locale));
+                        }
 
-                        if ($content->type === 'percentage') {
-                            $discount = round((float) $product->price * (float) $content->value / 100, 2);
+                        $couponValue = (float) ($content->value ?? 0);
+                        if (($content->type ?? '') === 'percentage') {
+                            $discount = round((float) $product->price * $couponValue / 100, 2);
                         } else {
-                            $discount = (float) $content->value;
+                            $discount = round($couponValue, 2);
                         }
 
                         $buy_price = max(0.0, round((float) $product->price - $discount, 2));
@@ -540,7 +561,7 @@ final class OrderController extends BaseController
                 }
                 $order->price = $buy_price;
                 $order->status = $buy_price <= 0 ? 'pending_activation' : 'pending_payment';
-                $order->auto_renew = in_array($product->type, ['tabp', 'time'], true) ? $auto_renew : 0;
+                $order->auto_renew = $effectiveAutoRenew;
                 $order->create_time = time();
                 $order->update_time = time();
                 $order->save();

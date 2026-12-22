@@ -18,10 +18,13 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function htmlspecialchars;
 use function in_array;
+use function mb_strlen;
+use function mb_substr;
 use function strip_tags;
-use function strlen;
 use function time;
+use const ENT_QUOTES;
 use const PHP_EOL;
 
 final class AnnController extends BaseController
@@ -243,7 +246,11 @@ final class AnnController extends BaseController
             onclick="deleteAnn(' . $ann->id . ')">删除</button>
             <a class="btn btn-primary" href="/admin/announcement/' . $ann->id . '/edit">编辑</a>';
             $ann->status = $ann->status();
-            $ann->content = strlen($ann->content) > 40 ? mb_substr(strip_tags($ann->content), 0, 40, 'UTF-8') . '...' : $ann->content;
+            $plainContent = strip_tags((string) $ann->content);
+            $excerpt = mb_strlen($plainContent, 'UTF-8') > 40
+                ? mb_substr($plainContent, 0, 40, 'UTF-8') . '...'
+                : $plainContent;
+            $ann->content = htmlspecialchars($excerpt, ENT_QUOTES, 'UTF-8');
         }
 
         return $response->withJson([

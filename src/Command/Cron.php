@@ -51,8 +51,12 @@ EOL;
         }
 
         register_shutdown_function(static function () use ($lockName): void {
-            $statement = DB::getPdo()->prepare('SELECT RELEASE_LOCK(?)');
-            $statement->execute([$lockName]);
+            try {
+                $statement = DB::getPdo()->prepare('SELECT RELEASE_LOCK(?)');
+                $statement->execute([$lockName]);
+            } catch (Throwable) {
+                // Ignore errors releasing advisory lock during shutdown
+            }
         });
 
         // Log current hour & minute

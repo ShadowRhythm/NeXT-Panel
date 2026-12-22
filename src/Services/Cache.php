@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Redis;
+use RedisException;
 use Throwable;
+use function is_numeric;
+use function str_contains;
+use function strtolower;
 
 final class Cache
 {
@@ -36,8 +40,51 @@ final class Cache
             if ($val === false || $val === null) {
                 return null;
             }
-            return unserialize($val);
+            return unserialize($val, ['allowed_classes' => false]);
         } catch (Throwable) {
+            self::$client = null;
+            return null;
+        }
+    }
+
+    public static function getInt(string $key, int $default = 0): int
+    {
+        try {
+            $client = self::client();
+            if ($client === null) {
+                return $default;
+            }
+            $val = $client->get($key);
+            if ($val === false || $val === null || ! is_numeric($val)) {
+                return $default;
+            }
+            return (int) $val;
+        } catch (Throwable) {
+            self::$client = null;
+            return $default;
+        }
+    }
+
+    public static function incr(string $key, int $ttl = 86400, bool $refreshTtl = true): ?int
+    {
+        try {
+            $client = self::client();
+            if ($client === null) {
+                return null;
+            }
+            $val = (int) $client->incr($key);
+            if ($ttl > 0 && ($refreshTtl || $val === 1 || (int) $client->ttl($key) === -1)) {
+                $client->expire($key, $ttl);
+            }
+            return $val;
+        } catch (RedisException $e) {
+            $msg = strtolower($e->getMessage());
+            if (! str_contains($msg, 'wrongtype') && ! str_contains($msg, 'not an integer')) {
+                self::$client = null;
+            }
+            return null;
+        } catch (Throwable) {
+            self::$client = null;
             return null;
         }
     }
@@ -51,6 +98,7 @@ final class Cache
             }
             return (bool) $client->setex($key, $ttl, serialize($val));
         } catch (Throwable) {
+            self::$client = null;
             return false;
         }
     }
@@ -64,6 +112,7 @@ final class Cache
             }
             return (bool) $client->del($key);
         } catch (Throwable) {
+            self::$client = null;
             return false;
         }
     }

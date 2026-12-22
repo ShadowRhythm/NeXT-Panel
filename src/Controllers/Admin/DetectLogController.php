@@ -15,6 +15,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function ctype_digit;
+use function htmlspecialchars;
 use function in_array;
 use function intdiv;
 use function ltrim;
@@ -24,6 +25,7 @@ use function preg_match;
 use function str_replace;
 use function strtolower;
 use function trim;
+use const ENT_QUOTES;
 
 final class DetectLogController extends BaseController
 {
@@ -133,7 +135,7 @@ final class DetectLogController extends BaseController
         $length = max(1, min(500, (int) $request->getParam('length', 10)));
         $start = max(0, (int) $request->getParam('start', 0));
         $page = intdiv($start, $length) + 1;
-        $draw = $request->getParam('draw');
+        $draw = max(0, (int) $request->getParam('draw', 0));
 
         $search = (string) ($request->getParam('search')['value'] ?? '');
         $ruleId = (string) $request->getParam('rule_id', '');
@@ -173,8 +175,8 @@ final class DetectLogController extends BaseController
         foreach ($logs as $log) {
             $node = $nodes->get($log->node_id);
             $rule = $rules->get($log->list_id);
-            $log->node_name = $node !== null ? $node->name : '节点不存在';
-            $log->rule_name = $rule !== null ? $rule->name : '规则不存在';
+            $log->node_name = htmlspecialchars($node !== null ? (string) $node->name : '节点不存在', ENT_QUOTES, 'UTF-8');
+            $log->rule_name = htmlspecialchars($rule !== null ? (string) $rule->name : '规则不存在', ENT_QUOTES, 'UTF-8');
             $log->datetime = Tools::toDateTime((int) $log->datetime);
         }
 

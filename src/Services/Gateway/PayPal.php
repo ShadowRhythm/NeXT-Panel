@@ -23,12 +23,15 @@ use Throwable;
 use voku\helper\AntiXSS;
 use function http_build_query;
 use function is_array;
+use function is_numeric;
 use function is_string;
 use function json_decode;
 use function parse_str;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strcasecmp;
+use function strtoupper;
 use function trim;
 
 final class PayPal extends Base
@@ -112,17 +115,22 @@ final class PayPal extends Base
             ]);
         }
 
-        $pl = (new Paylist())->where('invoice_id', $invoice_id)->first();
+        $gatewayName = self::_readableName();
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoice_id)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
 
         if ($pl === null) {
             $pl = new Paylist();
             $pl->userid = $user->id;
-            $pl->total = $price;
             $pl->invoice_id = $invoice_id;
             $pl->tradeno = self::generateGuid();
+            $pl->gateway = $gatewayName;
         }
 
-        $pl->gateway = self::_readableName();
+        $pl->total = $price;
         $pl->save();
 
         try {
@@ -131,7 +139,7 @@ final class PayPal extends Base
                 'CNY',
                 Config::obtain('paypal_currency')
             );
-        } catch (GuzzleException|RedisException) {
+        } catch (Throwable) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => I18n::trans('user.gateway_exchange_rate_failed', $locale),
@@ -205,20 +213,49 @@ final class PayPal extends Base
                 }
 
                 if ($webhook_data['event_type'] === 'PAYMENT.CAPTURE.COMPLETED') {
-                    $resource = $webhook_data['resource'] ?? [];
+                    $resource = is_array($webhook_data['resource'] ?? null) ? $webhook_data['resource'] : [];
                     $captureId = $resource['id'] ?? null;
-                    $tradeNo = $resource['invoice_id'] ?? null;
+                    $tradeNo = $verified ? ($resource['invoice_id'] ?? null) : null;
+                    $captureStatus = $verified ? ($resource['status'] ?? '') : '';
 
                     // Query PayPal API directly for capture status if webhook signature couldn't be checked locally
                     if (! $verified && is_string($captureId) && $captureId !== '') {
                         $captureDetails = $pp->showCapturedPaymentDetails($captureId);
-                        if (($captureDetails['status'] ?? '') === 'COMPLETED') {
-                            $verified = true;
-                            $tradeNo = $captureDetails['invoice_id'] ?? $tradeNo;
+                        if (is_array($captureDetails) && ($captureDetails['status'] ?? '') === 'COMPLETED') {
+                            $captureInvoiceId = $captureDetails['invoice_id'] ?? null;
+                            if (is_string($captureInvoiceId) && $captureInvoiceId !== '') {
+                                $verified = true;
+                                $tradeNo = $captureInvoiceId;
+                                $captureStatus = 'COMPLETED';
+                                $resource = $captureDetails;
+                            }
                         }
                     }
 
-                    if ($verified && is_string($tradeNo) && $tradeNo !== '' && ($resource['status'] ?? '') === 'COMPLETED') {
+                    if ($verified && is_string($tradeNo) && $tradeNo !== '' && $captureStatus === 'COMPLETED') {
+                        $expectedCurrency = strtoupper(trim((string) Config::obtain('paypal_currency')));
+                        $amountInfo = is_array($resource['amount'] ?? null) ? $resource['amount'] : [];
+                        $paidCurrency = is_string($amountInfo['currency_code'] ?? null) ? strtoupper(trim($amountInfo['currency_code'])) : '';
+                        $paidValue = isset($amountInfo['value']) && is_numeric($amountInfo['value']) ? (float) $amountInfo['value'] : null;
+
+                        if ($expectedCurrency !== '' && ($paidCurrency === '' || $paidCurrency !== $expectedCurrency)) {
+                            return $response->withStatus(400)->withJson(['ret' => 0, 'msg' => 'Currency mismatch']);
+                        }
+
+                        if ($paidValue !== null && $expectedCurrency !== '') {
+                            $pl = (new Paylist())->where('tradeno', $tradeNo)->first();
+                            if ($pl !== null) {
+                                try {
+                                    $expectedAmount = (new Exchange())->exchange((float) $pl->total, 'CNY', $expectedCurrency);
+                                    if ($expectedAmount > 0 && $paidValue < $expectedAmount * 0.95) {
+                                        return $response->withStatus(400)->withJson(['ret' => 0, 'msg' => 'Amount mismatch']);
+                                    }
+                                } catch (Throwable) {
+                                    // Skip FX re-check if rate API/Redis is temporarily unavailable
+                                }
+                            }
+                        }
+
                         $this->postPayment($tradeNo);
                         return $response->withStatus(204);
                     }
@@ -258,8 +295,36 @@ final class PayPal extends Base
                 if ($resBody === 'VERIFIED') {
                     $paymentStatus = $params['payment_status'] ?? '';
                     $tradeNo = $params['invoice'] ?? $params['custom'] ?? '';
+                    $expectedReceiver = trim((string) ($_ENV['paypal_receiver_email'] ?? ''));
+                    if ($expectedReceiver !== '') {
+                        $receiverEmail = trim((string) ($params['receiver_email'] ?? ''));
+                        if ($receiverEmail === '' || strcasecmp($receiverEmail, $expectedReceiver) !== 0) {
+                            return $response->write('failed');
+                        }
+                    }
+
+                    $expectedCurrency = strtoupper(trim((string) Config::obtain('paypal_currency')));
+                    $mcCurrency = is_string($params['mc_currency'] ?? null) ? strtoupper(trim($params['mc_currency'])) : '';
+                    if ($expectedCurrency !== '' && ($mcCurrency === '' || $mcCurrency !== $expectedCurrency)) {
+                        return $response->write('failed');
+                    }
 
                     if ($paymentStatus === 'Completed' && is_string($tradeNo) && $tradeNo !== '') {
+                        if (isset($params['mc_gross']) && is_numeric($params['mc_gross']) && $expectedCurrency !== '') {
+                            $paidValue = (float) $params['mc_gross'];
+                            $pl = (new Paylist())->where('tradeno', $tradeNo)->first();
+                            if ($pl !== null) {
+                                try {
+                                    $expectedAmount = (new Exchange())->exchange((float) $pl->total, 'CNY', $expectedCurrency);
+                                    if ($expectedAmount > 0 && $paidValue < $expectedAmount * 0.95) {
+                                        return $response->write('failed');
+                                    }
+                                } catch (Throwable) {
+                                    // Skip FX re-check if rate API/Redis is temporarily unavailable
+                                }
+                            }
+                        }
+
                         $this->postPayment($tradeNo);
                         return $response->write('success');
                     }

@@ -16,12 +16,18 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
+use function base64_encode;
+use function hash_equals;
 use function is_array;
 use function is_numeric;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function md5;
+use function strtoupper;
+use function time;
 use function trim;
+use const JSON_UNESCAPED_UNICODE;
 
 final class Cryptomus extends Base
 {
@@ -104,17 +110,22 @@ final class Cryptomus extends Base
 
         $redir = self::sanitizeReturnUrl($this->antiXss->xss_clean($request->getParam('redir')));
 
-        $pl = (new Paylist())->where('invoice_id', $invoiceId)->first();
+        $gatewayName = self::_readableName();
+        $pl = (new Paylist())
+            ->where('invoice_id', $invoiceId)
+            ->where('gateway', $gatewayName)
+            ->where('status', 0)
+            ->first();
 
         if ($pl === null) {
             $pl = new Paylist();
             $pl->userid = $user->id;
-            $pl->total = $price;
             $pl->invoice_id = $invoiceId;
             $pl->tradeno = self::generateGuid();
+            $pl->gateway = $gatewayName;
         }
 
-        $pl->gateway = self::_readableName();
+        $pl->total = $price;
         $pl->save();
 
         $paymentData = [
@@ -170,32 +181,56 @@ final class Cryptomus extends Base
             return $response->withJson(['state' => 'fail', 'msg' => 'Sign is not valid']);
         }
 
-        $additionalData = isset($data['additional_data']) ? json_decode($data['additional_data'], true) : [];
-        $tradeno = $additionalData['tradeno'] ?? null;
+        $additionalData = (isset($data['additional_data']) && is_string($data['additional_data']))
+            ? json_decode($data['additional_data'], true)
+            : [];
+        $tradeno = is_array($additionalData) ? ($additionalData['tradeno'] ?? null) : null;
 
         if (! is_string($tradeno) || $tradeno === '') {
             return $response->withJson(['state' => 'fail', 'msg' => 'Trade number not found']);
         }
 
-        // Only accept paid or paid_over. DO NOT blindly accept wrong_amount (underpayment)!
-        $status = $data['status'] ?? '';
+        // Only accept final paid/paid_over (and strictly verified wrong_amount) in the invoice fiat currency.
+        // Do NOT pass raw crypto merchant_amount as fiat $actual_amount into Base::postPayment().
+        $status = is_string($data['status'] ?? null) ? $data['status'] : '';
         $isFinal = ! empty($data['is_final']);
-        $actualAmount = isset($data['merchant_amount']) && is_numeric($data['merchant_amount']) ? (float) $data['merchant_amount'] : null;
+
+        $expectedCurrency = strtoupper(trim((string) ($this->cryptomus['cryptomus_currency'] ?? 'CNY')));
+        if ($expectedCurrency === '') {
+            $expectedCurrency = 'CNY';
+        }
+        $webhookCurrency = is_string($data['currency'] ?? null) ? strtoupper(trim($data['currency'])) : '';
+        if ($webhookCurrency === '' || $webhookCurrency !== $expectedCurrency) {
+            return $response->withJson(['state' => 'fail', 'msg' => 'Currency mismatch']);
+        }
 
         $pl = (new Paylist())->where('tradeno', $tradeno)->first();
         if ($pl === null) {
             return $response->withJson(['state' => 'fail', 'msg' => 'Paylist not found']);
         }
 
+        $invoiceAmount = isset($data['amount']) && is_numeric($data['amount']) ? (float) $data['amount'] : null;
+        if ($invoiceAmount === null || $invoiceAmount < (float) $pl->total - 0.01) {
+            return $response->withJson(['state' => 'fail', 'msg' => 'Amount mismatch']);
+        }
+
         $isValidPayment = false;
         if ($isFinal && ($status === 'paid' || $status === 'paid_over')) {
             $isValidPayment = true;
-        } elseif ($isFinal && $status === 'wrong_amount' && $actualAmount !== null && $actualAmount >= (float) $pl->total - 0.01) {
-            $isValidPayment = true;
+        } elseif ($isFinal && $status === 'wrong_amount') {
+            $paymentAmount = isset($data['payment_amount']) && is_numeric($data['payment_amount']) ? (float) $data['payment_amount'] : null;
+            $payerAmount = isset($data['payer_amount']) && is_numeric($data['payer_amount']) ? (float) $data['payer_amount'] : null;
+            $payerCurrency = is_string($data['payer_currency'] ?? null) ? strtoupper(trim($data['payer_currency'])) : '';
+
+            if ($payerAmount !== null && $payerAmount > 0 && $paymentAmount !== null && $paymentAmount >= $payerAmount) {
+                $isValidPayment = true;
+            } elseif ($payerCurrency !== '' && $payerCurrency === $expectedCurrency && $paymentAmount !== null && $paymentAmount >= (float) $pl->total - 0.01) {
+                $isValidPayment = true;
+            }
         }
 
         if ($isValidPayment) {
-            $this->postPayment($tradeno, $actualAmount);
+            $this->postPayment($tradeno);
 
             return $response->withJson([
                 'ret' => 1,
@@ -238,20 +273,29 @@ final class Cryptomus extends Base
      */
     private function hashEqual($data): bool
     {
-        $paymentKey = trim($this->cryptomus['cryptomus_api_key']);
-
-        if (! $paymentKey) {
+        if (! is_array($data)) {
             return false;
         }
 
-        $signature = $data['sign'] ?? '';
-        if (! $signature) {
+        $paymentKey = trim((string) ($this->cryptomus['cryptomus_api_key'] ?? ''));
+
+        if ($paymentKey === '') {
+            return false;
+        }
+
+        $signature = $data['sign'] ?? null;
+        if (! is_string($signature) || $signature === '') {
             return false;
         }
 
         unset($data['sign']);
 
-        $hash = md5(base64_encode(json_encode($data, JSON_UNESCAPED_UNICODE)) . $paymentKey);
+        $encoded = json_encode($data, JSON_UNESCAPED_UNICODE);
+        if (! is_string($encoded)) {
+            return false;
+        }
+
+        $hash = md5(base64_encode($encoded) . $paymentKey);
         if (! hash_equals($hash, $signature)) {
             return false;
         }

@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use function is_array;
 use function is_object;
 use function json_decode;
+use function max;
 use function preg_match;
 use function strtolower;
 use function trim;
@@ -89,9 +90,26 @@ final class Product extends Model
 
     public function getCycleDays(): int
     {
-        $content = $this->getContentObject();
+        return max(1, self::getCycleDaysFromContent($this->content, 30));
+    }
 
-        return max(1, (int) ($content->class_time ?? $content->time ?? 30));
+    public static function getCycleDaysFromContent(string|object|array|null $jsonContent, int $default = 30): int
+    {
+        $content = match (true) {
+            is_object($jsonContent) => $jsonContent,
+            is_array($jsonContent) => (object) $jsonContent,
+            default => json_decode((string) $jsonContent),
+        };
+        if (! is_object($content)) {
+            return max(0, $default);
+        }
+
+        $days = (int) ($content->time ?? 0);
+        if ($days <= 0) {
+            $days = (int) ($content->class_time ?? 0);
+        }
+
+        return $days > 0 ? $days : max(0, $default);
     }
 
     public function getCycleKey(): string

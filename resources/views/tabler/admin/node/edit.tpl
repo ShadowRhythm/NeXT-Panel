@@ -38,13 +38,13 @@
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">名称</label>
                                 <div class="col">
-                                    <input id="name" type="text" class="form-control" value="{$node->name}">
+                                    <input id="name" type="text" class="form-control" value="{$node->name|escape}">
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">连接地址</label>
                                 <div class="col">
-                                    <input id="server" type="text" class="form-control" value="{$node->server}">
+                                    <input id="server" type="text" class="form-control" value="{$node->server|escape}">
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
@@ -234,7 +234,7 @@
                                     <div class="d-flex align-items-center flex-wrap gap-2">
                                         <span class="me-1">
                                             {if $node->backend_version !== ''}
-                                                <span class="badge bg-green-lt fs-4">{$node->backend_version}</span>
+                                                <span class="badge bg-green-lt fs-4">{$node->backend_version|escape}</span>
                                             {else}
                                                 <span class="text-muted">暂未上报（需后端支持）</span>
                                             {/if}
@@ -295,6 +295,8 @@
     </div>
 </div>
 
+<textarea id="custom-config-data" class="d-none">{$node->custom_config|default:'{}'|escape}</textarea>
+
 <script>
     let clipboard = new ClipboardJS('.copy');
     clipboard.on('success', function (e) {
@@ -307,7 +309,15 @@
         modes: ['code', 'tree'],
     };
     const editor = new JSONEditor(container, options);
-    editor.set({$node->custom_config})
+    let initialConfig = {};
+    try {
+        const rawConfig = document.getElementById('custom-config-data')?.value || '{}';
+        const parsed = JSON.parse(rawConfig);
+        initialConfig = (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+        initialConfig = {};
+    }
+    editor.set(initialConfig);
 
     $("#reset-bandwidth").click(function () {
         $.ajax({
@@ -395,7 +405,9 @@
                 if (data.ret === 1) {
                     $('#success-message').text(data.msg);
                     successDialog.show();
-                    window.setTimeout("location.href=top.document.referrer", {$config['jump_delay']});
+                    window.setTimeout(function () {
+                        location.href = '/admin/node';
+                    }, {$config['jump_delay']|default:1200});
                 } else {
                     $('#fail-message').text(data.msg);
                     failDialog.show();
