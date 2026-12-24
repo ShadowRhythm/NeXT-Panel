@@ -12,7 +12,7 @@
                 'advlist autolink lists link image charmap preview anchor searchreplace visualblocks ' +
                 'code insertdatetime media table',
             toolbar: 'undo redo | bold italic backcolor link | styles | fontsize | lineheight | alignleft aligncenter ' +
-                'alignright alignjustify | bullist numlist outdent indent | removeformat',
+                'alignright alignjustify | bullist numlist outdent indent | table preview code | removeformat',
             content_style: 'body { font-size: 14px; }',
             {if $user->is_dark_mode}
             skin: 'oxide-dark',
