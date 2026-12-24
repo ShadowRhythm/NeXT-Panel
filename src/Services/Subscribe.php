@@ -40,6 +40,20 @@ final class Subscribe
         'HK' => 3,
     ];
 
+    /**
+     * Subscription display suffix mapped from node_class (0..5 => F..A, higher class = higher grade).
+     *
+     * @var array<int, string>
+     */
+    private const NODE_CLASS_LABELS = [
+        0 => 'F',
+        1 => 'E',
+        2 => 'D',
+        3 => 'C',
+        4 => 'B',
+        5 => 'A',
+    ];
+
     public static function getUniversalSubLink($user): string
     {
         $userid = $user->id;
@@ -55,7 +69,7 @@ final class Subscribe
         return $_ENV['subUrl'] . '/sub/' . $token->token;
     }
 
-    public static function getUserNodes($user, bool $show_all_nodes = false): Collection
+    public static function getUserNodes($user, bool $show_all_nodes = false, bool $append_class_label = false): Collection
     {
         $query = Node::query();
         $query->where('type', 1);
@@ -74,7 +88,28 @@ final class Subscribe
         })->orderBy('name')
             ->get();
 
-        return self::sortNodesByRegionPriority($nodes);
+        $sorted = self::sortNodesByRegionPriority($nodes);
+
+        if ($append_class_label) {
+            foreach ($sorted as $node) {
+                $node->name = self::appendNodeClassLabel((string) $node->name, (int) $node->node_class);
+            }
+        }
+
+        return $sorted;
+    }
+
+    /**
+     * Append the grade label (|<F..A>) derived from node_class to a subscription node name.
+     */
+    public static function appendNodeClassLabel(string $name, int $nodeClass): string
+    {
+        $label = self::NODE_CLASS_LABELS[$nodeClass] ?? '';
+        if ($label === '') {
+            return $name;
+        }
+
+        return $name . '|' . $label;
     }
 
     /**

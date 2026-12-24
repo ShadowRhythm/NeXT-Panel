@@ -62,7 +62,7 @@ final class Hysteria2 extends Base
     public function getContent($user): string
     {
         $links = '';
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = Subscribe::getUserNodes($user, false, true);
 
         foreach ($nodes_raw as $node_raw) {
             $node_custom_config = Tools::decodeCustomConfig($node_raw->custom_config);

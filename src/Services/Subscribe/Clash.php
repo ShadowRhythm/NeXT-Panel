@@ -29,7 +29,7 @@ final class Clash extends Base
         }
         $clash_group_indexes = $_ENV['Clash_Group_Indexes'];
         $clash_group_config = $_ENV['Clash_Group_Config'];
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = Subscribe::getUserNodes($user, false, true);
 
         foreach ($nodes_raw as $node_raw) {
             $node_custom_config = Tools::decodeCustomConfig($node_raw->custom_config);

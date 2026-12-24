@@ -42,4 +42,14 @@ describe('Subscribe::sortNodesByRegionPriority', function () {
             'VN🇻🇳A HCM|Onidel⭐|FPT|0.3x',
         ]);
     });
+
+    it('appends grade labels F..A for node_class 0..5 without altering unmapped classes', function () {
+        expect(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 0))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|F')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 1))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|E')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 2))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|D')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 3))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|C')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 4))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|B')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 5))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x|A')
+            ->and(Subscribe::appendNodeClassLabel('US🇺🇸017 LAS|FranTech⭐|0.1x', 9))->toBe('US🇺🇸017 LAS|FranTech⭐|0.1x');
+    });
 });

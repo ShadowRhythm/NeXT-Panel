@@ -22,7 +22,7 @@ final class SS extends Base
             return $links;
         }
 
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = Subscribe::getUserNodes($user, false, true);
 
         foreach ($nodes_raw as $node_raw) {
             if ((int) $node_raw->sort === 0) {

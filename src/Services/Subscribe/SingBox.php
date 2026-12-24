@@ -23,7 +23,7 @@ final class SingBox extends Base
         $nodes = [];
         $singbox_config = $_ENV['SingBox_Config'];
         $singbox_group_indexes = $_ENV['SingBox_Group_Indexes'] ?? [0, 1];
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = Subscribe::getUserNodes($user, false, true);
 
         foreach ($nodes_raw as $node_raw) {
             $node_custom_config = Tools::decodeCustomConfig($node_raw->custom_config);
