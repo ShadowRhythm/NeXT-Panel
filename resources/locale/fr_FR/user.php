@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Client proxy performant pour Windows',
     'client_desc_shadowrocket' => 'Client proxy avancé pour iOS',
     'client_desc_quantumult_x' => 'Client proxy iOS classique et complet',
+    'client_desc_stash' => 'Client proxy iOS compatible avec les règles Clash',
+    'client_desc_loon' => 'Client proxy iOS avec prise en charge des règles et plugins',
     'expire_time' => 'Expire le',
     'cannot_upgrade_to_target_package' => 'Votre forfait actuel ne peut pas être mis à niveau vers ce forfait',
     'cycle_monthly' => 'Mensuel',

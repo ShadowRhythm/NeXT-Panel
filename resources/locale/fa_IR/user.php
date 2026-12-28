@@ -584,6 +584,8 @@ return [
     'client_desc_v2rayn' => 'کلاینت قدرتمند برای Windows',
     'client_desc_shadowrocket' => 'کلاینت پروکسی قدرتمند برای iOS',
     'client_desc_quantumult_x' => 'کلاینت پروکسی کلاسیک و قدرتمند برای iOS',
+    'client_desc_stash' => 'کلاینت پروکسی iOS سازگار با قوانین Clash',
+    'client_desc_loon' => 'کلاینت پروکسی iOS با پشتیبانی از قوانین و افزونه‌ها',
     'expire_time' => 'تاریخ انقضا',
     'cannot_upgrade_to_target_package' => 'بسته فعلی شما قابل ارتقا به این بسته نیست',
     'cycle_monthly' => 'ماهانه',

@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => '강력한 Windows 클라이언트',
     'client_desc_shadowrocket' => '강력한 iOS 프록시 클라이언트',
     'client_desc_quantumult_x' => '클래식하고 강력한 iOS 프록시 클라이언트',
+    'client_desc_stash' => 'Clash 규칙과 호환되는 iOS 프록시 클라이언트',
+    'client_desc_loon' => '규칙 및 플러그인을 지원하는 iOS 프록시 클라이언트',
     'expire_time' => '만료 시간',
     'cannot_upgrade_to_target_package' => '현재 요금제는 이 요금제로 업그레이드할 수 없습니다',
     'cycle_monthly' => '월간',

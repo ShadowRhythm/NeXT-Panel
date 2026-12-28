@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Klien proksi tangguh untuk Windows',
     'client_desc_shadowrocket' => 'Klien proksi tangguh untuk iOS',
     'client_desc_quantumult_x' => 'Klien proksi iOS klasik yang sangat lengkap',
+    'client_desc_stash' => 'Klien proksi iOS yang kompatibel dengan aturan Clash',
+    'client_desc_loon' => 'Klien proksi iOS dengan dukungan aturan dan plugin',
     'expire_time' => 'Kedaluwarsa pada',
     'cannot_upgrade_to_target_package' => 'Paket saat ini tidak dapat ditingkatkan ke paket tujuan ini',
     'cycle_monthly' => 'Bulanan',

@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => '功能强大的 Windows 客户端',
     'client_desc_shadowrocket' => '功能强大的 iOS 代理客户端',
     'client_desc_quantumult_x' => '经典且功能强大的 iOS 代理客户端',
+    'client_desc_stash' => '兼容 Clash 规则的 iOS 代理客户端',
+    'client_desc_loon' => '支持规则与插件的 iOS 代理客户端',
     'expire_time' => '到期时间',
     'cannot_upgrade_to_target_package' => '当前套餐不可折抵升级到该目标套餐',
     'cycle_monthly' => '月付',

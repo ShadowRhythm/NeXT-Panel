@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Ứng dụng mạnh mẽ cho Windows',
     'client_desc_shadowrocket' => 'Ứng dụng proxy mạnh mẽ cho iOS',
     'client_desc_quantumult_x' => 'Ứng dụng proxy iOS cổ điển và đầy đủ tính năng',
+    'client_desc_stash' => 'Ứng dụng proxy iOS tương thích quy tắc Clash',
+    'client_desc_loon' => 'Ứng dụng proxy iOS hỗ trợ quy tắc và plugin',
     'expire_time' => 'Hết hạn lúc',
     'cannot_upgrade_to_target_package' => 'Gói hiện tại không thể nâng cấp lên gói mục tiêu này',
     'cycle_monthly' => 'Hàng tháng',

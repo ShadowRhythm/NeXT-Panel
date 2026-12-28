@@ -36,7 +36,7 @@ final class SubController extends BaseController
         $err_msg = I18n::trans('user.invalid_sub_link');
         $subtype = $args['subtype'];
         $subtype_list = [
-            'json', 'clash', 'sip008', 'singbox', 'v2rayjson',
+            'json', 'clash', 'stash', 'loon', 'sip008', 'singbox', 'v2rayjson',
             'sip002', 'ss', 'v2ray', 'vless', 'trojan', 'qx',
             'hysteria2', 'hysteria', 'hy2', 'anytls',
         ];
@@ -76,7 +76,8 @@ final class SubController extends BaseController
         $sub_info = Subscribe::getContent($user, $subtype);
 
         $content_type = match ($subtype) {
-            'clash' => 'application/yaml',
+            'clash', 'stash' => 'application/yaml',
+            'loon' => 'text/plain; charset=utf-8',
             'json','sip008','singbox','v2rayjson' => 'application/json',
             default => 'text/plain',
         };
@@ -102,7 +103,7 @@ final class SubController extends BaseController
             );
         }
 
-        if ($subtype === 'clash') {
+        if (in_array($subtype, ['clash', 'stash', 'loon'], true)) {
             return $response->withHeader('Subscription-Userinfo', $sub_details)
                 ->withHeader('Content-Disposition', $sub_content_disposition)
                 ->withHeader('Profile-Update-Interval', $sub_profile_update_interval)

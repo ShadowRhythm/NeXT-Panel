@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Güçlü Windows istemcisi',
     'client_desc_shadowrocket' => 'Güçlü iOS proxy istemcisi',
     'client_desc_quantumult_x' => 'Klasik ve gelişmiş iOS proxy istemcisi',
+    'client_desc_stash' => 'Clash kurallarıyla uyumlu iOS proxy istemcisi',
+    'client_desc_loon' => 'Kural ve eklenti destekli iOS proxy istemcisi',
     'expire_time' => 'Bitiş Tarihi',
     'cannot_upgrade_to_target_package' => 'Mevcut paketiniz bu hedef pakete yükseltilemez',
     'cycle_monthly' => 'Aylık',

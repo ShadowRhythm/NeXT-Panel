@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'عميل بروكسي قوي لنظام Windows',
     'client_desc_shadowrocket' => 'عميل بروكسي قوي لنظام iOS',
     'client_desc_quantumult_x' => 'عميل بروكسي كلاسيكي وقوي لنظام iOS',
+    'client_desc_stash' => 'عميل بروكسي لنظام iOS متوافق مع قواعد Clash',
+    'client_desc_loon' => 'عميل بروكسي لنظام iOS يدعم القواعد والإضافات',
     'expire_time' => 'ينتهي في',
     'cannot_upgrade_to_target_package' => 'لا يمكن ترقية باقتك الحالية إلى هذه الباقة',
     'cycle_monthly' => 'شهري',

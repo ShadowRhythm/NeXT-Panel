@@ -215,6 +215,28 @@
           "storeUrl": "https://apps.apple.com/app/quantumult-x/id1443988620"
         }
       }
+    },
+    {
+      "name": "Stash",
+      "description": "兼容 Clash 规则的 iOS 代理客户端",
+      "format": "stash",
+      "importUrl": "stash://install-config?url={sub}/stash&name={name}",
+      "platforms": {
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/stash-rule-based-proxy/id1596063349"
+        }
+      }
+    },
+    {
+      "name": "Loon",
+      "description": "支持规则与插件的 iOS 代理客户端",
+      "format": "loon",
+      "importUrl": "loon://import?sub={sub}/loon",
+      "platforms": {
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/loon/id1373567447"
+        }
+      }
     }
   ],
   "icons": {

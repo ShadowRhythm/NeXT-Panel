@@ -22,6 +22,8 @@ final class ClientConfig
         'V2RayN' => 'user.client_desc_v2rayn',
         'Shadowrocket' => 'user.client_desc_shadowrocket',
         'Quantumult X' => 'user.client_desc_quantumult_x',
+        'Stash' => 'user.client_desc_stash',
+        'Loon' => 'user.client_desc_loon',
     ];
 
     private static ?array $config = null;

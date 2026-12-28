@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => '高機能な Windows 用クライアント',
     'client_desc_shadowrocket' => '高機能な iOS 用プロキシクライアント',
     'client_desc_quantumult_x' => '定番で高機能な iOS 用プロキシクライアント',
+    'client_desc_stash' => 'Clash ルール互換の iOS 用プロキシクライアント',
+    'client_desc_loon' => 'ルールとプラグイン対応の iOS 用プロキシクライアント',
     'expire_time' => '有効期限',
     'cannot_upgrade_to_target_package' => '現在のプランはこのプランへアップグレードできません',
     'cycle_monthly' => '月額',

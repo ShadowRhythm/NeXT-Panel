@@ -584,6 +584,8 @@ return [
     'client_desc_v2rayn' => 'Leistungsstarker Proxy-Client für Windows',
     'client_desc_shadowrocket' => 'Leistungsstarker Proxy-Client für iOS',
     'client_desc_quantumult_x' => 'Klassischer und leistungsstarker Proxy-Client für iOS',
+    'client_desc_stash' => 'Clash-kompatibler Proxy-Client für iOS',
+    'client_desc_loon' => 'Regelbasierter Proxy-Client mit Plugin-Unterstützung für iOS',
     'expire_time' => 'Läuft ab am',
     'cannot_upgrade_to_target_package' => 'Ihr aktuelles Paket kann nicht auf dieses Zielpaket hochgestuft werden',
     'cycle_monthly' => 'Monatlich',

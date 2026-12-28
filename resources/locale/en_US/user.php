@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Powerful proxy client for Windows',
     'client_desc_shadowrocket' => 'Powerful rule-based proxy client for iOS',
     'client_desc_quantumult_x' => 'Classic and feature-rich proxy client for iOS',
+    'client_desc_stash' => 'Clash-compatible rule-based proxy client for iOS',
+    'client_desc_loon' => 'Rule-based proxy client with plugin support for iOS',
     'expire_time' => 'Expires At',
     'cannot_upgrade_to_target_package' => 'Your current package cannot be upgraded to this target package',
     'cycle_monthly' => 'Monthly',

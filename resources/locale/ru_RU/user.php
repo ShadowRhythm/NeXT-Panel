@@ -583,6 +583,8 @@ return [
     'client_desc_v2rayn' => 'Мощный клиент для Windows',
     'client_desc_shadowrocket' => 'Мощный прокси-клиент для iOS',
     'client_desc_quantumult_x' => 'Классический и мощный прокси-клиент для iOS',
+    'client_desc_stash' => 'Прокси-клиент для iOS, совместимый с правилами Clash',
+    'client_desc_loon' => 'Прокси-клиент для iOS с поддержкой правил и плагинов',
     'expire_time' => 'Истекает',
     'cannot_upgrade_to_target_package' => 'Текущий тариф нельзя обновить до выбранного',
     'cycle_monthly' => 'Месяц',
