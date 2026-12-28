@@ -58,6 +58,7 @@ final class ClientConfig
                     'name' => $client['name'],
                     'description' => $description,
                     'format' => $client['format'],
+                    'githubUrl' => $data['githubUrl'] ?? $client['githubUrl'] ?? '',
                     'importUrl' => str_replace(
                         ['{sub}', '{name}', '{sub_base64}'],
                         [$sub, rawurlencode($name), base64_encode($subUrlForClient)],

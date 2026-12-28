@@ -4,6 +4,7 @@
       "name": "Clash Verge Rev",
       "description": "功能完善的图形化客户端",
       "format": "clash",
+      "githubUrl": "https://github.com/clash-verge-rev/clash-verge-rev",
       "importUrl": "clash://install-config?url={sub}/clash",
       "platforms": {
         "Windows": {
@@ -24,6 +25,7 @@
       "name": "Clash Nyanpasu",
       "description": "增强版 Clash 客户端",
       "format": "clash",
+      "githubUrl": "https://github.com/LibNyanpasu/clash-nyanpasu",
       "importUrl": "clash-nyanpasu://subscribe-remote-profile?url={sub}/clash&name={name}",
       "platforms": {
         "Windows": {
@@ -44,6 +46,7 @@
       "name": "FlClash",
       "description": "Flutter 开发的现代化客户端",
       "format": "clash",
+      "githubUrl": "https://github.com/concord-net/FlClash",
       "importUrl": "clash://install-config?url={sub}/clash",
       "platforms": {
         "Windows": {
@@ -69,6 +72,7 @@
       "name": "Hiddify",
       "description": "易用的多协议客户端",
       "format": "singbox",
+      "githubUrl": "https://github.com/hiddify/hiddify-app",
       "importUrl": "hiddify://import/{sub}/singbox#{name}",
       "platforms": {
         "Windows": {
@@ -93,6 +97,7 @@
       "name": "SFM",
       "description": "sing-box 官方 Mac 客户端",
       "format": "singbox",
+      "githubUrl": "https://github.com/SagerNet/sing-box",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
         "macOS": {
@@ -105,6 +110,7 @@
       "name": "SFA",
       "description": "sing-box 官方 Android 客户端",
       "format": "singbox",
+      "githubUrl": "https://github.com/SagerNet/sing-box",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
         "Android": {
@@ -117,6 +123,7 @@
       "name": "sing-box MT",
       "description": "sing-box 官方 iOS 客户端",
       "format": "singbox",
+      "githubUrl": "https://github.com/SagerNet/sing-box",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
         "iOS": {
@@ -128,6 +135,7 @@
       "name": "CMFA",
       "description": "支持分应用代理的 Android 客户端",
       "format": "clash",
+      "githubUrl": "https://github.com/MetaCubeX/ClashMetaForAndroid",
       "importUrl": "clash://install-config?url={sub}/clash&name={name}",
       "platforms": {
         "Android": {
@@ -140,6 +148,7 @@
       "name": "ClashMi",
       "description": "基于 Mihomo 内核的新客户端",
       "format": "clash",
+      "githubUrl": "https://github.com/KaringX/clashmi",
       "importUrl": "clash://install-config?url={sub}/clash&name={name}",
       "platforms": {
         "Windows": {
@@ -163,6 +172,7 @@
       "name": "V2RayNG",
       "description": "功能强大的 Android 客户端",
       "format": "v2ray",
+      "githubUrl": "https://github.com/2dust/v2rayNG",
       "importUrl": "v2rayng://install-config?url={sub}/v2ray#{name}",
       "platforms": {
         "Android": {
@@ -175,6 +185,7 @@
       "name": "V2RayN",
       "description": "功能强大的 Windows 客户端",
       "format": "v2ray",
+      "githubUrl": "https://github.com/2dust/v2rayN",
       "importUrl": "",
       "platforms": {
         "Windows": {

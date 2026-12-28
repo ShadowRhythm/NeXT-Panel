@@ -1708,6 +1708,36 @@
         return container;
     }
     
+    function createHeaderElement(client, isRecommended) {
+        const headerDiv = createElement('div', 'd-flex align-items-center justify-content-between gap-2 mb-1');
+        const titleGroup = createElement('div', 'd-flex align-items-center gap-2 min-w-0');
+        const title = createElement(
+            isRecommended ? 'h4' : 'h5',
+            isRecommended ? 'card-title mb-0 fw-bold' : 'mb-0 fw-bold',
+            client.name
+        );
+        titleGroup.appendChild(title);
+
+        if (client.githubUrl && /^https:\/\/github\.com\//.test(client.githubUrl)) {
+            const ghLink = createElement('a', 'text-secondary d-inline-flex align-items-center text-decoration-none');
+            ghLink.href = client.githubUrl;
+            ghLink.target = '_blank';
+            ghLink.rel = 'noopener noreferrer';
+            ghLink.title = 'GitHub';
+            ghLink.setAttribute('aria-label', client.name + ' GitHub');
+            ghLink.appendChild(createIcon('ti-brand-github fs-4'));
+            titleGroup.appendChild(ghLink);
+        }
+
+        headerDiv.appendChild(titleGroup);
+        if (client.format) {
+            const badge = createElement('span', 'badge bg-blue-lt text-uppercase flex-shrink-0', client.format);
+            headerDiv.appendChild(badge);
+        }
+
+        return headerDiv;
+    }
+
     function generateClientHtml(client, isRecommended) {
         const config = window.APP_CONFIG;
         
@@ -1717,7 +1747,7 @@
         }
         
         const subUrl = config.universalSubUrl + '/' + client.format;
-        const confUrl = client.format === 'qx' ? config.universalSubUrl + '/' + client.format + '?type=conf' : null;
+        const confUrl = config.universalSubUrl + '/' + client.format + '?type=conf' : null;
         const importUrl = client.importUrl;
         const urls = { downloadUrl, subUrl, confUrl, importUrl };
         
@@ -1727,14 +1757,7 @@
             const card = createElement('div', 'card shadow-sm');
             const cardBody = createElement('div', 'card-body p-3');
             
-            const headerDiv = createElement('div', 'd-flex align-items-center justify-content-between mb-1');
-            const title = createElement('h4', 'card-title mb-0 fw-bold', client.name);
-            headerDiv.appendChild(title);
-            if (client.format) {
-                const badge = createElement('span', 'badge bg-blue-lt text-uppercase', client.format);
-                headerDiv.appendChild(badge);
-            }
-            
+            const headerDiv = createHeaderElement(client, true);
             const desc = createElement('p', 'text-secondary small mb-2', client.description);
             const buttons = createActionButtons(client, urls, true);
             
@@ -1751,14 +1774,7 @@
         } else {
             const item = createElement('div', 'client-item p-3 border rounded mb-2');
             
-            const headerDiv = createElement('div', 'd-flex align-items-center justify-content-between mb-1');
-            const title = createElement('h5', 'mb-0 fw-bold', client.name);
-            headerDiv.appendChild(title);
-            if (client.format) {
-                const badge = createElement('span', 'badge bg-blue-lt text-uppercase', client.format);
-                headerDiv.appendChild(badge);
-            }
-            
+            const headerDiv = createHeaderElement(client, false);
             const desc = createElement('p', 'text-secondary small mb-2', client.description);
             const buttons = createActionButtons(client, urls, false);
             
