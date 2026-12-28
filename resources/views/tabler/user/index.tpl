@@ -107,24 +107,8 @@
     transition: filter 0.3s;
 }
 
-.spoiler:hover,
-.universal-sub-container:hover .spoiler {
+.spoiler:hover {
     filter: none;
-}
-
-.universal-sub-container {
-    background-color: var(--tblr-bg-forms);
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
-    min-width: 0;
-    direction: ltr;
-    text-align: left;
-    justify-content: flex-start;
-}
-
-.universal-sub-container::-webkit-scrollbar {
-    display: none;
 }
 
 #sub-qrcode-url {
@@ -530,30 +514,6 @@
                             <h3 class="card-title">{trans key='user.quick_setup'}</h3>
                         </div>
                         <div class="card-body">
-                            <div class="mb-4">
-                                <h4 class="mb-3">
-                                    <i class="ti ti-link"></i> {trans key='user.exclusive_sub_url'}
-                                </h4>
-                                <div class="input-group mb-2">
-                                    <div class="form-control d-flex align-items-center text-nowrap universal-sub-container" id="universal-sub-link" dir="ltr" style="user-select: all; cursor: text;">
-                                        {if isset($subUrlPrefix) && $subUrlToken !== ''}
-                                            <span>{$subUrlPrefix|escape}</span><span class="spoiler">{$subUrlToken|escape}</span>
-                                        {else}
-                                            <span>{$UniversalSub|escape}</span>
-                                        {/if}
-                                    </div>
-                                    <button class="btn btn-primary copy" data-clipboard-text="{$UniversalSub|escape}">
-                                        <i class="ti ti-copy"></i> {trans key='common.copy'}
-                                    </button>
-                                    <button class="btn btn-primary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}" data-title="{trans key='user.exclusive_sub_url'}" title="{trans key='user.scan_qrcode'}">
-                                        <i class="ti ti-qrcode"></i> <span class="d-none d-sm-inline">{trans key='common.qrcode'}</span>
-                                    </button>
-                                </div>
-                                <p class="text-muted mb-0">
-                                    <small>{trans key='user.sub_url_tip'}</small>
-                                </p>
-                            </div>
-
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 

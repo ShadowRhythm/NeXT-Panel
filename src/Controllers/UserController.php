@@ -185,9 +185,6 @@ final class UserController extends BaseController
         }
 
         $universalSub = Subscribe::getUniversalSubLink($this->user);
-        $subUrlParts = explode('/sub/', $universalSub, 2);
-        $subUrlPrefix = count($subUrlParts) === 2 ? $subUrlParts[0] . '/sub/' : $universalSub;
-        $subUrlToken = count($subUrlParts) === 2 ? $subUrlParts[1] : '';
         $r2Enabled = (bool) Config::obtain('enable_r2_client_download');
         $clientData = ClientConfig::getClients(
             $universalSub,
@@ -258,8 +255,6 @@ final class UserController extends BaseController
                 ->assign('monthly_traffic_unit', $monthly_traffic_unit)
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('UniversalSub', $universalSub)
-                ->assign('subUrlPrefix', $subUrlPrefix)
-                ->assign('subUrlToken', $subUrlToken)
                 ->assign('clientData', json_encode($clientData['clients']))
                 ->assign('platformIcons', json_encode($clientData['icons']))
                 ->assign('user_class', $this->user->class)
