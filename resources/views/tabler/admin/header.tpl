@@ -170,6 +170,10 @@
                                     <i class="ti ti-speakerphone"></i>&nbsp;
                                     公告
                                 </a>
+                                <a class="dropdown-item" href="/admin/mail">
+                                    <i class="ti ti-mail"></i>&nbsp;
+                                    群发邮件
+                                </a>
                                 <a class="dropdown-item" href="/admin/ticket">
                                     <i class="ti ti-messages"></i>&nbsp;
                                     工单
