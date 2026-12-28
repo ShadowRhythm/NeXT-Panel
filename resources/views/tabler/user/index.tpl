@@ -1747,7 +1747,7 @@
         }
         
         const subUrl = config.universalSubUrl + '/' + client.format;
-        const confUrl = config.universalSubUrl + '/' + client.format + '?type=conf' : null;
+        const confUrl = client.format === 'qx' ? config.universalSubUrl + '/' + client.format + '?type=conf' : null;
         const importUrl = client.importUrl;
         const urls = { downloadUrl, subUrl, confUrl, importUrl };
         
