@@ -42,10 +42,16 @@
 <body class="border-top-wide border-primary d-flex flex-column">
 <div class="page page-center">
     <div class="container-tight my-auto py-4">
+        <div class="text-center mb-4">
+            <a href="/" class="next-auth-brand">
+                <img src="/images/uim-logo-round_96x96.png" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
+                <span class="next-auth-brand-name">{$config['appName']|escape}</span>
+            </a>
+        </div>
         <div class="card card-md">
             <div class="card-body">
-                <h2 class="card-title text-center mb-4">{trans key='auth.mfa_title'}</h2>
-                <p>{trans key='auth.mfa_notice'}</p>
+                <h2 class="h2 text-center mb-2">{trans key='auth.mfa_title'}</h2>
+                <p class="text-secondary text-center small mb-0">{trans key='auth.mfa_notice'}</p>
                 {if $method['totp']}
                     <form id="totpForm" method="post" action="/auth/totp"
                           hx-post="/auth/totp" hx-swap="none" hx-vals="js:{
@@ -74,15 +80,16 @@
                                    class="position-absolute top-0 start-0 w-100 h-100 border-0 bg-transparent otp-real-input">
                         </div>
                         <div class="form-footer">
-                            <button type="submit" class="btn btn-primary w-100 mb-3">
+                            <button type="submit" class="btn btn-primary w-100{if $method['fido']} mb-2{/if}">
                                 {trans key='auth.btn_submit'}
                             </button>
                         </div>
                     </form>
                 {/if}
                 {if $method['fido']}
-                    <div class="{if ! $method['totp']}form-footer{/if}">
-                        <button type="button" class="btn btn-primary w-100" id="webauthnLogin">
+                    <div class="{if ! $method['totp']}form-footer mt-4{/if}">
+                        <button type="button" class="btn {if $method['totp']}btn-outline-secondary{else}btn-primary{/if} w-100" id="webauthnLogin">
+                            <i class="ti ti-key icon me-1"></i>
                             {trans key='auth.btn_fido_verify'}
                         </button>
                     </div>

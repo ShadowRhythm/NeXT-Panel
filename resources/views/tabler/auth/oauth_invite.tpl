@@ -4,25 +4,36 @@
 <div class="page page-center">
     <div class="container-tight my-auto py-4">
         <div class="text-center mb-4">
-            <a href="#" class="navbar-brand navbar-brand-autodark">
-                <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
+            <a href="/" class="next-auth-brand">
+                <img src="/images/uim-logo-round_96x96.png" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
+                <span class="next-auth-brand-name">{$config['appName']|escape}</span>
             </a>
         </div>
         <div class="card card-md">
             <div class="card-body">
-                <h2 class="card-title text-center mb-3">{trans key='auth.oauth_invite_title'}</h2>
-                <p class="text-secondary text-center mb-3">
+                <h2 class="h2 text-center mb-2">{trans key='auth.oauth_invite_title'}</h2>
+                <p class="text-secondary text-center small mb-4">
                     {trans key='auth.oauth_invite_desc' email=$oauth_email|escape}
                 </p>
                 <div class="mb-3">
                     <label class="form-label">{trans key='auth.email'}</label>
-                    <input type="email" class="form-control" value="{$oauth_email|escape}" disabled>
+                    <div class="input-icon">
+                        <span class="input-icon-addon">
+                            <i class="ti ti-mail icon"></i>
+                        </span>
+                        <input type="email" class="form-control" value="{$oauth_email|escape}" disabled>
+                    </div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">{trans key='auth.invite_code_required'}</label>
-                    <input id="invite_code" type="text" class="form-control"
-                           placeholder="{trans key='auth.invite_code_required'}"
-                           value="{$invite_code|escape}">
+                    <label class="form-label" for="invite_code">{trans key='auth.invite_code_required'}</label>
+                    <div class="input-icon">
+                        <span class="input-icon-addon">
+                            <i class="ti ti-ticket icon"></i>
+                        </span>
+                        <input id="invite_code" type="text" class="form-control"
+                               placeholder="{trans key='auth.invite_code_required'}"
+                               value="{$invite_code|escape}">
+                    </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-check">

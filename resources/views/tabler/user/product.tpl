@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -181,7 +181,7 @@
                                                 <div class="card card-md">
                                                     <div class="card-body text-center">
                                                         <div id="product-{$bandwidth->id}-name"
-                                                             class="text-uppercase text-secondary font-weight-medium">
+                                                             class="text-uppercase text-secondary fw-medium">
                                                             {$bandwidth->name}</div>
                                                         <div id="product-{$bandwidth->id}-price"
                                                              class="display-6 my-3">
@@ -228,7 +228,7 @@
                                                 <div class="card card-md">
                                                     <div class="card-body text-center">
                                                         <div id="product-{$time->id}-name"
-                                                             class="text-uppercase text-secondary font-weight-medium">
+                                                             class="text-uppercase text-secondary fw-medium">
                                                             {$time->name}
                                                         </div>
                                                         <div id="product-{$time->id}-price"

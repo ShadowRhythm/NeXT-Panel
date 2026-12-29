@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -31,32 +31,25 @@
                         {if count($tickets) !== 0}
                             {foreach $tickets as $ticket}
                             <div class="col-md-4 col-sm-12">
-                                <div class="card">
-                                    <div class="card-body">
-                                        <div class="card-stamp">
+                                <div class="card next-kpi-card">
+                                    <div class="card-body d-flex flex-column">
+                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                            <span class="text-secondary fw-semibold tabular-nums">#{$ticket->id}</span>
                                             {if $ticket->status !== 'closed'}
-                                            <div class="card-stamp-icon bg-yellow">
-                                                <i class="ti ti-clock"></i>
-                                            </div>
+                                                <span class="badge bg-yellow-lt">{$ticket->status|escape}</span>
                                             {else}
-                                            <div class="card-stamp-icon bg-green">
-                                                <i class="ti ti-check"></i>
-                                            </div>
+                                                <span class="badge bg-green-lt">{$ticket->status|escape}</span>
                                             {/if}
                                         </div>
-                                        <h3 class="card-title" style="font-size: 20px;">
-                                            #{$ticket->id}
-                                        </h3>
-                                        <p class="text-secondary text-truncate" style="height: 100px;">
+                                        <h3 class="card-title mb-2 text-truncate" title="{$ticket->title|escape}">
                                             {$ticket->title|escape}
-                                        </p>
+                                        </h3>
                                     </div>
                                     <div class="card-footer">
-                                        <div class="d-flex">
-                                            <span class="status status-grey">{$ticket->status|escape}</span>
-                                            <span class="status status-grey">{$ticket->type|escape}</span>
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <span class="badge bg-azure-lt">{$ticket->type|escape}</span>
                                             <a href="/user/ticket/{$ticket->id}/view"
-                                               class="btn btn-primary ms-auto">{trans key='user.view'}</a>
+                                               class="btn btn-sm btn-primary ms-auto">{trans key='user.view'}</a>
                                         </div>
                                     </div>
                                 </div>

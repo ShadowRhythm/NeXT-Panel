@@ -4,14 +4,15 @@
 <div class="page page-center">
     <div class="container-tight my-auto py-4">
         <div class="text-center mb-4">
-            <a href="#" class="navbar-brand navbar-brand-autodark">
-                <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
+            <a href="/" class="next-auth-brand">
+                <img src="/images/uim-logo-round_96x96.png" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
+                <span class="next-auth-brand-name">{$config['appName']|escape}</span>
             </a>
         </div>
         <div class="card card-md">
             {if $public_setting['reg_mode'] !== 'close'}
                 <div class="card-body">
-                    <h2 class="card-title text-center mb-4">{trans key='auth.register_title'}</h2>
+                    <h2 class="h2 text-center mb-4">{trans key='auth.register_title'}</h2>
                     <div class="mb-3">
                         <input id="name" type="text" class="form-control" placeholder="{trans key='auth.nickname'}">
                     </div>

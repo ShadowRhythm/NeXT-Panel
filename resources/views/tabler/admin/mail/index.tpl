@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -203,7 +203,7 @@
                     <div><strong>筛选：</strong><span id="confirm-filter"></span></div>
                     <div><strong>预计发送：</strong><span id="confirm-count" class="text-primary fw-bold"></span> 人</div>
                 </div>
-                <div class="text-muted small">确认后将写入异步邮件队列，由后台定时任务自动发出。</div>
+                <div class="text-secondary small">确认后将写入异步邮件队列，由后台定时任务自动发出。</div>
             </div>
             <div class="modal-footer">
                 <div class="w-100">

@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -19,42 +19,54 @@
         <div class="container-xl">
             <div class="row row-deck row-cards">
                 <div class="col-sm-6 col-lg-3">
-                    <div class="card">
+                    <div class="card next-kpi-card">
                         <div class="card-body">
-                            <div class="d-flex align-items-center">
-                                <div class="subheader">{trans key='user.account_email'}</div>
+                            <div class="next-kpi-header">
+                                <div class="next-kpi-label">{trans key='user.account_email'}</div>
+                                <span class="next-kpi-icon bg-primary-lt text-primary">
+                                    <i class="ti ti-mail icon"></i>
+                                </span>
                             </div>
-                            <div class="h1 mb-3">{$user->email|escape}</div>
+                            <div class="h3 mb-0 text-truncate" title="{$user->email|escape}">{$user->email|escape}</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
-                    <div class="card">
+                    <div class="card next-kpi-card">
                         <div class="card-body">
-                            <div class="d-flex align-items-center">
-                                <div class="subheader">{trans key='user.account_username'}</div>
+                            <div class="next-kpi-header">
+                                <div class="next-kpi-label">{trans key='user.account_username'}</div>
+                                <span class="next-kpi-icon bg-azure-lt text-azure">
+                                    <i class="ti ti-user icon"></i>
+                                </span>
                             </div>
-                            <div class="h1 mb-3">{$user->user_name|escape}</div>
+                            <div class="h3 mb-0 text-truncate" title="{$user->user_name|escape}">{$user->user_name|escape}</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
-                    <div class="card">
+                    <div class="card next-kpi-card">
                         <div class="card-body">
-                            <div class="d-flex align-items-center">
-                                <div class="subheader">{trans key='user.registration_time'}</div>
+                            <div class="next-kpi-header">
+                                <div class="next-kpi-label">{trans key='user.registration_time'}</div>
+                                <span class="next-kpi-icon bg-yellow-lt text-yellow">
+                                    <i class="ti ti-calendar icon"></i>
+                                </span>
                             </div>
-                            <div class="h1 mb-3">{$user->reg_date}</div>
+                            <div class="h3 mb-0 tabular-nums">{$user->reg_date}</div>
                         </div>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
-                    <div class="card">
+                    <div class="card next-kpi-card">
                         <div class="card-body">
-                            <div class="d-flex align-items-center">
-                                <div class="subheader">{trans key='user.total_traffic_used'}</div>
+                            <div class="next-kpi-header">
+                                <div class="next-kpi-label">{trans key='user.total_traffic_used'}</div>
+                                <span class="next-kpi-icon bg-green-lt text-green">
+                                    <i class="ti ti-chart-area-line icon"></i>
+                                </span>
                             </div>
-                            <div class="h1 mb-3">{$user->totalTraffic()}</div>
+                            <div class="next-kpi-value">{$user->totalTraffic()}</div>
                         </div>
                     </div>
                 </div>

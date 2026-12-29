@@ -14,12 +14,12 @@
             {/foreach}
         ],
         initComplete: function () {
-            $('div.dt-length').parent().parent().removeClass('mt-2').addClass('row px-3 py-3')
+            $('div.dt-length').parent().parent().removeClass('mt-2').addClass('row mx-0 align-items-center g-2 px-3 py-2 next-dt-toolbar')
             $('div.dt-scroll').parent().parent().removeClass('mt-2')
-            $('div.dt-info').parent().parent().removeClass('mt-2').addClass('row card-footer')
+            $('div.dt-info').parent().parent().removeClass('mt-2').addClass('row mx-0 g-2 align-items-center justify-content-center justify-content-sm-between card-footer')
             $('div.dt-length').parent().removeClass('col-md-auto me-auto').addClass('col-auto')
-            $('div.dt-search').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-auto')
-            $('div.dt-info').parent().removeClass('col-md-auto me-auto').addClass('col')
+            $('div.dt-search').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-auto ms-sm-auto')
+            $('div.dt-info').parent().removeClass('col-md-auto me-auto').addClass('col-auto')
             $('div.dt-paging').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-auto')
             $('div.dt-scroll-body').css('border-bottom-style', 'none')
         },

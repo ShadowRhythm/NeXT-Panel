@@ -4,642 +4,600 @@
 <script src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none text-white">
-            <div class="row align-items-center">
+    <div class="page-header d-print-none">
+        <div class="container-xl">
+            <div class="row g-2 align-items-center">
                 <div class="col">
                     <h2 class="page-title">
                         <span class="home-title">{trans key='user.edit_title'}</span>
                     </h2>
-                    <div class="page-pretitle my-3">
+                    <div class="page-pretitle">
                         <span class="home-subtitle">{trans key='user.edit_subtitle'}</span>
                     </div>
+                </div>
+                <div class="col-auto ms-auto d-print-none">
+                    <nav class="nav nav-pills gap-1 flex-wrap" aria-label="{trans key='user.edit_title'}">
+                        <a href="#personal_information" class="nav-link py-1 px-2 active js-edit-anchor">
+                            <i class="ti ti-user icon me-1"></i>{trans key='user.tab_profile'}
+                        </a>
+                        <a href="#login_security" class="nav-link py-1 px-2 js-edit-anchor">
+                            <i class="ti ti-shield-lock icon me-1"></i>{trans key='user.tab_security'}
+                        </a>
+                        <a href="#use_safety" class="nav-link py-1 px-2 js-edit-anchor">
+                            <i class="ti ti-brand-telegram icon me-1"></i>{trans key='user.tab_connectivity'}
+                        </a>
+                        <a href="#other_settings" class="nav-link py-1 px-2 js-edit-anchor">
+                            <i class="ti ti-settings icon me-1"></i>{trans key='user.tab_preferences'}
+                        </a>
+                    </nav>
                 </div>
             </div>
         </div>
     </div>
     <div class="page-body">
         <div class="container-xl">
-            <div class="row row-deck row-cards">
-                <div class="col-12">
+            {capture assign='unnamed_device'}{trans key='user.unnamed_device'}{/capture}
+            {capture assign='never_used'}{trans key='user.never_used'}{/capture}
+            <div class="row g-3 align-items-start edit-masonry">
+                <!-- Column 1: Profile, IM & OAuth -->
+                <div class="col-12 col-md-6 col-lg-4 d-flex flex-column gap-3">
+                    <section id="personal_information" class="d-flex flex-column gap-3 edit-section">
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-1">{trans key='user.login_email'}</h3>
+                                <p class="text-secondary small mb-3">{trans key='user.current_email' email="<code id='email'>{$user->email|escape}</code>"}</p>
+                                <div class="mb-3">
+                                    <div class="input-icon">
+                                        <span class="input-icon-addon">
+                                            <i class="ti ti-mail icon"></i>
+                                        </span>
+                                        <input id="new-email" type="email" class="form-control"
+                                               placeholder="{trans key='user.new_email'}"
+                                               {if ! $config['enable_change_email']}disabled=""{/if}>
+                                    </div>
+                                </div>
+                                {if $public_setting['reg_email_verify'] && $config['enable_change_email']}
+                                <div class="mb-3">
+                                    <div class="input-icon">
+                                        <span class="input-icon-addon">
+                                            <i class="ti ti-shield-check icon"></i>
+                                        </span>
+                                        <input id="email-code" type="text" class="form-control"
+                                               placeholder="{trans key='user.verification_code'}">
+                                    </div>
+                                </div>
+                                {/if}
+                                <div class="d-flex align-items-center gap-2">
+                                    {if $public_setting['reg_email_verify'] && $config['enable_change_email']}
+                                    <button class="btn btn-outline-secondary"
+                                            hx-post="/user/edit/send" hx-swap="none"
+                                            hx-vals='js:{ email: document.getElementById("new-email").value }'>
+                                        {trans key='user.get_code'}
+                                    </button>
+                                    <button class="btn btn-primary ms-auto"
+                                            hx-post="/user/edit/email" hx-swap="none"
+                                            hx-vals='js:{
+                                                newemail: document.getElementById("new-email").value,
+                                                emailcode: document.getElementById("email-code").value
+                                            }'>
+                                        {trans key='user.modify'}
+                                    </button>
+                                    {elseif $config['enable_change_email']}
+                                    <button class="btn btn-primary w-100"
+                                            hx-post="/user/edit/email" hx-swap="none"
+                                            hx-vals='js:{ newemail: document.getElementById("new-email").value }'>
+                                        {trans key='user.modify'}
+                                    </button>
+                                    {else}
+                                    <button class="btn btn-primary w-100" disabled>
+                                        {trans key='user.not_allowed_to_modify'}
+                                    </button>
+                                    {/if}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-1">{trans key='user.username'}</h3>
+                                <p class="text-secondary small mb-3">{trans key='user.current_username' username="<code id='username'>{$user->user_name|escape}</code>"}</p>
+                                <div class="mb-3">
+                                    <div class="input-icon">
+                                        <span class="input-icon-addon">
+                                            <i class="ti ti-user icon"></i>
+                                        </span>
+                                        <input id="new-username" type="text" class="form-control"
+                                               placeholder="{trans key='user.new_username'}" autocomplete="off">
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary w-100"
+                                        hx-post="/user/edit/username" hx-swap="none"
+                                        hx-vals='js:{ newusername: document.getElementById("new-username").value }'>
+                                    {trans key='user.modify'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-3">{trans key='user.im_bind'}</h3>
+                                <div class="mb-3">
+                                    <select id="imtype" class="form-select"
+                                            {if $user->im_type !== 0 && $user->im_value !== ''}disabled=""{/if}>
+                                        <option value="0" {if $user->im_type === 0}selected{/if}>
+                                            {trans key='user.im_not_bound'}
+                                        </option>
+                                        <option value="1" {if $user->im_type === 1}selected{/if}>
+                                            Slack
+                                        </option>
+                                        <option value="2" {if $user->im_type === 2}selected{/if}>
+                                            Discord
+                                        </option>
+                                        <option value="4" {if $user->im_type === 4}selected{/if}>
+                                            Telegram
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="input-icon">
+                                    <span class="input-icon-addon">
+                                        <i class="ti ti-id icon"></i>
+                                    </span>
+                                    <input id="imvalue" type="text" class="form-control"
+                                           value="{$user->im_value|escape}" disabled>
+                                </div>
+                                <div id="oauth-provider" class="edit-oauth-slot"></div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-1">{trans key='user.im_unbind'}</h3>
+                                {if $user->im_type === 0}
+                                <p class="text-secondary small mb-0">{trans key='user.im_no_service_bound'}</p>
+                                {else}
+                                <p class="text-secondary small mb-3">
+                                    {trans key='user.im_current_bound' service=$user->imType()}
+                                    <br>
+                                    {trans key='user.im_account_id' id="<code>{$user->im_value|escape}</code>"}
+                                </p>
+                                <div class="d-flex">
+                                    <button class="btn btn-red ms-auto"
+                                            hx-post="/user/edit/unbind_im" hx-swap="none">
+                                        {trans key='user.unbind'}
+                                    </button>
+                                </div>
+                                {/if}
+                            </div>
+                        </div>
+                    </section>
+
                     <div class="card">
-                        <ul class="nav nav-tabs nav-fill" data-bs-toggle="tabs" role="tablist">
-                            <li class="nav-item" role="presentation">
-                                <a href="#personal_information" class="nav-link active" data-bs-toggle="tab"
-                                   aria-selected="true" role="tab">
-                                    <i class="ti ti-chart-candle icon"></i>&nbsp;
-                                    {trans key='user.tab_profile'}
-                                </a>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <a href="#login_security" class="nav-link" data-bs-toggle="tab" aria-selected="true"
-                                   role="tab">
-                                    <i class="ti ti-shield-lock icon"></i>&nbsp;
-                                    {trans key='user.tab_security'}
-                                </a>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <a href="#use_safety" class="nav-link" data-bs-toggle="tab" aria-selected="false"
-                                   tabindex="-1" role="tab">
-                                    <i class="ti ti-brand-telegram icon"></i>&nbsp;
-                                    {trans key='user.tab_connectivity'}
-                                </a>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <a href="#other_settings" class="nav-link" data-bs-toggle="tab" aria-selected="false"
-                                   tabindex="-1" role="tab">
-                                    <i class="ti ti-settings icon"></i>&nbsp;
-                                    {trans key='user.tab_preferences'}
-                                </a>
-                            </li>
-                        </ul>
                         <div class="card-body">
-                            <div class="tab-content">
-                                <div class="tab-pane active show" id="personal_information" role="tabpanel">
-                                    <div class="row row-deck row-cards">
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.login_email'}</h3>
-                                                    <p>{trans key='user.current_email' email="<code id='email'>{$user->email|escape}</code>"}</p>
-                                                    <div class="mb-3">
-                                                        <input id="new-email" type="email" class="form-control"
-                                                               placeholder="{trans key='user.new_email'}"
-                                                               {if ! $config['enable_change_email']}disabled=""{/if}>
-                                                    </div>
-                                                    {if $public_setting['reg_email_verify'] && $config['enable_change_email']}
-                                                    <div class="mb-3">
-                                                        <input id="email-code" type="text" class="form-control"
-                                                               placeholder="{trans key='user.verification_code'}">
-                                                    </div>
+                            <h3 class="card-title mb-1">{trans key='auth.oauth_accounts_title'}</h3>
+                            <p class="text-secondary small mb-3">{trans key='auth.oauth_accounts_desc'}</p>
+                            {if ! empty($oauth_error)}
+                                <div class="alert alert-danger mb-3" role="alert">{$oauth_error|escape}</div>
+                            {/if}
+                            {if ! empty($oauth_msg)}
+                                <div class="alert alert-success mb-3" role="alert">{$oauth_msg|escape}</div>
+                            {/if}
+                            <div class="d-flex flex-column gap-2">
+                                {if ! empty($public_setting['enable_google_oauth']) || ! empty($user->google_id)}
+                                    <div class="border rounded-2 p-3 d-flex align-items-center justify-content-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold d-flex align-items-center gap-1">
+                                                <i class="ti ti-brand-google icon"></i> Google
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap mt-1 text-secondary small">
+                                                {if ! empty($user->google_id)}
+                                                    <span class="badge bg-green-lt">{trans key='auth.oauth_bound'}</span>
+                                                    {if ! empty($user->google_label)}
+                                                        <span class="text-truncate">{$user->google_label|escape}</span>
                                                     {/if}
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        {if $public_setting['reg_email_verify'] && $config['enable_change_email']}
-                                                        <button class="btn btn-link"
-                                                                hx-post="/user/edit/send" hx-swap="none"
-                                                                hx-vals='js:{ email: document.getElementById("new-email").value }'>
-                                                            {trans key='user.get_code'}
-                                                        </button>
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/email" hx-swap="none"
-                                                                hx-vals='js:{
-                                                                    newemail: document.getElementById("new-email").value,
-                                                                    emailcode: document.getElementById("email-code").value
-                                                                }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                        {elseif $config['enable_change_email']}
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/email" hx-swap="none"
-                                                                hx-vals='js:{ newemail: document.getElementById("new-email").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                        {else}
-                                                        <button class="btn btn-primary ms-auto"
-                                                                disabled>{trans key='user.not_allowed_to_modify'}
-                                                        </button>
-                                                        {/if}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.username'}</h3>
-                                                    <p>{trans key='user.current_username' username="<code id='username'>{$user->user_name|escape}</code>"}</p>
-                                                    <div class="mb-3">
-                                                        <input id="new-username" type="text" class="form-control"
-                                                               placeholder="{trans key='user.new_username'}" autocomplete="off">
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                           hx-post="/user/edit/username" hx-swap="none"
-                                                           hx-vals='js:{ newusername: document.getElementById("new-username").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.im_bind'}</h3>
-                                                    <div class="mb-3">
-                                                        <select id="imtype" class="form-select"
-                                                                {if $user->im_type !== 0 && $user->im_value !== ''}disabled=""{/if}>
-                                                            <option value="0" {if $user->im_type === 0}selected{/if}>
-                                                                {trans key='user.im_not_bound'}
-                                                            </option>
-                                                            <option value="1" {if $user->im_type === 1}selected{/if}>
-                                                                Slack
-                                                            </option>
-                                                            <option value="2" {if $user->im_type === 2}selected{/if}>
-                                                                Discord
-                                                            </option>
-                                                            <option value="4" {if $user->im_type === 4}selected{/if}>
-                                                                Telegram
-                                                            </option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <input id="imvalue" type="text" class="form-control"
-                                                               value="{$user->im_value|escape}" disabled>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div id="oauth-provider"></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.im_unbind'}</h3>
-                                                    {if $user->im_type === 0}
-                                                    <p>{trans key='user.im_no_service_bound'}</p>
-                                                    {else}
-                                                    <p>
-                                                        {trans key='user.im_current_bound' service=$user->imType()}
-                                                        <br>
-                                                        {trans key='user.im_account_id' id="<code>{$user->im_value|escape}</code>"}
-                                                    </p>
-                                                    {/if}
-                                                </div>
-                                                {if $user->im_type !== 0}
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-red ms-auto"
-                                                                hx-post="/user/edit/unbind_im" hx-swap="none">
-                                                            {trans key='user.unbind'}
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                {else}
+                                                    <span class="badge bg-secondary-lt">{trans key='auth.oauth_not_bound'}</span>
                                                 {/if}
                                             </div>
                                         </div>
+                                        <div class="flex-shrink-0">
+                                            {if ! empty($user->google_id)}
+                                                <button class="btn btn-outline-danger btn-sm"
+                                                        hx-post="/user/edit/unbind_oauth"
+                                                        hx-swap="none"
+                                                        hx-vals='js:{ provider: "google" }'>
+                                                    {trans key='user.unbind'}
+                                                </button>
+                                            {elseif ! empty($public_setting['enable_google_oauth'])}
+                                                <a href="/oauth/google" class="btn btn-primary btn-sm">
+                                                    {trans key='auth.oauth_bind'}
+                                                </a>
+                                            {/if}
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="tab-pane" id="login_security" role="tabpanel">
-                                    <div class="row row-deck row-cards">
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.change_password'}</h3>
-                                                    <div class="mb-3">
-                                                        <form>
-                                                            <input id="password" type="password" class="form-control"
-                                                                   placeholder="{trans key='user.current_password'}" autocomplete="off">
-                                                        </form>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <form>
-                                                            <input id="new_password" type="password"
-                                                                   class="form-control" placeholder="{trans key='user.enter_new_password'}"
-                                                                   autocomplete="off">
-                                                        </form>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <form>
-                                                            <input id="confirm_new_password" type="password"
-                                                                   class="form-control" placeholder="{trans key='user.reenter_new_password'}"
-                                                                   autocomplete="off">
-                                                        </form>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/password" hx-swap="none"
-                                                                hx-vals='js:{
-                                                                    new_password: document.getElementById("new_password").value,
-                                                                    confirm_new_password: document.getElementById("confirm_new_password").value,
-                                                                    password: document.getElementById("password").value
-                                                                }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                {/if}
+                                {if ! empty($public_setting['enable_github_oauth']) || ! empty($user->github_id)}
+                                    <div class="border rounded-2 p-3 d-flex align-items-center justify-content-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold d-flex align-items-center gap-1">
+                                                <i class="ti ti-brand-github icon"></i> GitHub
                                             </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">TOTP
-                                                        {if $totpDevices}
-                                                            <span class="badge bg-green text-green-fg">{trans key='common.enabled'}</span>
-                                                        {else}
-                                                            <span class="badge bg-red text-red-fg">{trans key='common.disabled'}</span>
-                                                        {/if}
-                                                    </h3>
-                                                    <p class="card-subtitle">{trans key='user.totp_desc'}</p>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        {if $totpDevices}
-                                                            <button class="btn btn-red ms-auto"
-                                                                    hx-delete="/user/totp"
-                                                                    hx-confirm="{trans key='user.confirm_disable_totp'}"
-                                                                    hx-swap="none">
-                                                                {trans key='user.disable'}
-                                                            </button>
-                                                        {else}
-                                                            <button class="btn btn-primary ms-auto" id="enableTotp">
-                                                                {trans key='user.enable'}
-                                                            </button>
-                                                        {/if}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-12">
-                                            {capture assign='unnamed_device'}{trans key='user.unnamed_device'}{/capture}
-                                            {capture assign='never_used'}{trans key='user.never_used'}{/capture}
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">Passkey</h3>
-                                                    <p class="card-subtitle">{trans key='user.passkey_desc'}</p>
-                                                    <div class="row row-cols-1 row-cols-md-4 g-4">
-                                                        {foreach $webauthnDevices as $device}
-                                                            <div class="col">
-                                                                <div class="card">
-                                                                    <div class="card-body">
-                                                                        <h5 class="card-title">{$device->name|default:$unnamed_device|escape}</h5>
-                                                                        <p class="card-text">
-                                                                            {trans key='user.added_at' time=$device->created_at}</p>
-                                                                        <p class="card-text">
-                                                                            {trans key='user.last_used_at' time=($device->used_at|default:$never_used)}</p>
-                                                                        <button class="btn btn-danger"
-                                                                                hx-delete="/user/webauthn/{$device->id}"
-                                                                                hx-swap="none"
-                                                                                hx-confirm="{trans key='user.confirm_delete_device'}"
-                                                                        >{trans key='common.delete'}
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        {/foreach}
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto" id="webauthnReg">
-                                                            {trans key='user.register_passkey_device'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-12">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='auth.oauth_accounts_title'}</h3>
-                                                    <p class="card-subtitle">{trans key='auth.oauth_accounts_desc'}</p>
-                                                    {if ! empty($oauth_error)}
-                                                        <div class="alert alert-danger mb-3" role="alert">{$oauth_error|escape}</div>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap mt-1 text-secondary small">
+                                                {if ! empty($user->github_id)}
+                                                    <span class="badge bg-green-lt">{trans key='auth.oauth_bound'}</span>
+                                                    {if ! empty($user->github_label)}
+                                                        <span class="text-truncate">{$user->github_label|escape}</span>
                                                     {/if}
-                                                    {if ! empty($oauth_msg)}
-                                                        <div class="alert alert-success mb-3" role="alert">{$oauth_msg|escape}</div>
-                                                    {/if}
-                                                    <div class="row g-3">
-                                                        {if ! empty($public_setting['enable_google_oauth']) || ! empty($user->google_id)}
-                                                            <div class="col-sm-12 col-md-6">
-                                                                <div class="border rounded p-3 d-flex align-items-center justify-content-between">
-                                                                    <div>
-                                                                        <div class="fw-bold">
-                                                                            <i class="ti ti-brand-google icon me-1"></i> Google
-                                                                        </div>
-                                                                        <div class="d-flex align-items-center gap-2 flex-wrap mt-1 text-secondary small">
-                                                                            {if ! empty($user->google_id)}
-                                                                                <span class="badge bg-green-lt">{trans key='auth.oauth_bound'}</span>
-                                                                                {if ! empty($user->google_label)}
-                                                                                    <span>{$user->google_label|escape}</span>
-                                                                                {/if}
-                                                                            {else}
-                                                                                <span class="badge bg-secondary-lt">{trans key='auth.oauth_not_bound'}</span>
-                                                                            {/if}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        {if ! empty($user->google_id)}
-                                                                            <button class="btn btn-danger btn-sm"
-                                                                                    hx-post="/user/edit/unbind_oauth"
-                                                                                    hx-swap="none"
-                                                                                    hx-vals='js:{ provider: "google" }'>
-                                                                                {trans key='user.unbind'}
-                                                                            </button>
-                                                                        {elseif ! empty($public_setting['enable_google_oauth'])}
-                                                                            <a href="/oauth/google" class="btn btn-primary btn-sm">
-                                                                                {trans key='auth.oauth_bind'}
-                                                                            </a>
-                                                                        {/if}
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        {/if}
-                                                        {if ! empty($public_setting['enable_github_oauth']) || ! empty($user->github_id)}
-                                                            <div class="col-sm-12 col-md-6">
-                                                                <div class="border rounded p-3 d-flex align-items-center justify-content-between">
-                                                                    <div>
-                                                                        <div class="fw-bold">
-                                                                            <i class="ti ti-brand-github icon me-1"></i> GitHub
-                                                                        </div>
-                                                                        <div class="d-flex align-items-center gap-2 flex-wrap mt-1 text-secondary small">
-                                                                            {if ! empty($user->github_id)}
-                                                                                <span class="badge bg-green-lt">{trans key='auth.oauth_bound'}</span>
-                                                                                {if ! empty($user->github_label)}
-                                                                                    <span>{$user->github_label|escape}</span>
-                                                                                {/if}
-                                                                            {else}
-                                                                                <span class="badge bg-secondary-lt">{trans key='auth.oauth_not_bound'}</span>
-                                                                            {/if}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        {if ! empty($user->github_id)}
-                                                                            <button class="btn btn-danger btn-sm"
-                                                                                    hx-post="/user/edit/unbind_oauth"
-                                                                                    hx-swap="none"
-                                                                                    hx-vals='js:{ provider: "github" }'>
-                                                                                {trans key='user.unbind'}
-                                                                            </button>
-                                                                        {elseif ! empty($public_setting['enable_github_oauth'])}
-                                                                            <a href="/oauth/github" class="btn btn-primary btn-sm">
-                                                                                {trans key='auth.oauth_bind'}
-                                                                            </a>
-                                                                        {/if}
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        {/if}
-                                                    </div>
-                                                </div>
+                                                {else}
+                                                    <span class="badge bg-secondary-lt">{trans key='auth.oauth_not_bound'}</span>
+                                                {/if}
                                             </div>
                                         </div>
-                                        <div class="col-sm-12 col-md-12">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">FIDO
-                                                        {if $fidoDevices}
-                                                            <span class="badge bg-green text-green-fg">{trans key='common.enabled'}</span>
-                                                        {else}
-                                                            <span class="badge bg-red text-red-fg">{trans key='common.disabled'}</span>
-                                                        {/if}
-                                                    </h3>
-                                                    <p class="card-subtitle">{trans key='user.fido_desc'}</p>
-                                                    {if $fidoDevices}
-                                                        <div class="row row-cols-1 row-cols-md-4 g-4">
-                                                            {foreach $fidoDevices as $device}
-                                                                <div class="col">
-                                                                    <div class="card">
-                                                                        <div class="card-body">
-                                                                            <h5 class="card-title">{$device->name|default:$unnamed_device|escape}</h5>
-                                                                            <p class="card-text">
-                                                                                {trans key='user.added_at' time=$device->created_at}</p>
-                                                                            <p class="card-text">
-                                                                                {trans key='user.last_used_at' time=($device->used_at|default:$never_used)}</p>
-                                                                            <button class="btn btn-danger"
-                                                                                    hx-delete="/user/fido/{$device->id}"
-                                                                                    hx-swap="none"
-                                                                                    hx-confirm="{trans key='user.confirm_delete_device'}"
-                                                                            >{trans key='common.delete'}
-                                                                            </button>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            {/foreach}
-                                                        </div>
-                                                    {/if}
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto" id="fidoReg">
-                                                            {trans key='user.register_fido_device'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                        <div class="flex-shrink-0">
+                                            {if ! empty($user->github_id)}
+                                                <button class="btn btn-outline-danger btn-sm"
+                                                        hx-post="/user/edit/unbind_oauth"
+                                                        hx-swap="none"
+                                                        hx-vals='js:{ provider: "github" }'>
+                                                    {trans key='user.unbind'}
+                                                </button>
+                                            {elseif ! empty($public_setting['enable_github_oauth'])}
+                                                <a href="/oauth/github" class="btn btn-primary btn-sm">
+                                                    {trans key='auth.oauth_bind'}
+                                                </a>
+                                            {/if}
                                         </div>
                                     </div>
+                                {/if}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Column 2: Password & MFA Security -->
+                <div class="col-12 col-md-6 col-lg-4">
+                    <section id="login_security" class="d-flex flex-column gap-3 edit-section">
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-3">{trans key='user.change_password'}</h3>
+                                <div class="mb-3">
+                                    <form>
+                                        <div class="input-icon">
+                                            <span class="input-icon-addon">
+                                                <i class="ti ti-lock icon"></i>
+                                            </span>
+                                            <input id="password" type="password" class="form-control"
+                                                   placeholder="{trans key='user.current_password'}" autocomplete="off">
+                                        </div>
+                                    </form>
                                 </div>
-                                <div class="tab-pane" id="use_safety" role="tabpanel">
-                                    <div class="row row-deck row-cards">
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.change_encryption'}</h3>
-                                                    <p>
-                                                        {trans key='user.encryption_desc'}</p>
-                                                    <div class="mb-3">
-                                                        <select id="user-method" class="form-select">
-                                                            {foreach $methods as $method}
-                                                            <option value="{$method}"
-                                                                    {if $user->method === $method}selected{/if}>
-                                                                {$method}
-                                                            </option>
-                                                            {/foreach}
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/method" hx-swap="none"
-                                                                hx-vals='js:{ method: document.getElementById("user-method").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                <div class="mb-3">
+                                    <form>
+                                        <div class="input-icon">
+                                            <span class="input-icon-addon">
+                                                <i class="ti ti-lock-plus icon"></i>
+                                            </span>
+                                            <input id="new_password" type="password" class="form-control"
+                                                   placeholder="{trans key='user.enter_new_password'}" autocomplete="off">
                                         </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.reset_sub_url'}</h3>
-                                                    <p>{trans key='user.reset_sub_desc'}</p>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-red ms-auto"
-                                                                hx-post="/user/edit/url_reset" hx-swap="none">
-                                                            {trans key='common.reset'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.reset_connection_password'}</h3>
-                                                    <p>{trans key='user.reset_connection_password_desc'}</p>
-                                                    <p>{trans key='user.current_connection_password' passwd="<code id='passwd' class='spoiler'>{$user->passwd|escape}</code>"}</p>
-                                                    <p>{trans key='user.current_uuid' uuid="<code id='uuid' class='spoiler'>{$user->uuid|escape}</code>"}</p>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-red ms-auto"
-                                                                hx-post="/user/edit/passwd_reset" hx-swap="none">
-                                                            {trans key='common.reset'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    </form>
                                 </div>
-                                <div class="tab-pane" id="other_settings" role="tabpanel">
-                                    <div class="row row-deck row-cards">
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.daily_mail_report'}</h3>
-                                                    <div class="mb-3">
-                                                        <select id="daily-mail" class="form-select">
-                                                            <option value="0"
-                                                                    {if $user->daily_mail_enable === 0}selected{/if}>
-                                                                {trans key='user.report_none'}
-                                                            </option>
-                                                            <option value="1"
-                                                                    {if $user->daily_mail_enable === 1}selected{/if}>
-                                                                {trans key='user.report_email'}
-                                                            </option>
-                                                            <option value="2"
-                                                                    {if $user->daily_mail_enable === 2}selected{/if}>
-                                                                {trans key='user.report_im'}
-                                                            </option>
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/daily_mail" hx-swap="none"
-                                                                hx-vals='js:{ mail: document.getElementById("daily-mail").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                <div class="mb-3">
+                                    <form>
+                                        <div class="input-icon">
+                                            <span class="input-icon-addon">
+                                                <i class="ti ti-lock-check icon"></i>
+                                            </span>
+                                            <input id="confirm_new_password" type="password" class="form-control"
+                                                   placeholder="{trans key='user.reenter_new_password'}" autocomplete="off">
                                         </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.contact_preference'}</h3>
-                                                    <p>{trans key='user.contact_preference_desc'}</p>
-                                                    <div class="mb-3">
-                                                        <select id="contact-method" class="form-select">
-                                                            <option value="1"
-                                                                    {if $user->contact_method === 1}selected{/if}>
-                                                                {trans key='user.contact_email'}
-                                                            </option>
-                                                            <option value="2"
-                                                                    {if $user->contact_method === 2}selected{/if}>
-                                                                {trans key='user.contact_im'}
-                                                            </option>
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/contact_method" hx-swap="none"
-                                                                hx-vals='js:{ contact: document.getElementById("contact-method").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.theme'}</h3>
-                                                    <div class="mb-3">
-                                                        <select id="user-theme" class="form-select">
-                                                            {foreach $themes as $theme}
-                                                            <option value="{$theme}"
-                                                                    {if $user->theme === $theme}selected{/if}>{$theme}
-                                                            </option>
-                                                            {/foreach}
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/theme" hx-swap="none"
-                                                                hx-vals='js:{ theme: document.getElementById("user-theme").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.theme_mode'}</h3>
-                                                    <div class="mb-3">
-                                                        <select id="theme-mode" class="form-select">
-                                                            <option value="2" {if $user->is_dark_mode === 2}selected{/if}>
-                                                                {trans key='user.theme_auto'}
-                                                            </option>
-                                                            <option value="0" {if $user->is_dark_mode === 0}selected{/if}>
-                                                                {trans key='user.theme_light'}
-                                                            </option>
-                                                            <option value="1" {if $user->is_dark_mode === 1}selected{/if}>
-                                                                {trans key='user.theme_dark'}
-                                                            </option>
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/theme_mode" hx-swap="none"
-                                                                hx-vals='js:{ theme_mode: document.getElementById("theme-mode").value }'>
-                                                            {trans key='user.modify'}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        {if $config['enable_kill']}
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-stamp">
-                                                    <div class="card-stamp-icon bg-red">
-                                                        <i class="ti ti-circle-x"></i>
-                                                    </div>
-                                                </div>
-                                                <div class="card-body">
-                                                    <h3 class="card-title">{trans key='user.delete_account'}</h3>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <button class="btn btn-red" data-bs-toggle="modal"
-                                                       data-bs-target="#destroy-account">
-                                                        <i class="ti ti-trash icon"></i>
-                                                        {trans key='user.confirm_delete_account_btn'}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        {/if}
-                                    </div>
+                                    </form>
+                                </div>
+                                <button class="btn btn-primary w-100"
+                                        hx-post="/user/edit/password" hx-swap="none"
+                                        hx-vals='js:{
+                                            new_password: document.getElementById("new_password").value,
+                                            confirm_new_password: document.getElementById("confirm_new_password").value,
+                                            password: document.getElementById("password").value
+                                        }'>
+                                    {trans key='user.modify'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    <h3 class="card-title mb-0">TOTP</h3>
+                                    {if $totpDevices}
+                                        <span class="badge bg-green-lt">{trans key='common.enabled'}</span>
+                                    {else}
+                                        <span class="badge bg-red-lt">{trans key='common.disabled'}</span>
+                                    {/if}
+                                </div>
+                                <p class="text-secondary small mb-3">{trans key='user.totp_desc'}</p>
+                                <div class="d-flex">
+                                    {if $totpDevices}
+                                        <button class="btn btn-outline-danger ms-auto"
+                                                hx-delete="/user/totp"
+                                                hx-confirm="{trans key='user.confirm_disable_totp'}"
+                                                hx-swap="none">
+                                            {trans key='user.disable'}
+                                        </button>
+                                    {else}
+                                        <button class="btn btn-primary w-100" id="enableTotp">
+                                            <i class="ti ti-qrcode icon me-1"></i>
+                                            {trans key='user.enable'}
+                                        </button>
+                                    {/if}
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <h3 class="card-title mb-1">Passkey</h3>
+                                <p class="text-secondary small mb-3">{trans key='user.passkey_desc'}</p>
+                                {if $webauthnDevices}
+                                    <div class="d-flex flex-column gap-2 mb-3">
+                                        {foreach $webauthnDevices as $device}
+                                            <div class="border rounded-2 p-3 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="min-w-0">
+                                                    <div class="fw-semibold text-truncate">{$device->name|default:$unnamed_device|escape}</div>
+                                                    <div class="text-secondary small mt-1">{trans key='user.added_at' time=$device->created_at}</div>
+                                                    <div class="text-secondary small">{trans key='user.last_used_at' time=($device->used_at|default:$never_used)}</div>
+                                                </div>
+                                                <button class="btn btn-outline-danger btn-sm flex-shrink-0"
+                                                        hx-delete="/user/webauthn/{$device->id}"
+                                                        hx-swap="none"
+                                                        hx-confirm="{trans key='user.confirm_delete_device'}">
+                                                    {trans key='common.delete'}
+                                                </button>
+                                            </div>
+                                        {/foreach}
+                                    </div>
+                                {/if}
+                                <button class="btn btn-primary w-100" id="webauthnReg">
+                                    <i class="ti ti-key icon me-1"></i>
+                                    {trans key='user.register_passkey_device'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-body">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    <h3 class="card-title mb-0">FIDO</h3>
+                                    {if $fidoDevices}
+                                        <span class="badge bg-green-lt">{trans key='common.enabled'}</span>
+                                    {else}
+                                        <span class="badge bg-red-lt">{trans key='common.disabled'}</span>
+                                    {/if}
+                                </div>
+                                <p class="text-secondary small mb-3">{trans key='user.fido_desc'}</p>
+                                {if $fidoDevices}
+                                    <div class="d-flex flex-column gap-2 mb-3">
+                                        {foreach $fidoDevices as $device}
+                                            <div class="border rounded-2 p-3 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="min-w-0">
+                                                    <div class="fw-semibold text-truncate">{$device->name|default:$unnamed_device|escape}</div>
+                                                    <div class="text-secondary small mt-1">{trans key='user.added_at' time=$device->created_at}</div>
+                                                    <div class="text-secondary small">{trans key='user.last_used_at' time=($device->used_at|default:$never_used)}</div>
+                                                </div>
+                                                <button class="btn btn-outline-danger btn-sm flex-shrink-0"
+                                                        hx-delete="/user/fido/{$device->id}"
+                                                        hx-swap="none"
+                                                        hx-confirm="{trans key='user.confirm_delete_device'}">
+                                                    {trans key='common.delete'}
+                                                </button>
+                                            </div>
+                                        {/foreach}
+                                    </div>
+                                {/if}
+                                <button class="btn btn-primary w-100" id="fidoReg">
+                                    <i class="ti ti-shield-check icon me-1"></i>
+                                    {trans key='user.register_fido_device'}
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Column 3: Connectivity & Preferences -->
+                <div class="col-12 col-lg-4">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6 col-lg-12">
+                            <section id="use_safety" class="d-flex flex-column gap-3 edit-section">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h3 class="card-title mb-1">{trans key='user.change_encryption'}</h3>
+                                        <p class="text-secondary small mb-3">{trans key='user.encryption_desc'}</p>
+                                        <div class="d-flex gap-2">
+                                            <select id="user-method" class="form-select">
+                                                {foreach $methods as $method}
+                                                <option value="{$method}"
+                                                        {if $user->method === $method}selected{/if}>
+                                                    {$method}
+                                                </option>
+                                                {/foreach}
+                                            </select>
+                                            <button class="btn btn-primary flex-shrink-0"
+                                                    hx-post="/user/edit/method" hx-swap="none"
+                                                    hx-vals='js:{ method: document.getElementById("user-method").value }'>
+                                                {trans key='user.modify'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h3 class="card-title mb-1">{trans key='user.reset_sub_url'}</h3>
+                                        <p class="text-secondary small mb-3">{trans key='user.reset_sub_desc'}</p>
+                                        <button class="btn btn-outline-danger w-100"
+                                                hx-post="/user/edit/url_reset" hx-swap="none">
+                                            <i class="ti ti-refresh icon me-1"></i>
+                                            {trans key='common.reset'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h3 class="card-title mb-1">{trans key='user.reset_connection_password'}</h3>
+                                        <p class="text-secondary small mb-3">{trans key='user.reset_connection_password_desc'}</p>
+                                        <div class="bg-body-tertiary border rounded-2 p-2 px-3 mb-3 small d-flex flex-column gap-1">
+                                            <div>{trans key='user.current_connection_password' passwd="<code id='passwd' class='spoiler'>{$user->passwd|escape}</code>"}</div>
+                                            <div>{trans key='user.current_uuid' uuid="<code id='uuid' class='spoiler'>{$user->uuid|escape}</code>"}</div>
+                                        </div>
+                                        <button class="btn btn-outline-danger w-100"
+                                                hx-post="/user/edit/passwd_reset" hx-swap="none">
+                                            <i class="ti ti-refresh icon me-1"></i>
+                                            {trans key='common.reset'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+
+                        <div class="col-12 col-md-6 col-lg-12">
+                            <section id="other_settings" class="d-flex flex-column gap-3 edit-section">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h3 class="card-title mb-3">{trans key='user.tab_preferences'}</h3>
+                                        <div class="mb-3">
+                                            <label class="form-label" for="daily-mail">{trans key='user.daily_mail_report'}</label>
+                                            <div class="d-flex gap-2">
+                                                <select id="daily-mail" class="form-select">
+                                                    <option value="0" {if $user->daily_mail_enable === 0}selected{/if}>
+                                                        {trans key='user.report_none'}
+                                                    </option>
+                                                    <option value="1" {if $user->daily_mail_enable === 1}selected{/if}>
+                                                        {trans key='user.report_email'}
+                                                    </option>
+                                                    <option value="2" {if $user->daily_mail_enable === 2}selected{/if}>
+                                                        {trans key='user.report_im'}
+                                                    </option>
+                                                </select>
+                                                <button class="btn btn-primary flex-shrink-0"
+                                                        hx-post="/user/edit/daily_mail" hx-swap="none"
+                                                        hx-vals='js:{ mail: document.getElementById("daily-mail").value }'>
+                                                    {trans key='user.modify'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label" for="contact-method">{trans key='user.contact_preference'}</label>
+                                            <div class="text-secondary small mb-2">{trans key='user.contact_preference_desc'}</div>
+                                            <div class="d-flex gap-2">
+                                                <select id="contact-method" class="form-select">
+                                                    <option value="1" {if $user->contact_method === 1}selected{/if}>
+                                                        {trans key='user.contact_email'}
+                                                    </option>
+                                                    <option value="2" {if $user->contact_method === 2}selected{/if}>
+                                                        {trans key='user.contact_im'}
+                                                    </option>
+                                                </select>
+                                                <button class="btn btn-primary flex-shrink-0"
+                                                        hx-post="/user/edit/contact_method" hx-swap="none"
+                                                        hx-vals='js:{ contact: document.getElementById("contact-method").value }'>
+                                                    {trans key='user.modify'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <hr class="my-3">
+                                        <div class="mb-3">
+                                            <label class="form-label" for="user-theme">{trans key='user.theme'}</label>
+                                            <div class="d-flex gap-2">
+                                                <select id="user-theme" class="form-select">
+                                                    {foreach $themes as $theme}
+                                                    <option value="{$theme}" {if $user->theme === $theme}selected{/if}>{$theme}</option>
+                                                    {/foreach}
+                                                </select>
+                                                <button class="btn btn-primary flex-shrink-0"
+                                                        hx-post="/user/edit/theme" hx-swap="none"
+                                                        hx-vals='js:{ theme: document.getElementById("user-theme").value }'>
+                                                    {trans key='user.modify'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="theme-mode">{trans key='user.theme_mode'}</label>
+                                            <div class="d-flex gap-2">
+                                                <select id="theme-mode" class="form-select">
+                                                    <option value="2" {if $user->is_dark_mode === 2}selected{/if}>
+                                                        {trans key='user.theme_auto'}
+                                                    </option>
+                                                    <option value="0" {if $user->is_dark_mode === 0}selected{/if}>
+                                                        {trans key='user.theme_light'}
+                                                    </option>
+                                                    <option value="1" {if $user->is_dark_mode === 1}selected{/if}>
+                                                        {trans key='user.theme_dark'}
+                                                    </option>
+                                                </select>
+                                                <button class="btn btn-primary flex-shrink-0"
+                                                        hx-post="/user/edit/theme_mode" hx-swap="none"
+                                                        hx-vals='js:{ theme_mode: document.getElementById("theme-mode").value }'>
+                                                    {trans key='user.modify'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {if $config['enable_kill']}
+                                <div class="card border-danger-subtle">
+                                    <div class="card-stamp">
+                                        <div class="card-stamp-icon bg-red">
+                                            <i class="ti ti-circle-x"></i>
+                                        </div>
+                                    </div>
+                                    <div class="card-body">
+                                        <h3 class="card-title mb-3 text-danger">{trans key='user.delete_account'}</h3>
+                                        <button class="btn btn-red w-100" data-bs-toggle="modal"
+                                                data-bs-target="#destroy-account">
+                                            <i class="ti ti-trash icon me-1"></i>
+                                            {trans key='user.confirm_delete_account_btn'}
+                                        </button>
+                                    </div>
+                                </div>
+                                {/if}
+                            </section>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+
+    <style>
+        .edit-section {
+            scroll-margin-top: 1.5rem;
+        }
+
+        .edit-oauth-slot:not(:empty) {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--tblr-card-border-color);
+        }
+
+        .edit-masonry .min-w-0 {
+            min-width: 0;
+        }
+
+        .edit-masonry .spoiler {
+            filter: blur(4px);
+            transition: filter 0.25s ease;
+        }
+
+        .edit-masonry .spoiler:hover {
+            filter: none;
+        }
+
+        .edit-section.is-highlighted > .card {
+            border-color: color-mix(in oklab, var(--tblr-primary) 50%, var(--tblr-card-border-color));
+            transition: border-color 0.25s ease;
+        }
+    </style>
 
     {if $config['enable_kill']}
     <div class="modal modal-blur fade" id="destroy-account" tabindex="-1" role="dialog" aria-hidden="true">
@@ -708,7 +666,6 @@
                                    inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code">
                         </div>
                     </div>
-                    <div id="qrcode"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-primary" id="submitTotp">{trans key='common.submit'}</button>
@@ -787,7 +744,7 @@
             try {
                 attResp = await startRegistration({ optionsJSON: options });
             } catch (error) {
-                $('#error-message').text(error.message);
+                $('#fail-message').text(error.message);
                 failDialog.show();
                 throw error;
             }
@@ -808,7 +765,7 @@
                     location.reload();
                 }, 1000);
             } else {
-                $('#error-message').text(verificationJSON.msg);
+                $('#fail-message').text(verificationJSON.msg);
                 failDialog.show();
             }
         });
@@ -819,7 +776,7 @@
             try {
                 attResp = await startRegistration({ optionsJSON: options });
             } catch (error) {
-                $('#error-message').text(error.message);
+                $('#fail-message').text(error.message);
                 failDialog.show();
                 throw error;
             }
@@ -839,7 +796,7 @@
                     location.reload();
                 }, 1000);
             } else {
-                $('#error-message').text(verificationJSON.msg);
+                $('#fail-message').text(verificationJSON.msg);
                 failDialog.show();
             }
         });
@@ -877,7 +834,7 @@
                         if (typeof showToast === 'function') {
                             showToast('{trans key="user.tg_bind_not_detected" escape="js"}', 'danger');
                         } else {
-                            $('#error-message').text('{trans key="user.tg_bind_not_detected" escape="js"}');
+                            $('#fail-message').text('{trans key="user.tg_bind_not_detected" escape="js"}');
                             if (window.failDialog) {
                                 failDialog.show();
                             }
@@ -911,7 +868,7 @@
                 .replace('%bot%', data.bot_username)
                 .replace(/%token%/g, data.token);
             let html = '<div class="w-100">' +
-                '<div class="card bg-light-lt border mb-3">' +
+                '<div class="card bg-body-tertiary border mb-3">' +
                 '<div class="card-body p-3">' +
                 '<div class="d-flex align-items-center justify-content-between mb-2">' +
                 '<span class="text-secondary fw-semibold">{trans key="user.tg_bind_code_label" escape="js"}</span>' +
@@ -1084,17 +1041,91 @@
                     window.location.replace(data.redir);
                 }
             } else {
-                $('#error-message').text(data.msg);
+                $('#fail-message').text(data.msg);
                 failDialog.show();
             }
         }
         {/if}
-        if (window.location.hash === '#login_security') {
-            const tabTrigger = document.querySelector('a[href="#login_security"]');
-            if (tabTrigger && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-                new bootstrap.Tab(tabTrigger).show();
-            } else if (tabTrigger) {
-                tabTrigger.click();
-            }
+        const editTabHashes = [
+            '#personal_information',
+            '#login_security',
+            '#use_safety',
+            '#other_settings',
+        ];
+
+        function setActiveEditAnchor(hash) {
+            document.querySelectorAll('.js-edit-anchor').forEach(function (link) {
+                link.classList.toggle('active', link.getAttribute('href') === hash);
+            });
         }
+
+        function scrollToEditSection(hash, smooth = true) {
+            if (!editTabHashes.includes(hash)) {
+                return;
+            }
+            const section = document.querySelector(hash);
+            if (!section) {
+                return;
+            }
+            setActiveEditAnchor(hash);
+            document.querySelectorAll('.edit-section.is-highlighted').forEach(function (el) {
+                el.classList.remove('is-highlighted');
+            });
+            section.classList.add('is-highlighted');
+            setTimeout(function () {
+                section.classList.remove('is-highlighted');
+            }, 1400);
+            section.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+        }
+
+        function closeHeaderDropdowns() {
+            const DropdownCtor = (typeof tabler !== 'undefined' && (tabler.Dropdown || (tabler.bootstrap && tabler.bootstrap.Dropdown)))
+                || (typeof bootstrap !== 'undefined' && bootstrap.Dropdown);
+            document.querySelectorAll('header .dropdown-toggle.show').forEach(function (toggle) {
+                const instance = DropdownCtor && typeof DropdownCtor.getInstance === 'function'
+                    ? DropdownCtor.getInstance(toggle)
+                    : null;
+                if (instance) {
+                    instance.hide();
+                } else {
+                    toggle.classList.remove('show');
+                    toggle.setAttribute('aria-expanded', 'false');
+                    const menu = toggle.nextElementSibling;
+                    if (menu && menu.classList.contains('dropdown-menu')) {
+                        menu.classList.remove('show');
+                    }
+                }
+            });
+        }
+
+        if (editTabHashes.includes(window.location.hash)) {
+            scrollToEditSection(window.location.hash, false);
+        }
+
+        window.addEventListener('hashchange', function () {
+            scrollToEditSection(window.location.hash, true);
+        });
+
+        document.querySelectorAll('.js-edit-anchor').forEach(function (link) {
+            link.addEventListener('click', function (e) {
+                e.preventDefault();
+                const hash = link.getAttribute('href');
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', hash);
+                }
+                scrollToEditSection(hash, true);
+            });
+        });
+
+        document.querySelectorAll('header .dropdown-menu a[href^="/user/edit#"]').forEach(function (link) {
+            link.addEventListener('click', function (e) {
+                e.preventDefault();
+                const hash = link.getAttribute('href').slice('/user/edit'.length);
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', hash);
+                }
+                scrollToEditSection(hash, true);
+                closeHeaderDropdowns();
+            });
+        });
     </script>

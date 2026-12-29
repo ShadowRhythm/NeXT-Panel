@@ -6,33 +6,34 @@
 <div class="page page-center">
     <div class="container-tight my-auto py-4">
         <div class="text-center mb-4">
-            <a href="#" class="navbar-brand navbar-brand-autodark">
-                <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
+            <a href="/" class="next-auth-brand">
+                <img src="/images/uim-logo-round_96x96.png" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
+                <span class="next-auth-brand-name">{$config['appName']|escape}</span>
             </a>
         </div>
         <div class="card card-md">
             <div class="card-body">
-                <h2 class="card-title text-center mb-4">{trans key='auth.login_title'}</h2>
+                <h2 class="h2 text-center mb-4">{trans key='auth.login_title'}</h2>
                 {if ! empty($oauth_error)}
                     <div class="alert alert-danger" role="alert">
                         {$oauth_error|escape}
                     </div>
                 {/if}
                 <div class="mb-3">
-                    <label class="form-label">{trans key='auth.email'}</label>
+                    <label class="form-label" for="email">{trans key='auth.email'}</label>
                     <input id="email" type="email" class="form-control">
                 </div>
                 <div class="mb-2">
-                    <label class="form-label">
+                    <label class="form-label" for="password">
                         {trans key='auth.password'}
-                        <li>{trans key='auth.login_upgrade_notice'}</li>
                         <span class="form-label-description">
-                                <a href="/password/reset">{trans key='auth.forgot_password'}</a>
-                            </span>
+                            <a href="/password/reset">{trans key='auth.forgot_password'}</a>
+                        </span>
                     </label>
                     <div class="input-group input-group-flat">
                         <input id="password" type="password" class="form-control" autocomplete="off">
                     </div>
+                    <div class="form-text text-secondary mt-1">{trans key='auth.login_upgrade_notice'}</div>
                 </div>
                 <div class="mb-2">
                     <label class="form-check">
@@ -48,7 +49,7 @@
                     </div>
                 </div>
                 <div class="form-footer">
-                    <button class="btn btn-primary w-100 mb-3"
+                    <button class="btn btn-primary w-100 mb-2"
                             hx-post="/auth/login" hx-swap="none" hx-vals='js:{
                                 {if $public_setting['enable_login_captcha']}
                                     {include file='captcha/ajax.tpl'}
@@ -59,7 +60,8 @@
                              }'>
                         {trans key='auth.btn_login'}
                     </button>
-                    <button class="btn btn-primary w-100" id="webauthnLogin">
+                    <button class="btn btn-outline-secondary w-100" id="webauthnLogin">
+                        <i class="ti ti-key icon me-1"></i>
                         {trans key='auth.btn_webauthn_login'}
                     </button>
                 </div>

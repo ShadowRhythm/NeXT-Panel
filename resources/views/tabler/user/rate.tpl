@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -48,10 +48,15 @@
 
     <script>
         document.body.addEventListener("drawChart", function(evt) {
+            const isDark = (document.body.getAttribute('data-bs-theme') || document.documentElement.getAttribute('data-bs-theme')) === 'dark';
+            const foreColor = isDark ? '#a0a8b5' : '#4b5563';
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(24, 36, 51, 0.08)';
             let chart = window.ApexCharts && new ApexCharts(document.getElementById('rate-chart'), {
                 chart: {
                     type: "bar",
                     fontFamily: 'inherit',
+                    background: 'transparent',
+                    foreColor: foreColor,
                     height: '250%',
                     parentHeightOffset: 0,
                     toolbar: {
@@ -60,6 +65,9 @@
                     animations: {
                         enabled: false,
                     },
+                },
+                theme: {
+                    mode: isDark ? 'dark' : 'light',
                 },
                 plotOptions: {
                     bar: {
@@ -74,6 +82,7 @@
                     enabled: true,
                     style: {
                         fontSize: '13px',
+                        colors: [isDark ? '#e6e9ee' : '#1f2937'],
                     }
                 },
                 fill: {
@@ -84,9 +93,10 @@
                     data: []
                 }],
                 tooltip: {
-                    theme: 'dark'
+                    theme: isDark ? 'dark' : 'light'
                 },
                 grid: {
+                    borderColor: gridColor,
                     padding: {
                         top: -10,
                         right: 12,

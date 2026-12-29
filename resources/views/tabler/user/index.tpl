@@ -78,10 +78,6 @@
         font-size: 1rem;
     }
     
-    .page-title {
-        font-size: 1.5rem;
-    }
-    
     .client-action-btn {
         min-height: 38px;
     }
@@ -456,15 +452,30 @@
 </style>
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none text-white">
-            <div class="row align-items-center">
+    <div class="page-header d-print-none">
+        <div class="container-xl">
+            <div class="row g-2 align-items-center">
                 <div class="col">
                     <h2 class="page-title">
                         <span class="home-title">{trans key='user.dashboard_title'}</span>
                     </h2>
-                    <div class="page-pretitle my-3">
+                    <div class="page-pretitle">
                         <span class="home-subtitle">{trans key='user.dashboard_subtitle'}</span>
+                    </div>
+                </div>
+                <div class="col-auto ms-auto d-print-none">
+                    <div class="btn-list">
+                        <a href="/user/server" class="btn d-none d-sm-inline-flex align-items-center">
+                            <i class="ti ti-server icon me-1"></i>
+                            {trans key='common.servers'}
+                        </a>
+                        <a href="/user/product" class="btn btn-primary d-none d-sm-inline-flex align-items-center">
+                            <i class="ti ti-shopping-cart icon me-1"></i>
+                            {trans key='common.shop'}
+                        </a>
+                        <a href="/user/product" class="btn btn-primary btn-icon d-sm-none" aria-label="{trans key='common.shop'}">
+                            <i class="ti ti-shopping-cart icon"></i>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -474,42 +485,93 @@
         <div class="container-xl">
             <div class="row row-cards">
                 <div class="col-12">
-                    <div class="row row-cards">
-                        {foreach $info_cards as $card}
+                    {assign var="total_used_percent" value=$user->lastUsedTrafficPercent() + $user->todayUsedTrafficPercent()}
+                    {if $total_used_percent < 0}{assign var="total_used_percent" value=0}{/if}
+                    {if $total_used_percent > 100}{assign var="total_used_percent" value=100}{/if}
+                    <div class="row row-deck row-cards">
                         <div class="col-sm-6 col-lg-3">
-                            <div class="card card-sm">
+                            <div class="card next-kpi-card">
                                 <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-auto">
-                                            <span class="bg-{$card.color} text-white avatar">
-                                                <i class="ti {$card.icon} icon"></i>
-                                            </span>
-                                        </div>
-                                        <div class="col">
-                                            <div class="font-weight-medium">
-                                                {$card.title}
-                                            </div>
-                                            <div class="text-secondary">
-                                                {$card.value}
-                                            </div>
-                                        </div>
-                                        {if isset($card.action_url)}
-                                        <div class="col-auto">
-                                            <a href="{$card.action_url}" class="btn btn-primary btn-icon">
-                                                <i class="ti ti-plus icon"></i>
-                                            </a>
-                                        </div>
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">{trans key='user.user_class'}</div>
+                                        <span class="next-kpi-icon bg-primary-lt text-primary">
+                                            <i class="ti ti-shield-star icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value"><span dir="ltr">LV. {$user_class}</span></div>
+                                    <div class="next-kpi-meta">
+                                        {if $user_class > 0}
+                                            <span>{trans key='user.duration_days' days=$class_expire_days}</span>
+                                        {else}
+                                            <a href="/user/product" class="link-primary">{trans key='user.shop'}</a>
                                         {/if}
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        {/foreach}
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card next-kpi-card">
+                                <div class="card-body">
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">{trans key='user.balance'}</div>
+                                        <span class="next-kpi-icon bg-green-lt text-green">
+                                            <i class="ti ti-wallet icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                        <div class="next-kpi-value"><span dir="ltr">{$user_money|default:0|string_format:"%.2f"}</span></div>
+                                        <a href="/user/money" class="btn btn-sm btn-icon" aria-label="{trans key='user.balance'}">
+                                            <i class="ti ti-plus icon"></i>
+                                        </a>
+                                    </div>
+                                    <div class="next-kpi-meta">
+                                        <a href="/user/money" class="link-secondary">{trans key='common.money'}</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card next-kpi-card">
+                                <div class="card-body">
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">{trans key='user.traffic_usage'}</div>
+                                        <span class="next-kpi-icon bg-azure-lt text-azure">
+                                            <i class="ti ti-database icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value"><span dir="ltr">{$user->unusedTraffic()}</span></div>
+                                    <div class="mt-auto">
+                                        <div class="progress progress-sm">
+                                            <div class="progress-bar bg-primary" role="progressbar"
+                                                 style="width: {$total_used_percent}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="card next-kpi-card">
+                                <div class="card-body">
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">{trans key='user.speed_limit'}</div>
+                                        <span class="next-kpi-icon bg-purple-lt text-purple">
+                                            <i class="ti ti-gauge icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value">
+                                        {if $speed_limit > 0}<span dir="ltr">{$speed_limit} Mbps</span>{else}{trans key='user.unlimited'}{/if}
+                                    </div>
+                                    <div class="next-kpi-meta">
+                                        <span>{trans key='user.ip_limit'}: {if $ip_limit > 0}{$ip_limit}{else}{trans key='user.unlimited'}{/if}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 
                 <div class="col-lg-6 col-sm-12">
-                    <div class="card">
+                    <div class="card next-hero-card">
                         <div class="card-header">
                             <h3 class="card-title">{trans key='user.quick_setup'}</h3>
                         </div>
@@ -538,7 +600,7 @@
                                 
                                 <div class="mt-3 p-3 bg-secondary-lt rounded">
                                     <h5 class="mb-2">{trans key='user.advanced_sub_formats'}</h5>
-                                    <div class="small text-muted mb-2">{trans key='user.advanced_sub_desc'}</div>
+                                    <div class="small text-secondary mb-2">{trans key='user.advanced_sub_desc'}</div>
                                     <div class="d-flex flex-wrap gap-2">
                                         <div class="btn-group btn-group-sm">
                                             <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/json">
@@ -605,24 +667,24 @@
                                         <i class="ti ti-chevron-down ms-1"></i>
                                     </button>
                                     <div class="collapse mt-2" id="connection-info">
-                                        <div class="p-3 bg-light rounded">
+                                        <div class="p-3 bg-body-tertiary border rounded">
                                             <div class="table-responsive">
                                                 <table class="table table-sm mb-0">
                                                     <tbody>
                                                     <tr>
-                                                        <td class="text-muted" style="width: 100px;">{trans key='user.port'}</td>
+                                                        <td class="text-secondary" style="width: 100px;">{trans key='user.port'}</td>
                                                         <td><code>{$user->port|escape}</code></td>
                                                     </tr>
                                                     <tr>
-                                                        <td class="text-muted">{trans key='user.connection_password'}</td>
+                                                        <td class="text-secondary">{trans key='user.connection_password'}</td>
                                                         <td><code class="spoiler">{$user->passwd|escape}</code></td>
                                                     </tr>
                                                     <tr>
-                                                        <td class="text-muted">{trans key='user.uuid'}</td>
+                                                        <td class="text-secondary">{trans key='user.uuid'}</td>
                                                         <td><code class="spoiler" style="font-size: 0.8em;">{$user->uuid|escape}</code></td>
                                                     </tr>
                                                     <tr>
-                                                        <td class="text-muted">{trans key='user.encryption_method'}</td>
+                                                        <td class="text-secondary">{trans key='user.encryption_method'}</td>
                                                         <td><code>{$user->method|escape}</code></td>
                                                     </tr>
                                                     </tbody>

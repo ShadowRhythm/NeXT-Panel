@@ -2,7 +2,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -25,7 +25,7 @@
                             <i class="icon ti ti-plus"></i>
                             {trans key='user.topup'}
                         </a>
-                        <a href="#" class="btn btn-primary" data-bs-toggle="modal"
+                        <a href="#" class="btn btn-outline-primary" data-bs-toggle="modal"
                            data-bs-target="#apply-giftcard-dialog">
                             <i class="icon ti ti-cash-banknote"></i>
                             {trans key='user.redeem_giftcard'}

@@ -1,15 +1,28 @@
 {include file='admin/header.tpl'}
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none text-white">
-            <div class="row align-items-center">
+    <div class="page-header d-print-none">
+        <div class="container-xl">
+            <div class="row g-2 align-items-center">
                 <div class="col">
+                    <div class="page-pretitle">Overview</div>
                     <h2 class="page-title">
                         <span class="home-title">站点概况</span>
                     </h2>
-                    <div class="page-pretitle my-3">
-                        <span class="home-subtitle">站点运营状态总览</span>
+                </div>
+                <div class="col-auto ms-auto d-print-none">
+                    <div class="btn-list">
+                        <a href="/admin/analytics" class="btn d-none d-sm-inline-flex align-items-center">
+                            <i class="ti ti-chart-bar icon me-1"></i>
+                            运营分析
+                        </a>
+                        <a href="/admin/user" class="btn btn-primary d-none d-sm-inline-flex align-items-center">
+                            <i class="ti ti-users icon me-1"></i>
+                            用户列表
+                        </a>
+                        <a href="/admin/user" class="btn btn-primary btn-icon d-sm-none" aria-label="用户列表">
+                            <i class="ti ti-users icon"></i>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -19,87 +32,67 @@
         <div class="container-xl">
             <div class="row row-deck row-cards">
                 <div class="col-12">
-                    <div class="row row-cards">
+                    <div class="row row-deck row-cards">
                         <div class="col-sm-6 col-lg-3">
-                            <div class="card card-sm">
+                            <div class="card next-kpi-card">
                                 <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-auto">
-                                            <span class="bg-info text-white avatar">
-                                                <i class="ti ti-calendar-event icon"></i>
-                                            </span>
-                                        </div>
-                                        <div class="col">
-                                            <div class="font-weight-medium">
-                                                ￥{$today_income}
-                                            </div>
-                                            <div class="text-secondary">
-                                                本日流水
-                                            </div>
-                                        </div>
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">本日流水</div>
+                                        <span class="next-kpi-icon bg-azure-lt text-azure">
+                                            <i class="ti ti-calendar-event icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value">￥{$today_income}</div>
+                                    <div class="next-kpi-meta">
+                                        <span>今日实收统计</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                            <div class="card card-sm">
+                            <div class="card next-kpi-card">
                                 <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-auto">
-                                            <span class="bg-blue text-white avatar">
-                                                <i class="ti ti-calendar-minus icon"></i>
-                                            </span>
-                                        </div>
-                                        <div class="col">
-                                            <div class="font-weight-medium">
-                                                ￥{$yesterday_income}
-                                            </div>
-                                            <div class="text-secondary">
-                                                昨日流水
-                                            </div>
-                                        </div>
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">昨日流水</div>
+                                        <span class="next-kpi-icon bg-blue-lt text-blue">
+                                            <i class="ti ti-calendar-minus icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value">￥{$yesterday_income}</div>
+                                    <div class="next-kpi-meta">
+                                        <span>上一自然日实收</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                            <div class="card card-sm">
+                            <div class="card next-kpi-card">
                                 <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-auto">
-                                            <span class="bg-warning text-white avatar">
-                                                <i class="ti ti-calendar-stats icon"></i>
-                                            </span>
-                                        </div>
-                                        <div class="col">
-                                            <div class="font-weight-medium">
-                                                ￥{$this_month_income}
-                                            </div>
-                                            <div class="text-secondary">
-                                                本月流水
-                                            </div>
-                                        </div>
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">本月流水</div>
+                                        <span class="next-kpi-icon bg-yellow-lt text-yellow">
+                                            <i class="ti ti-calendar-stats icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value">￥{$this_month_income}</div>
+                                    <div class="next-kpi-meta">
+                                        <span>当月累计实收</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                            <div class="card card-sm">
+                            <div class="card next-kpi-card">
                                 <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-auto">
-                                            <span class="bg-danger text-white avatar">
-                                                <i class="ti ti-calendar-plus icon"></i>
-                                            </span>
-                                        </div>
-                                        <div class="col">
-                                            <div class="font-weight-medium">
-                                                ￥{$total_income}
-                                            </div>
-                                            <div class="text-secondary">
-                                                累计流水
-                                            </div>
-                                        </div>
+                                    <div class="next-kpi-header">
+                                        <div class="next-kpi-label">累计流水</div>
+                                        <span class="next-kpi-icon bg-red-lt text-red">
+                                            <i class="ti ti-calendar-plus icon"></i>
+                                        </span>
+                                    </div>
+                                    <div class="next-kpi-value">￥{$total_income}</div>
+                                    <div class="next-kpi-meta">
+                                        <span>历史总计实收</span>
                                     </div>
                                 </div>
                             </div>
@@ -152,165 +145,105 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            window.ApexCharts && (new ApexCharts(document.getElementById('check-in'), {
-                chart: {
-                    type: "donut",
-                    fontFamily: 'inherit',
-                    height: 300,
-                    sparkline: {
-                        enabled: true
-                    },
-                    animations: {
-                        enabled: false
-                    },
-                },
-                fill: {
-                    opacity: 1,
-                },
-                series: [{$total_user-$checkin_user}, {$checkin_user-$today_checkin_user}, {$today_checkin_user}],
-                labels: ["没有签到", "曾经签到", "今日签到"],
-                grid: {
-                    strokeDashArray: 3,
-                },
-                colors: [tabler.tabler.getColor("azure"), tabler.tabler.getColor("cyan"), tabler.tabler.getColor("orange")],
-                legend: {
-                    show: true,
-                    position: 'bottom',
-                    offsetY: 12,
-                    markers: {
-                        width: 10,
-                        height: 10,
-                        radius: 100,
-                    },
-                    itemMargin: {
-                        horizontal: 8,
-                        vertical: 15
-                    },
-                },
-                tooltip: {
-                    fillSeriesColor: false
-                },
-            })).render();
+            if (!window.ApexCharts) return;
 
-            window.ApexCharts && (new ApexCharts(document.getElementById('node-online'), {
-                chart: {
-                    type: "donut",
-                    fontFamily: 'inherit',
-                    height: 300,
-                    sparkline: {
-                        enabled: true
-                    },
-                    animations: {
-                        enabled: false
-                    },
-                },
-                fill: {
-                    opacity: 1,
-                },
-                series: [{$alive_node}, {$total_node-$alive_node}],
-                labels: ["在线", "离线"],
-                grid: {
-                    strokeDashArray: 2,
-                },
-                colors: [tabler.tabler.getColor("lime"), tabler.tabler.getColor("red")],
-                legend: {
-                    show: true,
-                    position: 'bottom',
-                    offsetY: 12,
-                    markers: {
-                        width: 10,
-                        height: 10,
-                        radius: 100,
-                    },
-                    itemMargin: {
-                        horizontal: 8,
-                        vertical: 15
-                    },
-                },
-                tooltip: {
-                    fillSeriesColor: false
-                },
-            })).render();
+            const isDark = (document.body.getAttribute('data-bs-theme') || document.documentElement.getAttribute('data-bs-theme')) === 'dark';
+            const rootStyles = getComputedStyle(document.body);
+            const surfaceColor = (rootStyles.getPropertyValue('--tblr-bg-surface') || '').trim() || (isDark ? '#1b1f26' : '#ffffff');
+            const legendColor = (rootStyles.getPropertyValue('--tblr-secondary-color') || '').trim() || (isDark ? '#a0a8b5' : '#4b5563');
 
-            window.ApexCharts && (new ApexCharts(document.getElementById('user-inactive'), {
-                chart: {
-                    type: "donut",
-                    fontFamily: 'inherit',
-                    height: 300,
-                    sparkline: {
-                        enabled: true
+            function renderDonut(elId, series, labels, colors, dashArray) {
+                const el = document.getElementById(elId);
+                if (!el) return;
+                new ApexCharts(el, {
+                    chart: {
+                        type: "donut",
+                        fontFamily: 'inherit',
+                        background: 'transparent',
+                        foreColor: legendColor,
+                        height: 300,
+                        sparkline: {
+                            enabled: true
+                        },
+                        animations: {
+                            enabled: false
+                        },
                     },
-                    animations: {
-                        enabled: false
+                    theme: {
+                        mode: isDark ? 'dark' : 'light'
                     },
-                },
-                fill: {
-                    opacity: 1,
-                },
-                series: [{$inactive_user}, {$active_user}],
-                labels: ["闲置账户", "活动账户"],
-                grid: {
-                    strokeDashArray: 4,
-                },
-                colors: [tabler.tabler.getColor("yellow"), tabler.tabler.getColor("lime")],
-                legend: {
-                    show: true,
-                    position: 'bottom',
-                    offsetY: 12,
-                    markers: {
-                        width: 10,
-                        height: 10,
-                        radius: 100,
+                    stroke: {
+                        show: true,
+                        colors: [surfaceColor],
+                        width: 2
                     },
-                    itemMargin: {
-                        horizontal: 8,
-                        vertical: 15
+                    fill: {
+                        opacity: 1,
                     },
-                },
-                tooltip: {
-                    fillSeriesColor: false
-                },
-            })).render();
+                    series: series,
+                    labels: labels,
+                    grid: {
+                        strokeDashArray: dashArray,
+                    },
+                    colors: colors,
+                    legend: {
+                        show: true,
+                        position: 'bottom',
+                        offsetY: 8,
+                        labels: {
+                            colors: legendColor,
+                            useSeriesColors: false
+                        },
+                        markers: {
+                            width: 10,
+                            height: 10,
+                            radius: 100,
+                            strokeWidth: 0,
+                            strokeColor: 'transparent',
+                        },
+                        itemMargin: {
+                            horizontal: 10,
+                            vertical: 8
+                        },
+                    },
+                    tooltip: {
+                        theme: isDark ? 'dark' : 'light',
+                        fillSeriesColor: false
+                    },
+                }).render();
+            }
 
-            window.ApexCharts && (new ApexCharts(document.getElementById('traffic-usage'), {
-                chart: {
-                    type: "donut",
-                    fontFamily: 'inherit',
-                    height: 300,
-                    sparkline: {
-                        enabled: true
-                    },
-                    animations: {
-                        enabled: false
-                    },
-                },
-                fill: {
-                    opacity: 1,
-                },
-                series: [{$raw_today_traffic}, {$raw_last_traffic}, {$raw_unused_traffic}],
-                labels: ["今日已用({$today_traffic})", "过去已用({$last_traffic})", "剩余流量({$unused_traffic})"],
-                grid: {
-                    strokeDashArray: 3,
-                },
-                colors: [tabler.tabler.getColor("green"), tabler.tabler.getColor("lime"), tabler.tabler.getColor("yellow")],
-                legend: {
-                    show: true,
-                    position: 'bottom',
-                    offsetY: 12,
-                    markers: {
-                        width: 10,
-                        height: 10,
-                        radius: 100,
-                    },
-                    itemMargin: {
-                        horizontal: 8,
-                        vertical: 15
-                    },
-                },
-                tooltip: {
-                    fillSeriesColor: false
-                },
-            })).render();
+            renderDonut(
+                'check-in',
+                [{$total_user-$checkin_user}, {$checkin_user-$today_checkin_user}, {$today_checkin_user}],
+                ["没有签到", "曾经签到", "今日签到"],
+                [tabler.tabler.getColor("azure"), tabler.tabler.getColor("cyan"), tabler.tabler.getColor("orange")],
+                3
+            );
+
+            renderDonut(
+                'node-online',
+                [{$alive_node}, {$total_node-$alive_node}],
+                ["在线", "离线"],
+                [tabler.tabler.getColor("lime"), tabler.tabler.getColor("red")],
+                2
+            );
+
+            renderDonut(
+                'user-inactive',
+                [{$inactive_user}, {$active_user}],
+                ["闲置账户", "活动账户"],
+                [tabler.tabler.getColor("yellow"), tabler.tabler.getColor("lime")],
+                4
+            );
+
+            renderDonut(
+                'traffic-usage',
+                [{$raw_today_traffic}, {$raw_last_traffic}, {$raw_unused_traffic}],
+                ["今日已用({$today_traffic})", "过去已用({$last_traffic})", "剩余流量({$unused_traffic})"],
+                [tabler.tabler.getColor("green"), tabler.tabler.getColor("lime"), tabler.tabler.getColor("yellow")],
+                3
+            );
         });
     </script>
 

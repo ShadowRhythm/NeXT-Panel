@@ -5,7 +5,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -236,7 +236,7 @@
                                             {if $node->backend_version !== ''}
                                                 <span class="badge bg-green-lt fs-4">{$node->backend_version|escape}</span>
                                             {else}
-                                                <span class="text-muted">暂未上报（需后端支持）</span>
+                                                <span class="text-secondary">暂未上报（需后端支持）</span>
                                             {/if}
                                         </span>
                                         <button id="trigger-upgrade" class="btn btn-warning text-nowrap">

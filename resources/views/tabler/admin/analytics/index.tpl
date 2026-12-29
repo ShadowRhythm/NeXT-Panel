@@ -133,7 +133,7 @@
 
         .page-header .page-pretitle {
             margin-top: 0.25rem !important;
-            margin-bottom: 0.5rem !important;
+            margin-bottom: 0 !important;
         }
 
         .analytics-toolbar {
@@ -283,7 +283,7 @@
 
 <div class="page-wrapper">
     <div class="container-xl">
-        <div class="page-header d-print-none text-white">
+        <div class="page-header d-print-none">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -1540,7 +1540,7 @@
                 } else if (ymd === TODAY_DATE) {
                     cls += 'btn-outline-primary';
                 } else if (!inMonth) {
-                    cls += 'btn-ghost-secondary text-muted opacity-50';
+                    cls += 'btn-ghost-secondary text-secondary opacity-50';
                 } else {
                     cls += 'btn-ghost-secondary';
                 }
