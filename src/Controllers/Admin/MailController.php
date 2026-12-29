@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\EmailQueue;
+use App\Models\EmailTemplate;
 use App\Models\User;
 use App\Services\Mail;
 use App\Utils\Tools;
@@ -20,6 +21,7 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function ctype_digit;
 use function explode;
 use function in_array;
 use function is_array;
@@ -27,6 +29,8 @@ use function is_numeric;
 use function json_encode;
 use function max;
 use function mb_strlen;
+use function preg_split;
+use function strtolower;
 use function time;
 use function trim;
 use const JSON_UNESCAPED_UNICODE;
@@ -174,6 +178,24 @@ final class MailController extends BaseController
             ]);
         }
 
+        if ($mode === 'targets') {
+            $rawTargets = trim((string) $request->getParam('targets', ''));
+            if ($rawTargets === '') {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => '请输入至少一个用户 ID 或邮箱',
+                ]);
+            }
+
+            $parsed = $this->parseTargets($request);
+            if (empty($parsed['ids']) && empty($parsed['emails'])) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => '未识别到有效的用户 ID 或邮箱',
+                ]);
+            }
+        }
+
         $query = $this->buildTargetQuery($request);
         $now = time();
         $queued = 0;
@@ -247,10 +269,161 @@ final class MailController extends BaseController
         ]);
     }
 
+    /**
+     * 获取已保存的邮件模板列表
+     */
+    public function templates(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            $templates = EmailTemplate::query()
+                ->orderBy('updated_at', 'desc')
+                ->orderBy('id', 'desc')
+                ->get()
+                ->map(static fn (EmailTemplate $tpl): array => [
+                    'id' => (int) $tpl->id,
+                    'name' => (string) $tpl->name,
+                    'subject' => (string) $tpl->subject,
+                    'content' => (string) $tpl->content,
+                    'updated_at' => Tools::toDateTime((int) $tpl->updated_at),
+                ])
+                ->all();
+        } catch (Throwable $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '读取邮件模板失败：' . $e->getMessage(),
+                'templates' => [],
+            ]);
+        }
+
+        return $response->withJson([
+            'ret' => 1,
+            'templates' => $templates,
+        ]);
+    }
+
+    /**
+     * 新建或更新邮件模板
+     */
+    public function saveTemplate(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $rawId = $request->getParam('id', 0);
+        $id = is_numeric($rawId) ? max(0, (int) $rawId) : 0;
+        $name = trim((string) $request->getParam('name', ''));
+        $subject = trim((string) $request->getParam('subject', ''));
+        $content = trim((string) $request->getParam('content', ''));
+
+        if ($name === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '模板名称不能为空',
+            ]);
+        }
+
+        if (mb_strlen($name, 'UTF-8') > 100) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '模板名称长度不能超过 100 个字符',
+            ]);
+        }
+
+        if ($subject === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '邮件主题不能为空',
+            ]);
+        }
+
+        if (mb_strlen($subject, 'UTF-8') > 255) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '邮件主题长度不能超过 255 个字符',
+            ]);
+        }
+
+        if ($content === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '邮件内容不能为空',
+            ]);
+        }
+
+        $now = time();
+
+        try {
+            if ($id > 0) {
+                $template = EmailTemplate::query()->find($id);
+                if ($template === null) {
+                    return $response->withJson([
+                        'ret' => 0,
+                        'msg' => '要覆盖的模板不存在',
+                    ]);
+                }
+                $msg = '模板已更新';
+            } else {
+                $template = new EmailTemplate();
+                $template->created_at = $now;
+                $msg = '模板已保存';
+            }
+
+            $template->name = $name;
+            $template->subject = $subject;
+            $template->content = $content;
+            $template->updated_at = $now;
+            $template->save();
+        } catch (Throwable $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '保存模板失败：' . $e->getMessage(),
+            ]);
+        }
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => $msg,
+            'template' => [
+                'id' => (int) $template->id,
+                'name' => (string) $template->name,
+                'subject' => (string) $template->subject,
+                'content' => (string) $template->content,
+                'updated_at' => Tools::toDateTime((int) $template->updated_at),
+            ],
+        ]);
+    }
+
+    /**
+     * 删除邮件模板
+     */
+    public function deleteTemplate(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $id = (int) ($args['id'] ?? 0);
+
+        try {
+            $template = EmailTemplate::query()->find($id);
+            if ($template === null) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => '模板不存在',
+                ]);
+            }
+
+            $template->delete();
+        } catch (Throwable $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '删除模板失败：' . $e->getMessage(),
+            ]);
+        }
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => '模板已删除',
+        ]);
+    }
+
     private function buildTargetQuery(ServerRequest $request): Builder
     {
         $mode = (string) $request->getParam('class_filter_mode', 'all');
-        if (! in_array($mode, ['all', 'gte', 'in'], true)) {
+        if (! in_array($mode, ['all', 'gte', 'in', 'targets'], true)) {
             $mode = 'all';
         }
 
@@ -280,9 +453,61 @@ final class MailController extends BaseController
             } else {
                 $query->whereIn('class', $selectedClasses);
             }
+        } elseif ($mode === 'targets') {
+            $parsed = $this->parseTargets($request);
+            if (empty($parsed['ids']) && empty($parsed['emails'])) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where(static function (Builder $sub) use ($parsed): void {
+                    if (! empty($parsed['ids'])) {
+                        $sub->whereIn('id', $parsed['ids']);
+                    }
+                    if (! empty($parsed['emails'])) {
+                        if (! empty($parsed['ids'])) {
+                            $sub->orWhereIn('email', $parsed['emails']);
+                        } else {
+                            $sub->whereIn('email', $parsed['emails']);
+                        }
+                    }
+                });
+            }
         }
 
         return $query;
+    }
+
+    /**
+     * 解析指定收件人输入（支持用户 ID 与邮箱，逗号/分号/空格/换行分隔）
+     *
+     * @return array{ids: int[], emails: string[]}
+     */
+    private function parseTargets(ServerRequest $request): array
+    {
+        $raw = trim((string) $request->getParam('targets', ''));
+        if ($raw === '') {
+            return ['ids' => [], 'emails' => []];
+        }
+
+        $tokens = preg_split('/[\s,;，；]+/u', $raw) ?: [];
+        $ids = [];
+        $emails = [];
+
+        foreach ($tokens as $token) {
+            $token = trim($token);
+            if ($token === '') {
+                continue;
+            }
+            if (ctype_digit($token) && (int) $token > 0) {
+                $ids[] = (int) $token;
+            } elseif (Tools::isEmail($token)) {
+                $emails[] = strtolower($token);
+            }
+        }
+
+        return [
+            'ids' => array_values(array_unique($ids)),
+            'emails' => array_values(array_unique($emails)),
+        ];
     }
 
     /**

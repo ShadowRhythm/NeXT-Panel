@@ -216,6 +216,9 @@ return static function (Slim\App $app): void {
         $group->post('/mail/preview-count', App\Controllers\Admin\MailController::class . ':previewCount');
         $group->post('/mail/test', App\Controllers\Admin\MailController::class . ':sendTest');
         $group->post('/mail/send', App\Controllers\Admin\MailController::class . ':send');
+        $group->get('/mail/templates', App\Controllers\Admin\MailController::class . ':templates');
+        $group->post('/mail/templates', App\Controllers\Admin\MailController::class . ':saveTemplate');
+        $group->delete('/mail/templates/{id:[0-9]+}', App\Controllers\Admin\MailController::class . ':deleteTemplate');
         // Docs
         $group->get('/docs', App\Controllers\Admin\DocsController::class . ':index');
         $group->get('/docs/create', App\Controllers\Admin\DocsController::class . ':create');

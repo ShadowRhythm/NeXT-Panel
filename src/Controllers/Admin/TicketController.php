@@ -19,13 +19,17 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use Throwable;
 use function array_merge;
 use function count;
+use function ctype_digit;
 use function htmlspecialchars;
+use function in_array;
 use function is_array;
 use function json_decode;
 use function json_encode;
 use function time;
+use function trim;
 use const ENT_QUOTES;
 
 final class TicketController extends BaseController
@@ -53,6 +57,103 @@ final class TicketController extends BaseController
                 ->assign('details', self::$details)
                 ->fetch('admin/ticket/index.tpl')
         );
+    }
+
+    /**
+     * 后台为用户创建工单
+     */
+    public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $target = trim((string) $request->getParam('target', ''));
+        $title = trim((string) $request->getParam('title', ''));
+        $type = trim((string) $request->getParam('type', 'account'));
+        $comment = trim((string) $request->getParam('comment', ''));
+        $notifyParam = $request->getParam('notify', true);
+        $shouldNotify = $notifyParam === true || $notifyParam === 1 || $notifyParam === '1' || $notifyParam === 'true';
+
+        if ($target === '') {
+            return ResponseHelper::error($response, '请填写目标用户 ID 或邮箱');
+        }
+
+        if (ctype_digit($target) && (int) $target > 0) {
+            $user = (new User())->find((int) $target);
+        } elseif (Tools::isEmail($target)) {
+            $user = (new User())->where('email', $target)->first();
+        } else {
+            return ResponseHelper::error($response, '请输入有效的用户 ID 或邮箱');
+        }
+
+        if ($user === null) {
+            return ResponseHelper::error($response, '未找到该用户');
+        }
+
+        if ($title === '') {
+            return ResponseHelper::error($response, '工单标题不能为空');
+        }
+
+        if ($comment === '') {
+            return ResponseHelper::error($response, '工单内容不能为空');
+        }
+
+        if (! in_array($type, ['howto', 'billing', 'account', 'other'], true)) {
+            $type = 'account';
+        }
+
+        $now = time();
+        $cleanTitle = (string) $this->antiXss->xss_clean($title);
+        $cleanComment = (string) $this->antiXss->xss_clean($comment);
+
+        $ticket = new Ticket();
+        $ticket->title = $cleanTitle;
+        $ticket->content = json_encode([
+            [
+                'comment_id' => 0,
+                'commenter_type' => 'admin',
+                'commenter_name' => 'Admin',
+                'comment' => $cleanComment,
+                'datetime' => $now,
+            ],
+        ]);
+        $ticket->userid = $user->id;
+        $ticket->datetime = $now;
+        $ticket->status = 'open_wait_user';
+        $ticket->type = $type;
+
+        if (! $ticket->save()) {
+            return ResponseHelper::error($response, '工单创建失败');
+        }
+
+        $notifyFailed = false;
+        if ($shouldNotify) {
+            $userLocale = I18n::getCurrentLocale($user);
+            $ticketUrl = $_ENV['baseUrl'] . '/user/ticket/' . $ticket->id . '/view';
+            $safeTitle = htmlspecialchars($cleanTitle, ENT_QUOTES, 'UTF-8');
+            $notifyBody = match ($userLocale) {
+                'zh_CN' => '你好，管理员为你开启了新工单 <a href="' . $ticketUrl . '">#' . $ticket->id . ' ' . $safeTitle . '</a>，请及时查看。',
+                'zh_TW' => '你好，管理員為你開啟了新工單 <a href="' . $ticketUrl . '">#' . $ticket->id . ' ' . $safeTitle . '</a>，請及時查看。',
+                default => 'Hello, an administrator has opened a new ticket for you: <a href="' . $ticketUrl . '">#' . $ticket->id . ' ' . $safeTitle . '</a>. Please check it.',
+            };
+
+            try {
+                Notification::notifyUser(
+                    $user,
+                    I18n::trans('email.new_ticket_subject', $userLocale, ['app_name' => $_ENV['appName']]),
+                    $notifyBody
+                );
+            } catch (Throwable) {
+                $notifyFailed = true;
+            }
+        }
+
+        $msg = $notifyFailed
+            ? "工单 #{$ticket->id} 已创建，但通知发送失败"
+            : "工单 #{$ticket->id} 创建成功";
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => $msg,
+            'ticket_id' => (int) $ticket->id,
+        ]);
     }
 
     public function reply(ServerRequest $request, Response $response, array $args): ResponseInterface
