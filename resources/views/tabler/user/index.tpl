@@ -544,7 +544,7 @@
                                                 {trans key='user.order_status_expired'}
                                             {/if}
                                         </div>
-                                        <a href="/user/product" class="btn btn-sm btn-icon" aria-label="{trans key='user.buy'}">
+                                        <a href="/user/product" class="btn btn-sm btn-icon" aria-label="{trans key='user.buy'}" title="{trans key='user.buy'}">
                                             <i class="ti ti-shopping-cart icon"></i>
                                         </a>
                                     </div>
@@ -554,7 +554,6 @@
                                         {else}
                                             <span>{trans key='user.order_status_expired'}</span>
                                         {/if}
-                                        <a href="/user/product" class="link-primary">{trans key='user.buy'}</a>
                                     </div>
                                 </div>
                             </div>
