@@ -75,6 +75,7 @@ EOL;
 
         // Run user related jobs
         $this->runJob('expire-paid-users', static fn () => $jobs->expirePaidUserAccount());
+        $this->runJob('class-expire-notifications', static fn () => $jobs->sendClassExpireNotification());
         $this->runJob('usage-limit-notifications', static fn () => $jobs->sendPaidUserUsageLimitNotification());
 
         // Run node related jobs

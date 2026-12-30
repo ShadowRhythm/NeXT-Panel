@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => '상품 [%product%](주문 #%order_id%)이(가) 곧 만료되지만 상품이 일시 품절되어 자동 갱신에 실패했습니다. 재입고를 확인하시거나 상점에서 다른 요금제를 선택해 주세요.',
     'auto_renew_success_subject' => '%app_name% - 주문 자동 갱신 완료',
     'auto_renew_success_body' => '상품 [%product%]이(가) 자동으로 갱신되었습니다. 새 주문 #%order_id%이(가) 생성되었으며 잔액에서 %price%이(가) 차감되었습니다.',
+    'class_expire_soon_subject' => '%app_name% - 요금제가 %days%일 이내에 만료됩니다',
+    'class_expire_soon_body' => '안녕하세요. 이용 중인 요금제가 %expire_time%에 만료됩니다(남은 기간 %days%일 미만). 자동 갱신이 꺼져 있으므로 서비스 중단을 방지하려면 제때 직접 갱신해 주세요.',
+    'class_expire_soon_auto_renew_body' => '안녕하세요. 이용 중인 요금제가 %expire_time%에 만료됩니다(남은 기간 %days%일 미만). 자동 갱신이 켜져 있습니다. 원활한 자동 갱신을 위해 계정 잔액이 충분한지 확인해 주세요.',
 ];

@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => '您的商品【%product%】(订单 #%order_id%) 即将到期，因商品暂时售罄无法自动续费。请留意库存补充或前往商城选购其他套餐。',
     'auto_renew_success_subject' => '%app_name% - 订单自动续费成功',
     'auto_renew_success_body' => '您的商品【%product%】已成功自动续费，生成新订单 #%order_id%，扣除余额 %price%。',
+    'class_expire_soon_subject' => '%app_name% - 你的套餐将在 %days% 天内到期',
+    'class_expire_soon_body' => '你好，你的套餐将于 %expire_time% 到期（剩余不足 %days% 天）。当前未开启自动续费，为避免影响使用，请及时手动续费。',
+    'class_expire_soon_auto_renew_body' => '你好，你的套餐将于 %expire_time% 到期（剩余不足 %days% 天）。你已开启自动续费，系统将在到期前尝试自动扣款续费，请确保账户余额充足。',
 ];

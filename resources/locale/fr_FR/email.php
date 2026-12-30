@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Votre produit [%product%] (Commande #%order_id%) arrive à expiration, mais le renouvellement automatique a échoué en raison d\'une rupture de stock. Veuillez choisir un autre forfait dans la boutique.',
     'auto_renew_success_subject' => '%app_name% - Renouvellement automatique réussi',
     'auto_renew_success_body' => 'Votre produit [%product%] a été renouvelé automatiquement. La commande #%order_id% a été créée et %price% a été déduit de votre solde.',
+    'class_expire_soon_subject' => '%app_name% - Votre forfait expirera dans %days% jour(s)',
+    'class_expire_soon_body' => 'Bonjour, votre forfait expirera le %expire_time% (moins de %days% jour(s) restant(s)). Le renouvellement automatique n\'est pas activé ; veuillez renouveler manuellement à temps pour éviter toute interruption.',
+    'class_expire_soon_auto_renew_body' => 'Bonjour, votre forfait expirera le %expire_time% (moins de %days% jour(s) restant(s)). Le renouvellement automatique est activé ; veuillez vous assurer que votre solde est suffisant pour garantir son bon déroulement.',
 ];

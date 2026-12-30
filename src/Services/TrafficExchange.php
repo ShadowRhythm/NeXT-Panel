@@ -369,6 +369,7 @@ final class TrafficExchange
             $user->node_speedlimit = (int) $rate['speed_limit'];
             $user->node_iplimit = (int) $rate['ip_limit'];
             $user->node_group = (int) $rate['node_group'];
+            $user->expire_notified = 0;
             $user->save();
 
             $log = new UserTrafficExchangeLog();

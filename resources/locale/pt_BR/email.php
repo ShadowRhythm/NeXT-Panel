@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Seu produto [%product%] (Pedido #%order_id%) está prestes a expirar, mas não foi possível renovar por falta de estoque. Escolha outro plano na loja.',
     'auto_renew_success_subject' => '%app_name% - Renovação automática concluída',
     'auto_renew_success_body' => 'Seu produto [%product%] foi renovado automaticamente. O novo pedido #%order_id% foi criado e %price% foi deduzido do seu saldo.',
+    'class_expire_soon_subject' => '%app_name% - Seu plano expirará em %days% dia(s)',
+    'class_expire_soon_body' => 'Olá, seu plano expirará em %expire_time% (menos de %days% dia(s) restante(s)). A renovação automática não está ativada; renove manualmente a tempo para evitar interrupção do serviço.',
+    'class_expire_soon_auto_renew_body' => 'Olá, seu plano expirará em %expire_time% (menos de %days% dia(s) restante(s)). A renovação automática está ativada; certifique-se de que o saldo da sua conta seja suficiente para concluir a renovação.',
 ];

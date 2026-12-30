@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Ihr Produkt [%product%] (Bestellung #%order_id%) läuft bald ab und die automatische Verlängerung ist fehlgeschlagen, da das Produkt vorübergehend ausverkauft ist. Bitte schauen Sie später wieder vorbei oder wählen Sie ein anderes Paket im Shop.',
     'auto_renew_success_subject' => '%app_name% - Automatische Bestellverlängerung erfolgreich',
     'auto_renew_success_body' => 'Ihr Produkt [%product%] wurde automatisch verlängert. Die neue Bestellung #%order_id% wurde erstellt und %price% wurden von Ihrem Guthaben abgebucht.',
+    'class_expire_soon_subject' => '%app_name% - Ihr Tarif läuft innerhalb von %days% Tag(en) ab',
+    'class_expire_soon_body' => 'Hallo, Ihr Tarif läuft am %expire_time% ab (weniger als %days% Tag(e) verbleibend). Die automatische Verlängerung ist nicht aktiviert. Bitte verlängern Sie rechtzeitig manuell, um eine Unterbrechung zu vermeiden.',
+    'class_expire_soon_auto_renew_body' => 'Hallo, Ihr Tarif läuft am %expire_time% ab (weniger als %days% Tag(e) verbleibend). Die automatische Verlängerung ist aktiviert. Bitte stellen Sie sicher, dass Ihr Kontoguthaben ausreicht, damit die Verlängerung reibungslos durchgeführt wird.',
 ];

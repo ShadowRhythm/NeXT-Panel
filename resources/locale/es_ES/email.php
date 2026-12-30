@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Tu producto [%product%] (Pedido #%order_id%) está a punto de expirar y la renovación automática ha fallado porque el producto está temporalmente agotado. Vuelve a comprobarlo o elige otro paquete en la tienda.',
     'auto_renew_success_subject' => '%app_name% - Renovación automática completada',
     'auto_renew_success_body' => 'Tu producto [%product%] se ha renovado automáticamente. Se ha creado el nuevo pedido #%order_id% y se han descontado %price% de tu saldo.',
+    'class_expire_soon_subject' => '%app_name% - Tu plan expirará en %days% día(s)',
+    'class_expire_soon_body' => 'Hola, tu plan expirará el %expire_time% (queda menos de %days% día(s)). La renovación automática no está activada, por favor renueva manualmente a tiempo para evitar interrupciones del servicio.',
+    'class_expire_soon_auto_renew_body' => 'Hola, tu plan expirará el %expire_time% (queda menos de %days% día(s)). La renovación automática está activada; asegúrate de tener saldo suficiente en tu cuenta para que la renovación se complete sin problemas.',
 ];

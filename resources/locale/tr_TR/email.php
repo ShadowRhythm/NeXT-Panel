@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => '[%product%] ürününüzün (Sipariş #%order_id%) süresi dolmak üzere ve ürün geçici olarak stokta olmadığı için otomatik yenileme başarısız oldu. Lütfen daha sonra tekrar kontrol edin veya mağazadan başka bir paket seçin.',
     'auto_renew_success_subject' => '%app_name% - Sipariş Otomatik Yenilemesi Başarılı',
     'auto_renew_success_body' => '[%product%] ürününüz otomatik olarak yenilendi. Yeni #%order_id% numaralı sipariş oluşturuldu ve bakiyenizden %price% düşüldü.',
+    'class_expire_soon_subject' => '%app_name% - Paketiniz %days% gün içinde sona erecek',
+    'class_expire_soon_body' => 'Merhaba, paketinizin süresi %expire_time% tarihinde dolacaktır (%days% günden az kaldı). Otomatik yenileme kapalıdır; hizmet kesintisi yaşamamak için lütfen zamanında manuel olarak yenileyin.',
+    'class_expire_soon_auto_renew_body' => 'Merhaba, paketinizin süresi %expire_time% tarihinde dolacaktır (%days% günden az kaldı). Otomatik yenileme açıktır; yenilemenin sorunsuz tamamlanması için hesap bakiyenizin yeterli olduğundan emin olun.',
 ];

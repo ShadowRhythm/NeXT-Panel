@@ -485,9 +485,6 @@
         <div class="container-xl">
             <div class="row row-cards">
                 <div class="col-12">
-                    {assign var="total_used_percent" value=$user->lastUsedTrafficPercent() + $user->todayUsedTrafficPercent()}
-                    {if $total_used_percent < 0}{assign var="total_used_percent" value=0}{/if}
-                    {if $total_used_percent > 100}{assign var="total_used_percent" value=100}{/if}
                     <div class="row row-deck row-cards">
                         <div class="col-sm-6 col-lg-3">
                             <div class="card next-kpi-card">
@@ -534,17 +531,30 @@
                             <div class="card next-kpi-card">
                                 <div class="card-body">
                                     <div class="next-kpi-header">
-                                        <div class="next-kpi-label">{trans key='user.traffic_usage'}</div>
+                                        <div class="next-kpi-label">{trans key='user.expire_time'}</div>
                                         <span class="next-kpi-icon bg-azure-lt text-azure">
-                                            <i class="ti ti-database icon"></i>
+                                            <i class="ti ti-calendar-event icon"></i>
                                         </span>
                                     </div>
-                                    <div class="next-kpi-value"><span dir="ltr">{$user->unusedTraffic()}</span></div>
-                                    <div class="mt-auto">
-                                        <div class="progress progress-sm">
-                                            <div class="progress-bar bg-primary" role="progressbar"
-                                                 style="width: {$total_used_percent}%"></div>
+                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                        <div class="next-kpi-value">
+                                            {if $user_class > 0 && $user->class_expire && $user->class_expire != '0000-00-00 00:00:00'}
+                                                <span dir="ltr" title="{$user->class_expire|escape}">{$user->class_expire|date_format:"%Y-%m-%d"}</span>
+                                            {else}
+                                                {trans key='user.order_status_expired'}
+                                            {/if}
                                         </div>
+                                        <a href="/user/product" class="btn btn-sm btn-icon" aria-label="{trans key='user.buy'}">
+                                            <i class="ti ti-shopping-cart icon"></i>
+                                        </a>
+                                    </div>
+                                    <div class="next-kpi-meta">
+                                        {if $user_class > 0 && $user->class_expire && $user->class_expire != '0000-00-00 00:00:00'}
+                                            <span>{trans key='user.duration_days' days=$class_expire_days}</span>
+                                        {else}
+                                            <span>{trans key='user.order_status_expired'}</span>
+                                        {/if}
+                                        <a href="/user/product" class="link-primary">{trans key='user.buy'}</a>
                                     </div>
                                 </div>
                             </div>

@@ -69,6 +69,10 @@ use const PHP_EOL;
 
 final class Cron
 {
+    public const EXPIRE_NOTIFY_3D = 1;
+    public const EXPIRE_NOTIFY_1D = 2;
+    public const EXPIRE_NOTIFY_ALL = self::EXPIRE_NOTIFY_3D | self::EXPIRE_NOTIFY_1D;
+
     public static function cleanDb(): void
     {
         $now = time();
@@ -442,6 +446,7 @@ final class Cron
                     $user->node_group = 0;
                     $user->node_speedlimit = (int) Config::obtain('reg_speed_limit');
                     $user->node_iplimit = (int) Config::obtain('reg_ip_limit');
+                    $user->expire_notified = 0;
                     $user->save();
 
                     Order::where('user_id', $user->id)
@@ -482,6 +487,131 @@ final class Cron
         }
 
         echo Tools::toDateTime(time()) . ' 付费用户过期检测完成' . PHP_EOL;
+    }
+
+    /**
+     * Resolve whether a pre-expiration reminder should be sent and the resulting expire_notified bitmask.
+     *
+     * @return array{days: int, new_flag: int}|null
+     */
+    public static function resolveExpireNotificationStage(int $secondsLeft, int $currentFlag): ?array
+    {
+        if ($secondsLeft <= 0 || $secondsLeft > 3 * 86400) {
+            return null;
+        }
+
+        if ($secondsLeft <= 86400) {
+            if (($currentFlag & self::EXPIRE_NOTIFY_1D) !== 0) {
+                return null;
+            }
+
+            return [
+                'days' => 1,
+                'new_flag' => $currentFlag | self::EXPIRE_NOTIFY_ALL,
+            ];
+        }
+
+        if (($currentFlag & self::EXPIRE_NOTIFY_3D) !== 0) {
+            return null;
+        }
+
+        return [
+            'days' => 3,
+            'new_flag' => $currentFlag | self::EXPIRE_NOTIFY_3D,
+        ];
+    }
+
+    public static function resolveExpireNotificationBodyKey(bool $hasAutoRenew): string
+    {
+        return $hasAutoRenew
+            ? 'email.class_expire_soon_auto_renew_body'
+            : 'email.class_expire_soon_body';
+    }
+
+    public static function sendClassExpireNotification(): void
+    {
+        $now = time();
+        $nowStr = date('Y-m-d H:i:s', $now);
+        $in3DaysStr = date('Y-m-d H:i:s', $now + 3 * 86400);
+
+        // Auto-reset stale notification flags if class_expire was pushed beyond the 3-day window
+        User::where('expire_notified', '>', 0)
+            ->where('class_expire', '>', $in3DaysStr)
+            ->update(['expire_notified' => 0]);
+
+        $candidateIds = User::where('class', '>', 0)
+            ->where('class_expire', '>', $nowStr)
+            ->where('class_expire', '<=', $in3DaysStr)
+            ->where('expire_notified', '<', self::EXPIRE_NOTIFY_ALL)
+            ->pluck('id');
+
+        foreach ($candidateIds as $userId) {
+            try {
+                $notifyPayload = DB::transaction(static function () use ($userId): ?array {
+                    $user = User::where('id', (int) $userId)->lockForUpdate()->first();
+                    if ($user === null || (int) $user->class <= 0) {
+                        return null;
+                    }
+
+                    $now = time();
+                    $expireTs = strtotime((string) ($user->class_expire ?? ''));
+                    if ($expireTs === false || $expireTs <= $now) {
+                        return null;
+                    }
+
+                    $stage = self::resolveExpireNotificationStage($expireTs - $now, (int) ($user->expire_notified ?? 0));
+                    if ($stage === null) {
+                        return null;
+                    }
+
+                    $hasPendingReplacement = Order::where('user_id', $user->id)
+                        ->whereIn('product_type', ['tabp', 'time'])
+                        ->where('status', 'pending_activation')
+                        ->exists();
+                    if ($hasPendingReplacement) {
+                        return null;
+                    }
+
+                    $hasAutoRenew = Order::where('user_id', $user->id)
+                        ->whereIn('product_type', ['tabp', 'time'])
+                        ->where('status', 'activated')
+                        ->whereIn('auto_renew', [1, 2])
+                        ->exists();
+
+                    $user->expire_notified = $stage['new_flag'];
+                    $user->save();
+
+                    $locale = I18n::getCurrentLocale($user);
+                    return [
+                        'user' => $user,
+                        'subject' => I18n::trans('email.class_expire_soon_subject', $locale, [
+                            'app_name' => $_ENV['appName'],
+                            'days' => $stage['days'],
+                        ]),
+                        'text' => I18n::trans(self::resolveExpireNotificationBodyKey($hasAutoRenew), $locale, [
+                            'expire_time' => $user->class_expire,
+                            'days' => $stage['days'],
+                        ]),
+                    ];
+                });
+
+                if ($notifyPayload !== null) {
+                    try {
+                        Notification::notifyUser(
+                            $notifyPayload['user'],
+                            $notifyPayload['subject'],
+                            $notifyPayload['text']
+                        );
+                    } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
+                        echo $e->getMessage() . PHP_EOL;
+                    }
+                }
+            } catch (Throwable $e) {
+                echo 'Cron sendClassExpireNotification failed for user #' . $userId . ': ' . $e->getMessage() . PHP_EOL;
+            }
+        }
+
+        echo Tools::toDateTime(time()) . ' 套餐到期前提醒检测完成' . PHP_EOL;
     }
 
     public static function processEmailQueue(): void
@@ -626,6 +756,7 @@ final class Cron
                     $user->node_group = (int) ($content->node_group ?? 0);
                     $user->node_speedlimit = (int) ($content->speed_limit ?? 0);
                     $user->node_iplimit = (int) ($content->ip_limit ?? 0);
+                    $user->expire_notified = 0;
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = time();
@@ -741,6 +872,7 @@ final class Cron
                     $user->node_group = (int) ($content->node_group ?? 0);
                     $user->node_speedlimit = (int) ($content->speed_limit ?? 0);
                     $user->node_iplimit = (int) ($content->ip_limit ?? 0);
+                    $user->expire_notified = 0;
                     $user->save();
                     $order->status = 'activated';
                     $order->update_time = $now;

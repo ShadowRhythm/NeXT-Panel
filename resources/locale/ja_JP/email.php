@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => '商品【%product%】(注文 #%order_id%) の期限が近づいていますが、在庫切れのため自動更新できませんでした。ショップにて他のプランをご確認ください。',
     'auto_renew_success_subject' => '%app_name% - 自動更新が完了しました',
     'auto_renew_success_body' => '商品【%product%】の自動更新が完了し、新しい注文 #%order_id% が作成されました（引き落とし額 %price%）。',
+    'class_expire_soon_subject' => '%app_name% - プランの有効期限まで残り %days% 日以内です',
+    'class_expire_soon_body' => 'こんにちは。ご利用中のプランは %expire_time% に期限切れとなります（残り %days% 日未満）。自動更新はオフになっているため、サービス停止を防ぐためお早めに手動で更新してください。',
+    'class_expire_soon_auto_renew_body' => 'こんにちは。ご利用中のプランは %expire_time% に期限切れとなります（残り %days% 日未満）。自動更新が有効になっています。更新が正常に完了するよう、残高が十分にあることをご確認ください。',
 ];

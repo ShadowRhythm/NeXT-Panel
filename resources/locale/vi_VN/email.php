@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Sản phẩm [%product%] (Đơn hàng #%order_id%) của bạn sắp hết hạn và không thể tự động gia hạn do sản phẩm tạm thời hết hàng. Vui lòng kiểm tra lại sau hoặc chọn gói dịch vụ khác tại cửa hàng.',
     'auto_renew_success_subject' => '%app_name% - Tự động gia hạn đơn hàng thành công',
     'auto_renew_success_body' => 'Sản phẩm [%product%] của bạn đã được tự động gia hạn thành công. Đơn hàng mới #%order_id% đã được tạo và %price% đã được trừ khỏi số dư của bạn.',
+    'class_expire_soon_subject' => '%app_name% - Gói dịch vụ của bạn sẽ hết hạn trong %days% ngày',
+    'class_expire_soon_body' => 'Xin chào, gói dịch vụ của bạn sẽ hết hạn vào %expire_time% (còn dưới %days% ngày). Tự động gia hạn đang tắt, vui lòng gia hạn thủ công kịp thời để tránh gián đoạn dịch vụ.',
+    'class_expire_soon_auto_renew_body' => 'Xin chào, gói dịch vụ của bạn sẽ hết hạn vào %expire_time% (còn dưới %days% ngày). Tự động gia hạn đang bật — vui lòng đảm bảo số dư tài khoản đủ để quá trình gia hạn diễn ra suôn sẻ.',
 ];

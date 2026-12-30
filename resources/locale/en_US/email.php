@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Your product [%product%] (Order #%order_id%) is about to expire, and auto-renewal failed because the product is temporarily out of stock. Please check back or choose another package in the store.',
     'auto_renew_success_subject' => '%app_name% - Order Auto-Renew Succeeded',
     'auto_renew_success_body' => 'Your product [%product%] has been automatically renewed. New order #%order_id% has been created and %price% was deducted from your balance.',
+    'class_expire_soon_subject' => '%app_name% - Your plan will expire within %days% day(s)',
+    'class_expire_soon_body' => 'Hello, your plan is scheduled to expire on %expire_time% (less than %days% day(s) remaining). Auto-renewal is not enabled, so please renew manually in time to avoid service interruption.',
+    'class_expire_soon_auto_renew_body' => 'Hello, your plan is scheduled to expire on %expire_time% (less than %days% day(s) remaining). Auto-renewal is enabled — please make sure your account balance is sufficient so the renewal can complete smoothly.',
 ];

@@ -77,4 +77,7 @@ return [
     'auto_renew_out_of_stock_body' => 'Produk Anda [%product%] (Pesanan #%order_id%) akan segera kedaluwarsa, dan perpanjangan otomatis gagal karena stok produk sedang habis sementara. Silakan periksa kembali atau pilih paket lain di toko.',
     'auto_renew_success_subject' => '%app_name% - Perpanjangan Otomatis Pesanan Berhasil',
     'auto_renew_success_body' => 'Produk Anda [%product%] telah diperpanjang secara otomatis. Pesanan baru #%order_id% telah dibuat dan %price% telah dipotong dari saldo Anda.',
+    'class_expire_soon_subject' => '%app_name% - Paket Anda akan berakhir dalam %days% hari',
+    'class_expire_soon_body' => 'Halo, paket Anda akan berakhir pada %expire_time% (tersisa kurang dari %days% hari). Perpanjangan otomatis belum diaktifkan, silakan perpanjang secara manual tepat waktu agar layanan tidak terputus.',
+    'class_expire_soon_auto_renew_body' => 'Halo, paket Anda akan berakhir pada %expire_time% (tersisa kurang dari %days% hari). Perpanjangan otomatis aktif — pastikan saldo akun Anda mencukupi agar perpanjangan berhasil dilakukan.',
 ];
