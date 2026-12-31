@@ -16,11 +16,20 @@ use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 use Stripe\WebhookEndpoint;
 use Throwable;
+use function in_array;
 use function is_numeric;
 use function trim;
 
 final class BillingController extends BaseController
 {
+    private const SIGNING_KEYS = [
+        'epay' => ['epay_key', 'EPay 的商户Key'],
+        'smogate' => ['smogate_app_secret', 'Smogate（支付宝在线充值）的 App Secret'],
+        'stripe' => ['stripe_endpoint_secret', 'Stripe 的 Endpoint Secret'],
+        'cryptomus' => ['cryptomus_api_key', 'Cryptomus 的 Api key'],
+        'bepusdt' => ['bepusdt_api_token', 'BEpusdt 的 API Token'],
+    ];
+
     private array $update_field;
     private array $settings;
 
@@ -61,6 +70,15 @@ final class BillingController extends BaseController
         foreach ($this->returnGatewaysList() as $key => $value) {
             if ($request->getParam($value) === 'true') {
                 $active_gateway[] = $value;
+            }
+        }
+
+        foreach (self::SIGNING_KEYS as $gateway => [$item, $label]) {
+            if (in_array($gateway, $active_gateway, true) && trim((string) $request->getParam($item)) === '') {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => $label . '为空，不能启用该网关，本次设置未保存',
+                ]);
             }
         }
 

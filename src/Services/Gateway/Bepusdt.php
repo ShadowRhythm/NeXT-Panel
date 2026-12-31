@@ -15,6 +15,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
+use function array_keys;
 use function curl_close;
 use function curl_error;
 use function curl_exec;
@@ -271,6 +272,21 @@ final class Bepusdt extends Base
     public static function getPurchaseHTML(): string
     {
         return View::getSmarty()->fetch('gateway/bepusdt.tpl');
+    }
+
+    protected static function ownsPayment(string $gateway): bool
+    {
+        if ($gateway === self::_readableName()) {
+            return true;
+        }
+
+        foreach (array_keys(I18n::getLocaleList()) as $locale) {
+            if ($gateway === I18n::trans('user.gateway_bepusdt_name', $locale)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ─────────────────────────── helpers ───────────────────────────

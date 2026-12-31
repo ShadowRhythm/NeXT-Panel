@@ -33,6 +33,7 @@ use function is_array;
 use function is_numeric;
 use function is_string;
 use function json_decode;
+use function str_starts_with;
 use function number_format;
 use function parse_url;
 use function round;
@@ -294,5 +295,10 @@ final class Epay extends Base
     public static function getPurchaseHTML(): string
     {
         return View::getSmarty()->fetch('gateway/epay.tpl');
+    }
+
+    protected static function ownsPayment(string $gateway): bool
+    {
+        return str_starts_with($gateway, self::_readableName() . ' ');
     }
 }

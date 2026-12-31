@@ -55,6 +55,11 @@ abstract class Base
      */
     abstract public static function _readableName(): string;
 
+    protected static function ownsPayment(string $gateway): bool
+    {
+        return $gateway === static::_readableName();
+    }
+
     public function getReturnHTML(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         return $response->write('ok');
@@ -67,7 +72,7 @@ abstract class Base
         DB::transaction(function () use ($trade_no, $actual_amount): void {
             $paylist = (new Paylist())->where('tradeno', $trade_no)->lockForUpdate()->first();
 
-            if ($paylist === null || $paylist->status !== 0) {
+            if ($paylist === null || $paylist->status !== 0 || ! static::ownsPayment((string) $paylist->gateway)) {
                 return;
             }
 

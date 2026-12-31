@@ -4,23 +4,67 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use DomainException;
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\TransferException;
 use RedisException;
-use RuntimeException;
+use Throwable;
+use function array_change_key_case;
+use function array_column;
+use function array_filter;
+use function array_map;
 use function is_array;
 use function is_numeric;
 use function json_decode;
+use function json_encode;
 use function round;
+use function strtolower;
 use function strtoupper;
 use function trim;
+use const CASE_UPPER;
 
 final class Exchange
 {
+    private const FRESH_FOR = 3600;
+    private const RETRY_AFTER = 300;
+    // Keep last known good rates up to 3 days when both upstream sources are unreachable
+    private const KEPT_FOR = 86400 * 3;
+
+    private ClientInterface $client;
+
+    public function __construct(?ClientInterface $client = null)
+    {
+        $this->client = $client ?? new Client();
+    }
+
+    public static function currency(string $code): string
+    {
+        return strtoupper(trim($code));
+    }
+
     /**
+     * Check whether the currency exists in the exchange rate table.
+     * When the rate source is temporarily unreachable, assume true to avoid blocking saves.
+     */
+    public function knows(string $currency): bool
+    {
+        try {
+            $this->getExchangeRate('CNY', $currency);
+        } catch (DomainException) {
+            return false;
+        } catch (Throwable) {
+            return true;
+        }
+
+        return true;
+    }
+
+    /**
+     * @throws DomainException
      * @throws GuzzleException
      * @throws RedisException
-     * @throws RuntimeException
      */
     public function exchange(float $amount, string $from, string $to): float
     {
@@ -28,42 +72,107 @@ final class Exchange
     }
 
     /**
+     * @throws DomainException
      * @throws GuzzleException
      * @throws RedisException
-     * @throws RuntimeException
      */
     public function getExchangeRate(string $from, string $to): float
     {
-        $from = strtoupper(trim($from));
-        $to = strtoupper(trim($to));
+        $from = self::currency($from);
+        $to = self::currency($to);
         if ($from === $to) {
             return 1.0;
         }
+
+        $rates = $this->rates($from);
+
+        return $rates[$to] ?? throw new DomainException(
+            '汇率表里没有货币「' . $to . '」，请站长在后台「财务设置」里把网关货币改成大写的三位货币代码，例如 USD'
+        );
+    }
+
+    /**
+     * @return array<string, float>
+     *
+     * @throws GuzzleException
+     * @throws RedisException
+     */
+    private function rates(string $from): array
+    {
         $redis = (new Cache())->initRedis();
-        $cacheKey = 'exchange_rate:' . $from . '_' . $to;
-        $rate = $redis->get($cacheKey);
+        $kept = json_decode((string) $redis->get('exchange_rates:' . $from), true);
 
-        if (! $rate || ! is_numeric($rate) || (float) $rate <= 0.0) {
-            $client = new Client([
-                'timeout' => 10,
-                'connect_timeout' => 5,
-            ]);
-            $response = $client->get('https://cdn.moneyconvert.net/api/latest.json');
-            $data = json_decode($response->getBody()->getContents(), true);
-            if (! is_array($data) || ! is_array($data['rates'] ?? null)) {
-                throw new RuntimeException('Invalid exchange rate response payload.');
-            }
-
-            $fromRate = $data['rates'][$from] ?? null;
-            $toRate = $data['rates'][$to] ?? null;
-            if (! is_numeric($fromRate) || ! is_numeric($toRate) || (float) $fromRate <= 0.0 || (float) $toRate <= 0.0) {
-                throw new RuntimeException("Invalid exchange rate for {$from} -> {$to}.");
-            }
-
-            $rate = (float) $toRate / (float) $fromRate;
-            $redis->setex($cacheKey, 3600, (string) $rate);
+        if (is_array($kept) && $redis->exists('exchange_rates_fresh:' . $from)) {
+            return $kept;
         }
 
-        return (float) $rate;
+        try {
+            $rates = $this->fetch($from);
+        } catch (GuzzleException $e) {
+            if (! is_array($kept) || $kept === []) {
+                throw $e;
+            }
+
+            $redis->setex('exchange_rates_fresh:' . $from, self::RETRY_AFTER, '1');
+
+            return $kept;
+        }
+
+        $redis->setex('exchange_rates:' . $from, self::KEPT_FOR, (string) json_encode($rates));
+        $redis->setex('exchange_rates_fresh:' . $from, self::FRESH_FOR, '1');
+
+        return $rates;
+    }
+
+    /**
+     * @return array<string, float>
+     *
+     * @throws GuzzleException
+     */
+    private function fetch(string $from): array
+    {
+        try {
+            $rows = $this->read('https://api.frankfurter.dev/v2/rates?base=' . $from);
+
+            return self::checked(array_column($rows, 'rate', 'quote'));
+        } catch (GuzzleException) {
+            $base = strtolower($from);
+            $table = $this->read(
+                'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/' . $base . '.min.json'
+            );
+
+            return self::checked(array_change_key_case((array) ($table[$base] ?? []), CASE_UPPER));
+        }
+    }
+
+    /**
+     * @return array<mixed>
+     *
+     * @throws GuzzleException
+     */
+    private function read(string $url): array
+    {
+        $response = $this->client->request('GET', $url, ['connect_timeout' => 3, 'timeout' => 5]);
+
+        return (array) json_decode($response->getBody()->getContents(), true);
+    }
+
+    /**
+     * @param array<mixed> $rates
+     *
+     * @return array<string, float>
+     *
+     * @throws TransferException
+     */
+    private static function checked(array $rates): array
+    {
+        $rates = array_map(
+            static fn (mixed $rate): float => (float) $rate,
+            array_filter($rates, static fn (mixed $rate): bool => is_numeric($rate) && (float) $rate > 0.0)
+        );
+
+        return isset($rates['USD'], $rates['EUR'])
+            ? $rates
+            : throw new TransferException('No exchange rates in the answer');
     }
 }

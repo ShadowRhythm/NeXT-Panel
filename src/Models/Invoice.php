@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Services\I18n;
 use Illuminate\Database\Query\Builder;
+use function in_array;
 
 /**
  * @property int    $id          账单ID
@@ -50,5 +51,16 @@ final class Invoice extends Model
             'topup' => I18n::trans('user.invoice_type_topup'),
             default => I18n::trans('user.invoice_type_unknown'),
         };
+    }
+
+    public function acceptsPayment(): bool
+    {
+        return in_array($this->status, ['unpaid', 'partially_paid'], true);
+    }
+
+    public function isSettled(): bool
+    {
+        return ! $this->acceptsPayment()
+            && ! ($this->type === 'topup' && (new Order())->where('id', $this->order_id)->where('status', 'pending_activation')->exists());
     }
 }

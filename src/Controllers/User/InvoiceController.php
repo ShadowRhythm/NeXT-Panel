@@ -105,8 +105,18 @@ final class InvoiceController extends BaseController
                 ->assign('invoice_content', $invoice_content)
                 ->assign('paylist', $paylist)
                 ->assign('payments', Payment::getPaymentsEnabled())
+                ->assign('awaits_payment', $invoice->acceptsPayment())
                 ->fetch('user/invoice/view.tpl')
         );
+    }
+
+    public function status(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $invoice = (new Invoice())->where('user_id', $this->user->id)->find((int) $args['id']);
+
+        return $response->withJson([
+            'waiting' => $invoice !== null && ! $invoice->isSettled(),
+        ]);
     }
 
     public function payBalance(ServerRequest $request, Response $response, array $args): ResponseInterface

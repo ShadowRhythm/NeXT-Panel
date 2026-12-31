@@ -169,3 +169,37 @@
     </div>
 
     {include file='user/footer.tpl'}
+
+    {if $awaits_payment}
+    <script>
+        const _invoiceStatusUrl = '/user/invoice/{$invoice->id}/status';
+        {literal}
+        (function () {
+            let checks = 0;
+            const maxChecks = 120;
+            const timer = setInterval(function () {
+                if (document.hidden) {
+                    return;
+                }
+                checks++;
+                if (checks > maxChecks) {
+                    clearInterval(timer);
+                    return;
+                }
+                fetch(_invoiceStatusUrl, {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                })
+                    .then(function (resp) { return resp.ok ? resp.json() : null; })
+                    .then(function (data) {
+                        if (data && data.waiting === false) {
+                            clearInterval(timer);
+                            window.location.reload();
+                        }
+                    })
+                    .catch(function () {});
+            }, 5000);
+        })();
+        {/literal}
+    </script>
+    {/if}

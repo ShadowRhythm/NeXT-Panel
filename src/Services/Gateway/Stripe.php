@@ -185,6 +185,14 @@ final class Stripe extends Base
 
     public function notify(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $endpointSecret = trim((string) Config::obtain('stripe_endpoint_secret'));
+        if ($endpointSecret === '') {
+            return $response->withStatus(400)->withJson([
+                'ret' => 0,
+                'msg' => 'Webhook secret not configured',
+            ]);
+        }
+
         $raw_body = (string) $request->getBody();
         $sig_header = $request->getHeaderLine('Stripe-Signature');
 
@@ -192,7 +200,7 @@ final class Stripe extends Base
             $event = Webhook::constructEvent(
                 $raw_body,
                 $sig_header,
-                Config::obtain('stripe_endpoint_secret')
+                $endpointSecret
             );
         } catch (UnexpectedValueException) {
             return $response->withStatus(400)->withJson([

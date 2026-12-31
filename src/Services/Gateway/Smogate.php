@@ -239,6 +239,21 @@ final class Smogate extends Base
         return View::getSmarty()->fetch('gateway/smogate.tpl');
     }
 
+    protected static function ownsPayment(string $gateway): bool
+    {
+        if ($gateway === self::_readableName()) {
+            return true;
+        }
+
+        foreach (array_keys(I18n::getLocaleList()) as $locale) {
+            if ($gateway === I18n::trans('user.gateway_smogate_alipay_name', $locale)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function isMobile()
     {
         return strpos(strtolower($_SERVER['HTTP_USER_AGENT'] ?? ''), 'mobile') !== false;

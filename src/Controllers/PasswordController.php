@@ -77,7 +77,7 @@ final class PasswordController extends BaseController
 
         if ($user !== null) {
             try {
-                Password::sendResetEmail($email);
+                Password::sendResetEmail($user->email);
             } catch (Throwable $e) {
                 error_log('Password reset email send error: ' . $e->getMessage());
             }

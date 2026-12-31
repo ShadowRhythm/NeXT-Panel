@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\DetectRule;
+use App\Utils\DetectRegex;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -97,11 +98,31 @@ final class DetectRuleController extends BaseController
 
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $name = (string) $request->getParam('name');
+        $text = (string) $request->getParam('text');
+        $regex = (string) $request->getParam('regex');
+        $type = $request->getParam('type');
+
+        if ($name === '') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '规则名称不能为空',
+            ]);
+        }
+
+        $problem = DetectRegex::problem($regex);
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
+
         $rule = new DetectRule();
-        $rule->name = $request->getParam('name');
-        $rule->text = $request->getParam('text');
-        $rule->regex = $request->getParam('regex');
-        $rule->type = $request->getParam('type');
+        $rule->name = $name;
+        $rule->text = $text;
+        $rule->regex = $regex;
+        $rule->type = (int) $type;
 
         if (! $rule->save()) {
             return $response->withJson([
@@ -161,6 +182,14 @@ final class DetectRuleController extends BaseController
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '规则名称和正则表达式不能为空',
+            ]);
+        }
+
+        $problem = DetectRegex::problem($regex);
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
             ]);
         }
 
