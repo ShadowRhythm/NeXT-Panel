@@ -71,7 +71,7 @@ final class Detect
 
                     try {
                         Notification::notifyAdmin(
-                            $_ENV['appName'] . '-系统警告',
+                            Config::getAppName() . '-系统警告',
                             '管理员你好，系统发现节点 ' . $node->name . ' 被墙了。'
                         );
                     } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
@@ -104,7 +104,7 @@ final class Detect
 
                     try {
                         Notification::notifyAdmin(
-                            $_ENV['appName'] . '-系统提示',
+                            Config::getAppName() . '-系统提示',
                             '管理员你好，系统发现节点 ' . $node->name . ' 溜出墙了。'
                         );
                     } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {

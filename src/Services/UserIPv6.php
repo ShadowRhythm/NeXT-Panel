@@ -940,7 +940,7 @@ final class UserIPv6
 
     private static function sendStatusNotification(Node $node, bool $isFallback): void
     {
-        $appName = (string) ($_ENV['appName'] ?? 'NeXT-Panel');
+        $appName = Config::getAppName();
         $title = $appName . ($isFallback ? '-系统警告' : '-系统提示');
         $message = $isFallback
             ? '管理员你好，系统发现节点 ' . $node->name . ' 的独立 IPv6 出站异常，已自动回退到主 IP，请你及时检查。'

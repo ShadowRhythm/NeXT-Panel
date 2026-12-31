@@ -403,7 +403,7 @@ final class AuthController extends BaseController
             try {
                 Mail::send(
                     $email,
-                    I18n::trans('email.verify_email_subject', $locale, ['%app_name%' => $_ENV['appName']]),
+                    I18n::trans('email.verify_email_subject', $locale, ['%app_name%' => Config::getAppName()]),
                     'verify_code.tpl',
                     [
                         'code' => $email_code,

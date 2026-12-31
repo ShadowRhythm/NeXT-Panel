@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\MFA;
 
 use App\Controllers\AuthController;
+use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Cache;
@@ -92,7 +93,7 @@ final class WebAuthn
 
     public static function generateRPEntity(): PublicKeyCredentialRpEntity
     {
-        return PublicKeyCredentialRpEntity::create($_ENV['appName'], Tools::getSiteDomain());
+        return PublicKeyCredentialRpEntity::create(Config::getAppName(), Tools::getSiteDomain());
     }
 
     public static function generateUserEntity(User $user): PublicKeyCredentialUserEntity

@@ -408,7 +408,7 @@ final class User extends Model
 
             (new EmailQueue())->add(
                 $this->email,
-                I18n::trans('email.traffic_report_subject', $locale, ['app_name' => $_ENV['appName']]),
+                I18n::trans('email.traffic_report_subject', $locale, ['app_name' => Config::getAppName()]),
                 'traffic_report.tpl',
                 [
                     'user' => $this,

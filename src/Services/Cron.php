@@ -327,7 +327,7 @@ final class Cron
 
                     try {
                         Notification::notifyAdmin(
-                            $_ENV['appName'] . '-系统警告',
+                            Config::getAppName() . '-系统警告',
                             '管理员你好，系统发现节点 ' . $node->name . ' 掉线了，请你及时处理。'
                         );
                     } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
@@ -359,7 +359,7 @@ final class Cron
 
                     try {
                         Notification::notifyAdmin(
-                            $_ENV['appName'] . '-系统提示',
+                            Config::getAppName() . '-系统提示',
                             '管理员你好，系统发现节点 ' . $node->name . ' 恢复上线了。'
                         );
                     } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
@@ -456,7 +456,7 @@ final class Cron
 
                     return [
                         'user' => $user,
-                        'subject' => I18n::trans('email.class_expired_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'subject' => I18n::trans('email.class_expired_subject', $locale, ['app_name' => Config::getAppName()]),
                         'text' => $text,
                     ];
                 });
@@ -585,7 +585,7 @@ final class Cron
                     return [
                         'user' => $user,
                         'subject' => I18n::trans('email.class_expire_soon_subject', $locale, [
-                            'app_name' => $_ENV['appName'],
+                            'app_name' => Config::getAppName(),
                             'days' => $stage['days'],
                         ]),
                         'text' => I18n::trans(self::resolveExpireNotificationBodyKey($hasAutoRenew), $locale, [
@@ -1109,7 +1109,7 @@ final class Cron
                                 $locale = I18n::getCurrentLocale($user);
                                 Notification::notifyUser(
                                     $user,
-                                    I18n::trans('email.auto_renew_disabled_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                    I18n::trans('email.auto_renew_disabled_subject', $locale, ['app_name' => Config::getAppName()]),
                                     I18n::trans('email.auto_renew_disabled_off_shelf_body', $locale, [
                                         'product' => $order->product_name,
                                         'order_id' => $order->id,
@@ -1171,7 +1171,7 @@ final class Cron
                             $locale = I18n::getCurrentLocale($user);
                             return [
                                 'user' => $user,
-                                'subject' => I18n::trans('email.auto_renew_disabled_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'subject' => I18n::trans('email.auto_renew_disabled_subject', $locale, ['app_name' => Config::getAppName()]),
                                 'body' => I18n::trans('email.auto_renew_disabled_off_shelf_body', $locale, [
                                     'product' => $lockedOrder->product_name,
                                     'order_id' => $lockedOrder->id,
@@ -1195,7 +1195,7 @@ final class Cron
                                 : 'email.auto_renew_failed_time_body';
                             return [
                                 'user' => $user,
-                                'subject' => I18n::trans('email.auto_renew_failed_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'subject' => I18n::trans('email.auto_renew_failed_subject', $locale, ['app_name' => Config::getAppName()]),
                                 'body' => I18n::trans($bodyKey, $locale, [
                                     'product' => $lockedProduct->name,
                                     'order_id' => $lockedOrder->id,
@@ -1215,7 +1215,7 @@ final class Cron
                             $locale = I18n::getCurrentLocale($user);
                             return [
                                 'user' => $user,
-                                'subject' => I18n::trans('email.auto_renew_out_of_stock_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                'subject' => I18n::trans('email.auto_renew_out_of_stock_subject', $locale, ['app_name' => Config::getAppName()]),
                                 'body' => I18n::trans('email.auto_renew_out_of_stock_body', $locale, [
                                     'product' => $lockedProduct->name,
                                     'order_id' => $lockedOrder->id,
@@ -1285,7 +1285,7 @@ final class Cron
                     $locale = I18n::getCurrentLocale($user);
                     return [
                         'user' => $user,
-                        'subject' => I18n::trans('email.auto_renew_success_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'subject' => I18n::trans('email.auto_renew_success_subject', $locale, ['app_name' => Config::getAppName()]),
                         'body' => I18n::trans('email.auto_renew_success_body', $locale, [
                             'product' => $lockedProduct->name,
                             'order_id' => $newOrder->id,
@@ -1600,7 +1600,7 @@ final class Cron
                     $locale = I18n::getCurrentLocale($user);
                     return [
                         'user' => $user,
-                        'subject' => I18n::trans('email.free_traffic_reset_subject', $locale, ['app_name' => $_ENV['appName']]),
+                        'subject' => I18n::trans('email.free_traffic_reset_subject', $locale, ['app_name' => Config::getAppName()]),
                         'body' => I18n::trans('email.free_traffic_reset_body', $locale, ['bandwidth' => $user->auto_reset_bandwidth]),
                     ];
                 });
@@ -1770,7 +1770,7 @@ final class Cron
                             $locale = I18n::getCurrentLocale($user);
                             Notification::notifyUser(
                                 $user,
-                                I18n::trans('email.low_traffic_subject', $locale, ['app_name' => $_ENV['appName']]),
+                                I18n::trans('email.low_traffic_subject', $locale, ['app_name' => Config::getAppName()]),
                                 I18n::trans('email.low_traffic_body', $locale, [
                                     'limit' => $notifyValue,
                                     'unit' => $unit_text,

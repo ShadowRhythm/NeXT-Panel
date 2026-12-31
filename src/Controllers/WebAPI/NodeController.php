@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\WebAPI;
 
 use App\Controllers\BaseController;
+use App\Models\Config;
 use App\Models\Node;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
@@ -106,7 +107,7 @@ final class NodeController extends BaseController
             'sort' => $node->sort,
             'server' => $node->server,
             'custom_config' => Tools::decodeCustomConfig($node->custom_config),
-            'type' => $_ENV['appName'],
+            'type' => Config::getAppName(),
             'version' => $this->convertVersionFormat(VERSION),
         ];
 

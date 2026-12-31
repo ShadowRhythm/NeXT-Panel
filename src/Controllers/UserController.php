@@ -188,7 +188,7 @@ final class UserController extends BaseController
         $r2Enabled = (bool) Config::obtain('enable_r2_client_download');
         $clientData = ClientConfig::getClients(
             $universalSub,
-            $_ENV['appName'] ?? 'SSPanel',
+            Config::getAppName(),
             $r2Enabled
         );
 

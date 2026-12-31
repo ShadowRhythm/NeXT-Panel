@@ -68,7 +68,7 @@ final class LoginIp extends Model
                         $locale = I18n::getCurrentLocale($user);
                         Notification::notifyUser(
                             $user,
-                            I18n::trans('email.new_login_subject', $locale, ['app_name' => $_ENV['appName']]),
+                            I18n::trans('email.new_login_subject', $locale, ['app_name' => Config::getAppName()]),
                             I18n::trans('email.new_login_body', $locale, [
                                 'ip' => $this->ip,
                                 'time' => date('Y-m-d H:i:s'),

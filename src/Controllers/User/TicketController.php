@@ -98,7 +98,7 @@ final class TicketController extends BaseController
             Notification::notifyAdminTrans(
                 'email.new_ticket_subject',
                 'email.new_ticket_body',
-                ['app_name' => $_ENV['appName']]
+                ['app_name' => Config::getAppName()]
             );
         }
 
@@ -160,7 +160,7 @@ final class TicketController extends BaseController
                 'email.ticket_replied_subject',
                 'email.ticket_replied_admin_body',
                 [
-                    'app_name' => $_ENV['appName'],
+                    'app_name' => Config::getAppName(),
                     'ticket_url' => $_ENV['baseUrl'] . '/admin/ticket/' . $ticket->id . '/view',
                     'ticket_id' => (string) $ticket->id,
                 ]

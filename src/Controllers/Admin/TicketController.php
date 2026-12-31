@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\Config;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\I18n;
@@ -137,7 +138,7 @@ final class TicketController extends BaseController
             try {
                 Notification::notifyUser(
                     $user,
-                    I18n::trans('email.new_ticket_subject', $userLocale, ['app_name' => $_ENV['appName']]),
+                    I18n::trans('email.new_ticket_subject', $userLocale, ['app_name' => Config::getAppName()]),
                     $notifyBody
                 );
             } catch (Throwable) {
@@ -197,7 +198,7 @@ final class TicketController extends BaseController
             if ($user !== null) {
                 Notification::notifyUser(
                     $user,
-                    I18n::trans('email.ticket_replied_subject', $userLocale, ['app_name' => $_ENV['appName']]),
+                    I18n::trans('email.ticket_replied_subject', $userLocale, ['app_name' => Config::getAppName()]),
                     I18n::trans('email.ticket_replied_user_body', $userLocale, [
                         'ticket_url' => $_ENV['baseUrl'] . '/user/ticket/' . $ticket->id . '/view',
                         'ticket_id' => (string) $ticket->id,
@@ -282,7 +283,7 @@ final class TicketController extends BaseController
             if ($user !== null) {
                 Notification::notifyUser(
                     $user,
-                    I18n::trans('email.ticket_replied_subject', $userLocale, ['app_name' => $_ENV['appName']]),
+                    I18n::trans('email.ticket_replied_subject', $userLocale, ['app_name' => Config::getAppName()]),
                     I18n::trans('email.ticket_ai_replied_user_body', $userLocale, [
                         'ticket_url' => $_ENV['baseUrl'] . '/user/ticket/' . $ticket->id . '/view',
                         'ticket_id' => (string) $ticket->id,

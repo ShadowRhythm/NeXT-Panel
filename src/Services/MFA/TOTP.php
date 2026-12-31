@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\MFA;
 
 use App\Controllers\AuthController;
+use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Cache;
@@ -82,7 +83,7 @@ final class TOTP
 
     public static function getGaUrl(User $user, string $token): string
     {
-        return 'otpauth://totp/' . rawurlencode($_ENV['appName']) . ':' . rawurlencode($user->email) . '?secret=' . $token . '&issuer=' . rawurlencode($_ENV['appName']);
+        return 'otpauth://totp/' . rawurlencode(Config::getAppName()) . ':' . rawurlencode($user->email) . '?secret=' . $token . '&issuer=' . rawurlencode(Config::getAppName());
     }
 
     public static function registerHandle(User $user, string $code): array

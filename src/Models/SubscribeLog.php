@@ -70,7 +70,7 @@ final class SubscribeLog extends Model
                 $locale = I18n::getCurrentLocale($user);
                 Notification::notifyUser(
                     $user,
-                    I18n::trans('email.new_sub_subject', $locale, ['app_name' => $_ENV['appName']]),
+                    I18n::trans('email.new_sub_subject', $locale, ['app_name' => Config::getAppName()]),
                     I18n::trans('email.new_sub_body', $locale, [
                         'ip' => $this->request_ip,
                         'time' => date('Y-m-d H:i:s'),

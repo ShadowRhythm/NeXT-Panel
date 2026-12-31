@@ -26,7 +26,7 @@ final class Password
 
         $user = (new User())->where('email', $email)->first();
         $locale = $user?->locale ?? I18n::getCurrentLocale();
-        $subject = I18n::trans('email.password_reset_subject', $locale, ['%app_name%' => $_ENV['appName']]);
+        $subject = I18n::trans('email.password_reset_subject', $locale, ['%app_name%' => Config::getAppName()]);
         $resetUrl = $_ENV['baseUrl'] . '/password/token/' . $token;
 
         Mail::send(

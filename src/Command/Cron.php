@@ -153,7 +153,7 @@ EOL;
                         $this->failedDailyJobs
                     );
                     $adminMsg = "系统每日任务部分子任务执行失败：\n" . implode("\n", $lines);
-                    Notification::notifyAdmin($_ENV['appName'] . '-每日任务执行异常', $adminMsg);
+                    Notification::notifyAdmin(Config::getAppName() . '-每日任务执行异常', $adminMsg);
                 } catch (Throwable $e) {
                     error_log('Failed to notify admin of daily job error: ' . $e->getMessage());
                 }
