@@ -15,7 +15,6 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
-use function array_keys;
 use function curl_close;
 use function curl_error;
 use function curl_exec;
@@ -280,7 +279,7 @@ final class Bepusdt extends Base
             return true;
         }
 
-        foreach (array_keys(I18n::getLocaleList()) as $locale) {
+        foreach (I18n::getLocaleList() as $locale) {
             if ($gateway === I18n::trans('user.gateway_bepusdt_name', $locale)) {
                 return true;
             }

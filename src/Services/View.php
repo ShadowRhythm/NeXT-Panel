@@ -92,13 +92,12 @@ final class View
     public static function getTheme($user): string
     {
         $allowed = Tools::getDir(BASE_PATH . '/resources/views');
-        $theme = $user->isLogin ? $user->theme : ($_ENV['theme'] ?? 'tabler');
+        $defaultTheme = (string) Config::obtainOrEnv('theme', 'theme', 'tabler');
+        $theme = $user->isLogin ? $user->theme : $defaultTheme;
 
         if (! is_string($theme) || ! in_array($theme, $allowed, true) || ! is_dir(BASE_PATH . '/resources/views/' . $theme)) {
-            $fallback = $_ENV['theme'] ?? 'tabler';
-
-            return is_string($fallback) && in_array($fallback, $allowed, true) && is_dir(BASE_PATH . '/resources/views/' . $fallback)
-                ? $fallback
+            return in_array($defaultTheme, $allowed, true) && is_dir(BASE_PATH . '/resources/views/' . $defaultTheme)
+                ? $defaultTheme
                 : 'tabler';
         }
 
@@ -110,9 +109,12 @@ final class View
         $currentLocale = I18n::getCurrentLocale($user);
 
         return [
-            'appName' => $_ENV['appName'],
+            'appName' => Config::getAppName(),
+            'logo' => SiteImage::logo(),
+            'icon' => SiteImage::icon(),
             'baseUrl' => $_ENV['baseUrl'],
-            'jump_delay' => $_ENV['jump_delay'],
+            'jump_delay' => (int) Config::obtainOrEnv('jump_delay', 'jump_delay', 1000),
+            'theme' => self::getTheme($user),
             'enable_kill' => Config::obtain('enable_kill'),
             'enable_change_email' => Config::obtain('enable_change_email'),
             'enable_r2_client_download' => Config::obtain('enable_r2_client_download'),

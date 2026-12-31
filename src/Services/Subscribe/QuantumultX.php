@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
+use App\Models\Config;
 use App\Models\Link;
 use App\Services\Subscribe;
 use App\Utils\Tools;
@@ -384,8 +385,8 @@ final class QuantumultX extends Base
             $link->token = Tools::genSubToken();
             $link->save();
         }
-        $sub_url = $_ENV['subUrl'] . '/sub/' . $link->token . '/qx';
-        $server_remote[] = "{$sub_url}, tag=" . ($_ENV['appName'] ?? 'SSPanel') . ', update-interval=86400, opt-parser=false, enabled=true';
+        $sub_url = Config::getSubUrl() . '/sub/' . $link->token . '/qx';
+        $server_remote[] = "{$sub_url}, tag=" . Config::getAppName() . ', update-interval=86400, opt-parser=false, enabled=true';
         $sections[] = implode(PHP_EOL, $server_remote);
 
         // [server_local]

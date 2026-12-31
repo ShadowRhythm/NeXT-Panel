@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Controllers\User\ServerController;
+use App\Models\Config;
 use App\Models\Link;
 use App\Models\Node;
 use App\Services\Subscribe\AnyTLS;
@@ -68,7 +69,7 @@ final class Subscribe
             $token->save();
         }
 
-        return $_ENV['subUrl'] . '/sub/' . $token->token;
+        return Config::getSubUrl() . '/sub/' . $token->token;
     }
 
     public static function getUserNodes($user, bool $show_all_nodes = false, bool $append_class_label = false): Collection

@@ -44,7 +44,7 @@ final class NodeToken implements MiddlewareInterface
             ]);
         }
 
-        if (! $_ENV['webAPI'] ||
+        if (! Config::obtainOrEnv('webAPI', 'webAPI', true) ||
             empty($_ENV['muKey']) ||
             ! hash_equals((string) $_ENV['muKey'], $key) ||
             'https://' . $request->getHeaderLine('Host') !== $_ENV['webAPIUrl']
@@ -61,7 +61,7 @@ final class NodeToken implements MiddlewareInterface
             $verifiedNode = (new Node())->find((int) $node_id);
         }
 
-        if ($_ENV['checkNodeIp']) {
+        if (Config::obtainOrEnv('checkNodeIp', 'checkNodeIp', true)) {
             $ip = (string) ($request->getServerParam('REMOTE_ADDR') ?? '');
 
             if ($ip !== '127.0.0.1' && $ip !== '::1' && $ip !== '0:0:0:0:0:0:0:1') {

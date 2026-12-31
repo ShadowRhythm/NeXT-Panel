@@ -31,7 +31,10 @@
                         <div class="card-header">
                             <ul class="nav nav-tabs card-header-tabs" data-bs-toggle="tabs">
                                 <li class="nav-item">
-                                    <a href="#rate_limit" class="nav-link active" data-bs-toggle="tab">访问限流</a>
+                                    <a href="#site" class="nav-link active" data-bs-toggle="tab">站点</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a href="#rate_limit" class="nav-link" data-bs-toggle="tab">访问限流</a>
                                 </li>
                                 <li class="nav-item">
                                     <a href="#geoip" class="nav-link" data-bs-toggle="tab">GeoIP</a>
@@ -43,7 +46,94 @@
                         </div>
                         <div class="card-body">
                             <div class="tab-content">
-                                <div class="tab-pane active show" id="rate_limit">
+                                <div class="tab-pane active show" id="site">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">站点名称</label>
+                                            <div class="col">
+                                                <input id="appName" type="text" class="form-control"
+                                                       value="{$settings['appName']|escape}">
+                                                <small class="text-muted">留空则沿用 .config.php 中的 appName</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">站点 LOGO 地址</label>
+                                            <div class="col">
+                                                <input id="site_logo" type="text" class="form-control"
+                                                       placeholder="/images/uim-logo-round_96x96.png"
+                                                       value="{$settings['site_logo']|escape}">
+                                                <small class="text-muted">支持 https://、http:// 或 / 开头；留空使用自带默认图标</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">浏览器标签图标 (Favicon)</label>
+                                            <div class="col">
+                                                <input id="site_icon" type="text" class="form-control"
+                                                       placeholder="/favicon.ico"
+                                                       value="{$settings['site_icon']|escape}">
+                                                <small class="text-muted">支持 https://、http:// 或 / 开头；留空使用 /favicon.ico</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">默认主题</label>
+                                            <div class="col">
+                                                <select id="theme" class="col form-select">
+                                                    {foreach $themes as $t}
+                                                        <option value="{$t|escape}" {if $settings['theme'] === $t}selected{/if}>{$t|escape}</option>
+                                                    {/foreach}
+                                                </select>
+                                                <small class="text-muted">新访客及未单独设置主题的用户将使用此默认主题</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">默认语言</label>
+                                            <div class="col">
+                                                <select id="locale" class="col form-select">
+                                                    {foreach $locales as $code}
+                                                        <option value="{$code|escape}" {if $settings['locale'] === $code}selected{/if}>{$code|escape}</option>
+                                                    {/foreach}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">自动检测浏览器语言</label>
+                                            <div class="col">
+                                                <select id="locale_auto_detect" class="col form-select">
+                                                    <option value="0" {if ! $settings['locale_auto_detect']}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['locale_auto_detect']}selected{/if}>开启</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">跳转延时（毫秒）</label>
+                                            <div class="col">
+                                                <input id="jump_delay" type="number" min="0" class="form-control"
+                                                       value="{$settings['jump_delay']}">
+                                            </div>
+                                        </div>
+                                        <hr class="my-4">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">开启 WebAPI（节点接口）</label>
+                                            <div class="col">
+                                                <select id="webAPI" class="col form-select">
+                                                    <option value="0" {if ! $settings['webAPI']}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['webAPI']}selected{/if}>开启</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">WebAPI 校验节点来源 IP</label>
+                                            <div class="col">
+                                                <select id="checkNodeIp" class="col form-select">
+                                                    <option value="0" {if ! $settings['checkNodeIp']}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['checkNodeIp']}selected{/if}>开启</option>
+                                                </select>
+                                                <small class="text-muted">开启后仅允许节点表记录的 IPv4 / IPv6 或本机回环地址请求节点接口</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="rate_limit">
                                     <div class="card-body">
                                         <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">开启API访问限流</label>

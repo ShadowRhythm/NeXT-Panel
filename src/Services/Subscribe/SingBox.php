@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
+use App\Models\Config;
 use App\Services\Subscribe;
 use App\Utils\Tools;
 use function array_filter;
@@ -428,7 +429,7 @@ final class SingBox extends Base
             $singbox_config['outbounds'] = array_merge($singbox_config['outbounds'], $nodes);
         }
 
-        $singbox_config['experimental']['cache_file']['cache_id'] = $_ENV['appName'];
+        $singbox_config['experimental']['cache_file']['cache_id'] = Config::getAppName();
 
         return json_encode($singbox_config);
     }

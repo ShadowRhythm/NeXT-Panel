@@ -7,7 +7,7 @@
     <div class="container-tight my-auto py-4">
         <div class="text-center mb-4">
             <a href="/" class="next-auth-brand">
-                <img src="/images/uim-logo-round_96x96.png" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
+                <img src="{$config['logo']|default:'/images/uim-logo-round_96x96.png'|escape}" height="52" width="52" alt="{$config['appName']|escape}" class="rounded-3 shadow-sm">
                 <span class="next-auth-brand-name">{$config['appName']|escape}</span>
             </a>
         </div>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Config;
 use App\Models\User;
 use Symfony\Component\Translation\Loader\PhpFileLoader;
 use Symfony\Component\Translation\Translator;
@@ -128,7 +129,7 @@ final class I18n
         }
 
         // 3. Browser Accept-Language header
-        $autoDetect = isset($_ENV['locale_auto_detect']) ? (bool) $_ENV['locale_auto_detect'] : true;
+        $autoDetect = (bool) Config::obtainOrEnv('locale_auto_detect', 'locale_auto_detect', true);
         if ($autoDetect && ! empty($_SERVER['HTTP_ACCEPT_LANGUAGE'])) {
             $browserLocale = self::parseAcceptLanguage($_SERVER['HTTP_ACCEPT_LANGUAGE']);
             if ($browserLocale !== null && self::isValidLocale($browserLocale)) {
@@ -136,8 +137,8 @@ final class I18n
             }
         }
 
-        // 4. Default locale from environment
-        $defaultLocale = $_ENV['locale'] ?? 'en_US';
+        // 4. Default locale from DB or environment
+        $defaultLocale = (string) Config::obtainOrEnv('locale', 'locale', 'en_US');
 
         return self::isValidLocale($defaultLocale) ? $defaultLocale : 'en_US';
     }

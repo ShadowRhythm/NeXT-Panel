@@ -245,7 +245,7 @@ final class Smogate extends Base
             return true;
         }
 
-        foreach (array_keys(I18n::getLocaleList()) as $locale) {
+        foreach (I18n::getLocaleList() as $locale) {
             if ($gateway === I18n::trans('user.gateway_smogate_alipay_name', $locale)) {
                 return true;
             }

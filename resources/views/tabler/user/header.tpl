@@ -8,6 +8,7 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge"/>
     <meta name="referrer" content="never">
     <title>{$config['appName']}</title>
+    <link href="{$config['icon']|default:'/favicon.ico'|escape}" rel="icon">
     <!-- CSS files -->
     {if isset($is_rtl) && $is_rtl}
     <link href="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/css/tabler.rtl.min.css" rel="stylesheet"/>
@@ -38,7 +39,7 @@
             </button>
             <div class="navbar-brand pe-0 pe-md-3">
                 <a href="/user" class="next-brand">
-                    <img src="/images/uim-logo-round_48x48.png" height="30" width="30" alt="{$config['appName']|escape}"
+                    <img src="{$config['logo']|default:'/images/uim-logo-round_48x48.png'|escape}" height="30" width="30" alt="{$config['appName']|escape}"
                          class="next-brand-img">
                     <span class="d-none d-sm-inline">{$config['appName']|escape}</span>
                 </a>

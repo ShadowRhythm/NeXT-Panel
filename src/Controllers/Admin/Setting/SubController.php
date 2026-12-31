@@ -28,10 +28,16 @@ final class SubController extends BaseController
      */
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $settings = $this->settings;
+        $settings['subscribe_enable'] = (bool) Config::obtainOrEnv('subscribe_enable', 'Subscribe', true);
+        if (($settings['sub_url'] ?? '') === '') {
+            $settings['sub_url'] = Config::getSubUrl();
+        }
+
         return $response->write(
             $this->view()
                 ->assign('update_field', $this->update_field)
-                ->assign('settings', $this->settings)
+                ->assign('settings', $settings)
                 ->fetch('admin/setting/sub.tpl')
         );
     }

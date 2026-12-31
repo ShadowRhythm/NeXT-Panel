@@ -2482,5 +2482,86 @@
         "type": "int",
         "default": "5",
         "mark": "用户单节点每日更换独立IPv6次数上限(0不限制)"
+    },
+    {
+        "item": "appName",
+        "value": "",
+        "class": "system",
+        "is_public": 1,
+        "type": "string",
+        "default": "",
+        "mark": "站点名称（留空沿用 .config.php）"
+    },
+    {
+        "item": "site_logo",
+        "value": "",
+        "class": "system",
+        "is_public": 1,
+        "type": "string",
+        "default": "",
+        "mark": "LOGO 地址（以 http(s):// 或 / 开头，留空使用默认图）"
+    },
+    {
+        "item": "site_icon",
+        "value": "",
+        "class": "system",
+        "is_public": 1,
+        "type": "string",
+        "default": "",
+        "mark": "浏览器图标地址（以 http(s):// 或 / 开头，留空使用 /favicon.ico）"
+    },
+    {
+        "item": "theme",
+        "value": "",
+        "class": "system",
+        "is_public": 1,
+        "type": "string",
+        "default": "",
+        "mark": "默认主题（留空沿用 .config.php）"
+    },
+    {
+        "item": "locale",
+        "value": "",
+        "class": "system",
+        "is_public": 1,
+        "type": "string",
+        "default": "",
+        "mark": "默认语言（留空沿用 .config.php）"
+    },
+    {
+        "item": "locale_auto_detect",
+        "value": "0",
+        "class": "system",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "自动检测浏览器语言"
+    },
+    {
+        "item": "jump_delay",
+        "value": "1000",
+        "class": "system",
+        "is_public": 1,
+        "type": "int",
+        "default": "1000",
+        "mark": "操作成功后跳转延时（毫秒）"
+    },
+    {
+        "item": "webAPI",
+        "value": "1",
+        "class": "system",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "开启 WebAPI（节点接口）"
+    },
+    {
+        "item": "checkNodeIp",
+        "value": "1",
+        "class": "system",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "WebAPI 校验节点来源 IP"
     }
 ]

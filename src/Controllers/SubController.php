@@ -41,9 +41,9 @@ final class SubController extends BaseController
             'hysteria2', 'hysteria', 'hy2', 'anytls',
         ];
 
-        if (! $_ENV['Subscribe'] ||
+        if (! Config::obtainOrEnv('subscribe_enable', 'Subscribe', true) ||
             ! in_array($subtype, $subtype_list) ||
-            'https://' . $request->getHeaderLine('Host') !== $_ENV['subUrl']
+            'https://' . $request->getHeaderLine('Host') !== Config::getSubUrl()
         ) {
             return ResponseHelper::error($response, $err_msg);
         }
@@ -87,7 +87,7 @@ final class SubController extends BaseController
         . '; total=' . $user->transfer_enable
         . '; expire=' . strtotime($user->class_expire);
         // Clash specific
-        $safeAppName = trim((string) preg_replace('/[\r\n"\\\\;]+/', '_', (string) ($_ENV['appName'] ?? 'subscription')));
+        $safeAppName = trim((string) preg_replace('/[\r\n"\\\\;]+/', '_', Config::getAppName()));
         if ($safeAppName === '') {
             $safeAppName = 'subscription';
         }

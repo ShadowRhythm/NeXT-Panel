@@ -15,10 +15,12 @@ use function file_exists;
 use function file_get_contents;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function json_decode;
 use function json_encode;
 use function preg_match;
 use function preg_split;
+use function rtrim;
 use function trim;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
@@ -41,6 +43,7 @@ final class Config extends Model
     protected $table = 'config';
 
     private static array $cache = [];
+    private static array $rawCache = [];
     private static ?array $settingsJsonCache = null;
 
     public static function parseArrayValue(mixed $value): array
@@ -161,6 +164,82 @@ final class Config extends Model
         return $val;
     }
 
+    /**
+     * Read a config item from DB when explicitly saved; otherwise fall back to $_ENV[$envKey] or $fallback.
+     */
+    public static function obtainOrEnv(
+        string $item,
+        string $envKey,
+        bool|int|array|string $fallback
+    ): bool|int|array|string {
+        $present = null;
+        if (array_key_exists($item, self::$rawCache)) {
+            $present = self::$rawCache[$item];
+        } else {
+            $cached = Cache::get('config_raw_' . $item);
+            if (is_array($cached)) {
+                $present = $cached;
+                self::$rawCache[$item] = $present;
+            } else {
+                $config = (new Config())->where('item', $item)->first();
+                if ($config !== null) {
+                    $val = match ($config->type) {
+                        'bool' => (bool) $config->value,
+                        'int' => (int) $config->value,
+                        'array' => self::parseArrayValue($config->value),
+                        default => (string) ($config->value ?? ''),
+                    };
+                    $present = ['found' => true, 'val' => $val];
+                } else {
+                    $present = ['found' => false];
+                }
+                self::$rawCache[$item] = $present;
+                Cache::set('config_raw_' . $item, $present, 300);
+            }
+        }
+
+        if (($present['found'] ?? false) === true) {
+            $val = $present['val'];
+            if (is_bool($fallback) || $val !== '') {
+                return $val;
+            }
+        }
+
+        if (array_key_exists($envKey, $_ENV)) {
+            $envVal = $_ENV[$envKey];
+            if (is_bool($fallback)) {
+                return (bool) $envVal;
+            }
+            if (is_int($fallback)) {
+                return (int) $envVal;
+            }
+            if (is_array($fallback)) {
+                return self::parseArrayValue($envVal);
+            }
+            $strVal = trim((string) $envVal);
+            if ($strVal !== '') {
+                return $strVal;
+            }
+        }
+
+        return $fallback;
+    }
+
+    public static function getAppName(): string
+    {
+        return (string) self::obtainOrEnv('appName', 'appName', 'SSPanel-UIM');
+    }
+
+    public static function getSubUrl(): string
+    {
+        $url = trim((string) self::obtain('sub_url'));
+        if ($url === '') {
+            $url = trim((string) ($_ENV['subUrl'] ?? $_ENV['baseUrl'] ?? ''));
+        }
+
+        return rtrim($url, '/');
+    }
+
     public static function getClass($class): array
     {
         $configs = [];
@@ -262,8 +341,9 @@ final class Config extends Model
 
         try {
             $config->save();
-            unset(self::$cache[$item]);
+            unset(self::$cache[$item], self::$rawCache[$item]);
             Cache::forget('config_' . $item);
+            Cache::forget('config_raw_' . $item);
             Cache::forget('config_public');
         } catch (QueryException $e) {
             return false;
@@ -275,6 +355,7 @@ final class Config extends Model
     public static function clearCache(): void
     {
         self::$cache = [];
+        self::$rawCache = [];
         self::$settingsJsonCache = null;
         Cache::forget('config_public');
     }
