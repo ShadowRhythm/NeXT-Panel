@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='公告管理' page_section='运营' page_subtitle='查看并管理站点中的公告'}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">公告管理</span>
                     </h2>

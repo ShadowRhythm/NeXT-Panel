@@ -17,6 +17,7 @@
     {/if}
     <script src="/assets/js/fuck.min.js"></script>
     <script src="/theme/material/js/htmx.min.js"></script>
+    <script src="/assets/js/csrf.js?v=2"></script>
 </head>
 
 <body class="page-orange{if $user->is_dark_mode} dark{/if}">

@@ -1,8 +1,8 @@
-{include file='user/header.tpl'}
+{include file='user/header.tpl' page_title='user.profile_title'|trans page_section='common.my_account'|trans page_subtitle='user.profile_subtitle'|trans}
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none">
+    <div class="container-xl next-page-header-moved">
+        <div class="page-header d-print-none next-page-header-moved">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">

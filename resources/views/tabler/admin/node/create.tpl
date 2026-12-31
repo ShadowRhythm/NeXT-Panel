@@ -1,4 +1,4 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='创建节点' page_section='管理' page_subtitle='创建各类节点'}
 
 <script src="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.js"></script>
 <link href="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.css" rel="stylesheet" type="text/css">
@@ -7,7 +7,7 @@
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">创建节点</span>
                     </h2>

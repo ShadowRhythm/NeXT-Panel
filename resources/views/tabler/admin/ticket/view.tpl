@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='工单回复' page_section='运营' page_subtitle='你可以在这里查看历史消息并添加回复'}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title my-3">工单回复</span>
                     </h2>

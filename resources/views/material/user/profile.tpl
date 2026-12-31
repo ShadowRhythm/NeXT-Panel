@@ -37,20 +37,20 @@
                                     <table class="table table-hover">
                                         <tr>
                                             <th>IP</th>
-                                            {if $show_ip_location}<th>IP 归属地</th>{/if}
+                                            <th>IP 归属地</th>
                                             <th>节点名称</th>
                                             <th>最后在线时间</th>
                                         </tr>
                                         {foreach $ips as $ip}
                                             <tr>
                                                 <td>{$ip->ip}</td>
-                                                {if $show_ip_location}<td>{$ip->location}</td>{/if}
+                                                <td>{$ip->location|default:''}</td>
                                                 <td>{$ip->node_name}</td>
                                                 <td>{$ip->last_time}</td>
                                             </tr>
                                         {foreachelse}
                                             <tr>
-                                                <td colspan="{if $show_ip_location}4{else}3{/if}">当前没有在线 IP</td>
+                                                <td colspan="4">当前没有在线 IP</td>
                                             </tr>
                                         {/foreach}
                                     </table>
@@ -71,7 +71,6 @@
                                         <th>类型</th>
                                         <th>UA</th>
                                         <th>IP</th>
-                                        {if $show_ip_location}<th>IP 归属地</th>{/if}
                                         <th>时间</th>
                                     </tr>
                                     {foreach $subs as $sub}
@@ -79,12 +78,11 @@
                                             <td>{$sub->type}</td>
                                             <td>{$sub->request_user_agent}</td>
                                             <td>{$sub->request_ip}</td>
-                                            {if $show_ip_location}<td>{$sub->location}</td>{/if}
                                             <td>{$sub->request_time}</td>
                                         </tr>
                                     {foreachelse}
                                         <tr>
-                                            <td colspan="{if $show_ip_location}5{else}4{/if}">暂无订阅记录</td>
+                                            <td colspan="4">暂无订阅记录</td>
                                         </tr>
                                     {/foreach}
                                 </table>
@@ -102,18 +100,18 @@
                                 <table class="table table-hover">
                                     <tr>
                                         <th>IP</th>
-                                        {if $show_ip_location}<th>IP 归属地</th>{/if}
+                                        <th>IP 归属地</th>
                                         <th>时间</th>
                                     </tr>
                                     {foreach $logins as $login}
                                         <tr>
                                             <td>{$login->ip}</td>
-                                            {if $show_ip_location}<td>{$login->location}</td>{/if}
+                                            <td>{$login->location|default:''}</td>
                                             <td>{$login->datetime}</td>
                                         </tr>
                                     {foreachelse}
                                         <tr>
-                                            <td colspan="{if $show_ip_location}3{else}2{/if}">暂无登录记录</td>
+                                            <td colspan="3">暂无登录记录</td>
                                         </tr>
                                     {/foreach}
                                 </table>

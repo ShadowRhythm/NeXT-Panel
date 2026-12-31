@@ -1,10 +1,10 @@
-{include file='user/header.tpl'}
+{include file='user/header.tpl' page_title='user.money_title'|trans page_section='common.shop'|trans page_subtitle='user.money_subtitle'|trans}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">{trans key='user.money_title'}</span>
                     </h2>

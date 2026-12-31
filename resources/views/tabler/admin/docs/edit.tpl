@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='编辑文档 #'|cat:$doc->id page_section='运营' page_subtitle='编辑站点文档'}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">编辑文档 #{$doc->id}</span>
                     </h2>

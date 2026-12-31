@@ -1,4 +1,4 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='运营分析' page_section='运营' page_subtitle='站点运营状态与多维趋势分析'}
 
 {literal}
 <style>
@@ -282,8 +282,8 @@
 {/literal}
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none">
+    <div class="container-xl next-page-header-moved">
+        <div class="page-header d-print-none next-page-header-moved">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">

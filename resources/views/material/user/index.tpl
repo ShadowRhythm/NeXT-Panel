@@ -22,7 +22,7 @@
                                     </div>
                                 </div>
                                 <div class="nodemiddle node-flex">
-                                    <div class="user-info-note">{if $user_class !== 0}等级到期时间 {if $class_expire_days > 3650}长期有效{else}{$user->class_expire}{/if}{else}升级解锁 VIP 节点{/if}</div>
+                                    <div class="user-info-note">{if $active_tabp_name|default:'' !== ''}{$active_tabp_name|escape}{elseif $user_class !== 0}等级到期时间 {if $class_expire_days > 3650}长期有效{else}{$user->class_expire}{/if}{else}升级解锁 VIP 节点{/if}</div>
                                 </div>
                             </div>
                         </div>
@@ -223,13 +223,12 @@
                             <div class="card-inner">
                                 <p class="card-heading"><i class="icon icon-md">phonelink</i> 快速使用</p>
                                 {$platform_icons = ['Windows' => 'desktop_windows', 'macOS' => 'laptop_mac', 'iOS' => 'phone_iphone', 'Android' => 'android', 'Linux' => 'devices_other']}
-                                {$client_groups = $clientData|json_decode:true}
                                 <nav class="tab-nav margin-top-no">
                                     <ul class="nav nav-list">
                                         <li class="active">
                                             <a data-toggle="tab" href="#sub_center_general"><i class="icon icon-lg">star</i>&nbsp;General</a>
                                         </li>
-                                        {foreach $client_groups|default:[] as $platform => $clients}
+                                        {foreach $clientDataGroups|default:[] as $platform => $clients}
                                             <li>
                                                 <a data-toggle="tab" href="#sub_center_{$platform}" data-platform="{$platform}"><i class="icon icon-lg">{$platform_icons[$platform]|default:'devices'}</i>&nbsp;{$platform}</a>
                                             </li>
@@ -270,7 +269,7 @@
                                         <p>UUID：<code class="spoiler" tabindex="0">{$user->uuid}</code></p>
                                         <p>加密方式：<code>{$user->method}</code></p>
                                     </div>
-                                    {foreach $client_groups|default:[] as $platform => $clients}
+                                    {foreach $clientDataGroups|default:[] as $platform => $clients}
                                         <div class="tab-pane fade" id="sub_center_{$platform}">
                                             {foreach $clients as $client}
                                                 {if ! $client@first}<hr>{/if}

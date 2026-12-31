@@ -1,9 +1,32 @@
-{include file='user/header.tpl'}
+{include file='user/header.tpl' page_title='user.media_title'|trans page_section='common.usage'|trans page_subtitle='user.media_subtitle'|trans}
 <script src="https://code.jquery.com/jquery-3.7.1.slim.min.js"></script>
+<style>
+.media-sticky-wrap {
+    max-height: calc(100vh - 11rem);
+    max-height: calc(100dvh - 11rem);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 992px) {
+    .media-sticky-wrap {
+        max-height: calc(100vh - 7rem);
+        max-height: calc(100dvh - 7rem);
+    }
+}
+
+.media-sticky-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--tblr-bg-surface-tertiary, var(--tblr-bg-surface-secondary));
+    box-shadow: inset 0 -1px 0 var(--tblr-border-color);
+}
+</style>
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none">
+    <div class="container-xl next-page-header-moved">
+        <div class="page-header d-print-none next-page-header-moved">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">
@@ -21,7 +44,7 @@
             <div class="row row-deck row-cards">
                 <div class="col-12">
                     <div class="card">
-                        <div class="table-responsive">
+                        <div class="table-responsive media-sticky-wrap">
                             <table class="table card-table table-vcenter text-nowrap datatable">
                                 <thead>
                                     <tr>

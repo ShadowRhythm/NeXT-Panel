@@ -1,8 +1,8 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='余额记录' page_section='日志' page_subtitle='查看用户的余额记录'}
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none">
+    <div class="container-xl next-page-header-moved">
+        <div class="page-header d-print-none next-page-header-moved">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">

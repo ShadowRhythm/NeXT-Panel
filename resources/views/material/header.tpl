@@ -13,6 +13,7 @@
     <link href="/theme/material/css/auth.css" rel="stylesheet">
     <script src="/assets/js/fuck.min.js"></script>
     <script src="/theme/material/js/htmx.min.js"></script>
+    <script src="/assets/js/csrf.js?v=2"></script>
 </head>
 
 <body class="page-brand">

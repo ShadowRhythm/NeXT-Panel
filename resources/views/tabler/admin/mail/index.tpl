@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='群发邮件' page_section='运营' page_subtitle='按等级筛选用户并发送邮件通知（异步队列，不创建站内公告）'}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">群发邮件</span>
                     </h2>

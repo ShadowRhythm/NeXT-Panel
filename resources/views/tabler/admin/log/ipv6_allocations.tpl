@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='IPv6 分配记录' page_section='日志' page_subtitle='按用户查询独立 IPv6 分配历史，或按 IPv6 地址反查归属用户（含历史已失效及未落表实时派生兜底）'}
 
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">IPv6 分配记录</span>
                     </h2>

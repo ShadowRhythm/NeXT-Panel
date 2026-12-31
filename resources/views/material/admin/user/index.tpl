@@ -32,7 +32,7 @@
     tableConfig.ajax = {
         url: '/admin/user/ajax',
         type: 'POST',
-        dataSrc: 'users.data'
+        dataSrc: 'users'
     };
     tableConfig.order = [
         [1, 'asc']

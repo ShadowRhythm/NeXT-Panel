@@ -1,10 +1,10 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='站点概况' page_subtitle='Overview'}
 
 <div class="page-wrapper">
     <div class="page-header d-print-none">
         <div class="container-xl">
             <div class="row g-2 align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <div class="page-pretitle">Overview</div>
                     <h2 class="page-title">
                         <span class="home-title">站点概况</span>

@@ -93,7 +93,3 @@
 </main>
 
 {include file='user/footer.tpl'}
-
-{if $awaited_topup !== null}
-    <script>watchInvoice({$awaited_topup});</script>
-{/if}

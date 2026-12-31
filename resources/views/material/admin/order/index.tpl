@@ -55,7 +55,7 @@
     tableConfig.ajax = {
         url: '/admin/order/ajax',
         type: 'POST',
-        dataSrc: 'orders.data'
+        dataSrc: 'orders'
     };
     tableConfig.order = [
         [1, 'desc']

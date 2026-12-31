@@ -26,7 +26,7 @@
     tableConfig.ajax = {
         url: '/admin/invoice/ajax',
         type: 'POST',
-        dataSrc: 'invoices.data'
+        dataSrc: 'invoices'
     };
     tableConfig.order = [
         [1, 'desc']

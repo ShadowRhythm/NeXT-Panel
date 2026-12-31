@@ -1,4 +1,4 @@
-{include file='user/header.tpl'}
+{include file='user/header.tpl' page_title='user.dashboard_title'|trans page_section='common.my_account'|trans page_subtitle='user.dashboard_subtitle'|trans}
 
 <style>
 /* Animation classes for collapsible sections */
@@ -455,7 +455,7 @@
     <div class="page-header d-print-none">
         <div class="container-xl">
             <div class="row g-2 align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">{trans key='user.dashboard_title'}</span>
                     </h2>
@@ -485,8 +485,8 @@
         <div class="container-xl">
             <div class="row row-cards">
                 <div class="col-12">
-                    <div class="row row-deck row-cards">
-                        <div class="col-sm-6 col-lg-3">
+                    <div class="row row-deck row-cards next-kpi-grid">
+                        <div class="col-6 col-lg-3">
                             <div class="card next-kpi-card">
                                 <div class="card-body">
                                     <div class="next-kpi-header">
@@ -497,7 +497,9 @@
                                     </div>
                                     <div class="next-kpi-value"><span dir="ltr">LV. {$user_class}</span></div>
                                     <div class="next-kpi-meta">
-                                        {if $user_class > 0}
+                                        {if $active_tabp_name !== ''}
+                                            <span class="text-truncate d-block" title="{$active_tabp_name|escape}">{$active_tabp_name|escape}</span>
+                                        {elseif $user_class > 0}
                                             <span>{trans key='user.duration_days' days=$class_expire_days}</span>
                                         {else}
                                             <a href="/user/product" class="link-primary">{trans key='user.shop'}</a>
@@ -506,7 +508,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-sm-6 col-lg-3">
+                        <div class="col-6 col-lg-3">
                             <div class="card next-kpi-card">
                                 <div class="card-body">
                                     <div class="next-kpi-header">
@@ -515,9 +517,9 @@
                                             <i class="ti ti-wallet icon"></i>
                                         </span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center justify-content-between gap-1 gap-sm-2">
                                         <div class="next-kpi-value"><span dir="ltr">{$user_money|default:0|string_format:"%.2f"}</span></div>
-                                        <a href="/user/money" class="btn btn-sm btn-icon" aria-label="{trans key='user.balance'}">
+                                        <a href="/user/money" class="btn btn-sm btn-icon flex-shrink-0" aria-label="{trans key='user.balance'}">
                                             <i class="ti ti-plus icon"></i>
                                         </a>
                                     </div>
@@ -527,7 +529,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-sm-6 col-lg-3">
+                        <div class="col-6 col-lg-3">
                             <div class="card next-kpi-card">
                                 <div class="card-body">
                                     <div class="next-kpi-header">
@@ -536,7 +538,7 @@
                                             <i class="ti ti-calendar-event icon"></i>
                                         </span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center justify-content-between gap-1 gap-sm-2">
                                         <div class="next-kpi-value">
                                             {if $user_class > 0 && $user->class_expire && $user->class_expire != '0000-00-00 00:00:00'}
                                                 <span dir="ltr" title="{$user->class_expire|escape}">{$user->class_expire|date_format:"%Y-%m-%d"}</span>
@@ -544,7 +546,7 @@
                                                 {trans key='user.order_status_expired'}
                                             {/if}
                                         </div>
-                                        <a href="/user/product" class="btn btn-sm btn-icon" aria-label="{trans key='user.buy'}" title="{trans key='user.buy'}">
+                                        <a href="/user/product" class="btn btn-sm btn-icon flex-shrink-0" aria-label="{trans key='user.buy'}" title="{trans key='user.buy'}">
                                             <i class="ti ti-shopping-cart icon"></i>
                                         </a>
                                     </div>
@@ -558,7 +560,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-sm-6 col-lg-3">
+                        <div class="col-6 col-lg-3">
                             <div class="card next-kpi-card">
                                 <div class="card-body">
                                     <div class="next-kpi-header">

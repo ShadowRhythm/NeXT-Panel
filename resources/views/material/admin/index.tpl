@@ -109,9 +109,9 @@
             count('活动账户', {$active_user}, '人', '#4fd69c')
         ]);
         drawDonut('traffic-usage', [
-            { label: '今日已用', value: {$raw_today_traffic}, amount: {$today_traffic|json_encode nofilter}, color: '#5e72e4' },
-            { label: '过去已用', value: {$raw_last_traffic}, amount: {$last_traffic|json_encode nofilter}, color: '#54aff9' },
-            { label: '剩余流量', value: {$raw_unused_traffic}, amount: {$unused_traffic|json_encode nofilter}, color: '#4fd69c' }
+            { label: '今日已用', value: {$raw_today_traffic}, amount: '{$today_traffic|escape:'javascript'}', color: '#5e72e4' },
+            { label: '过去已用', value: {$raw_last_traffic}, amount: '{$last_traffic|escape:'javascript'}', color: '#54aff9' },
+            { label: '剩余流量', value: {$raw_unused_traffic}, amount: '{$unused_traffic|escape:'javascript'}', color: '#4fd69c' }
         ]);
     })();
 </script>

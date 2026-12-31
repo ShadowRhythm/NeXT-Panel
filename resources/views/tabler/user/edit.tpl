@@ -1,10 +1,10 @@
-{include file='user/header.tpl'}
+{include file='user/header.tpl' page_title='user.edit_title'|trans page_section='common.my_account'|trans page_subtitle='user.edit_subtitle'|trans}
 
 <script src="//{$config['jsdelivr_url']}/npm/jquery/dist/jquery.min.js"></script>
 <script src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
 
 <div class="page-wrapper">
-    <div class="page-header d-print-none">
+    <div class="page-header d-print-none next-page-header-moved">
         <div class="container-xl">
             <div class="row g-2 align-items-center">
                 <div class="col">
@@ -14,22 +14,6 @@
                     <div class="page-pretitle">
                         <span class="home-subtitle">{trans key='user.edit_subtitle'}</span>
                     </div>
-                </div>
-                <div class="col-auto ms-auto d-print-none">
-                    <nav class="nav nav-pills gap-1 flex-wrap" aria-label="{trans key='user.edit_title'}">
-                        <a href="#personal_information" class="nav-link py-1 px-2 active js-edit-anchor">
-                            <i class="ti ti-user icon me-1"></i>{trans key='user.tab_profile'}
-                        </a>
-                        <a href="#login_security" class="nav-link py-1 px-2 js-edit-anchor">
-                            <i class="ti ti-shield-lock icon me-1"></i>{trans key='user.tab_security'}
-                        </a>
-                        <a href="#use_safety" class="nav-link py-1 px-2 js-edit-anchor">
-                            <i class="ti ti-brand-telegram icon me-1"></i>{trans key='user.tab_connectivity'}
-                        </a>
-                        <a href="#other_settings" class="nav-link py-1 px-2 js-edit-anchor">
-                            <i class="ti ti-settings icon me-1"></i>{trans key='user.tab_preferences'}
-                        </a>
-                    </nav>
                 </div>
             </div>
         </div>
@@ -1053,12 +1037,6 @@
             '#other_settings',
         ];
 
-        function setActiveEditAnchor(hash) {
-            document.querySelectorAll('.js-edit-anchor').forEach(function (link) {
-                link.classList.toggle('active', link.getAttribute('href') === hash);
-            });
-        }
-
         function scrollToEditSection(hash, smooth = true) {
             if (!editTabHashes.includes(hash)) {
                 return;
@@ -1067,7 +1045,6 @@
             if (!section) {
                 return;
             }
-            setActiveEditAnchor(hash);
             document.querySelectorAll('.edit-section.is-highlighted').forEach(function (el) {
                 el.classList.remove('is-highlighted');
             });
@@ -1104,17 +1081,6 @@
 
         window.addEventListener('hashchange', function () {
             scrollToEditSection(window.location.hash, true);
-        });
-
-        document.querySelectorAll('.js-edit-anchor').forEach(function (link) {
-            link.addEventListener('click', function (e) {
-                e.preventDefault();
-                const hash = link.getAttribute('href');
-                if (window.history && window.history.replaceState) {
-                    window.history.replaceState(null, '', hash);
-                }
-                scrollToEditSection(hash, true);
-            });
         });
 
         document.querySelectorAll('header .dropdown-menu a[href^="/user/edit#"]').forEach(function (link) {

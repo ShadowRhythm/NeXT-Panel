@@ -1,4 +1,5 @@
-{include file='user/header.tpl'}
+{capture name='next_page_title'}{trans key='user.invoice_no' id=$invoice->id}{/capture}
+{include file='user/header.tpl' page_title=$smarty.capture.next_page_title page_section='common.shop'|trans page_subtitle='user.invoice_details'|trans}
 
 {literal}
 <style>
@@ -30,7 +31,7 @@
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title my-3">{trans key='user.invoice_no' id=$invoice->id}</span>
                     </h2>

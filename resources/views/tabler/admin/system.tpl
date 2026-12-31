@@ -1,8 +1,8 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='系统状态' page_section='管理' page_subtitle='查看系统的运行状态'}
 
 <div class="page-wrapper">
-    <div class="container-xl">
-        <div class="page-header d-print-none">
+    <div class="container-xl next-page-header-moved">
+        <div class="page-header d-print-none next-page-header-moved">
             <div class="row align-items-center">
                 <div class="col">
                     <h2 class="page-title">

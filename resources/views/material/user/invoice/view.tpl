@@ -37,7 +37,7 @@
                                 </dl>
                                 {if $payable}
                                     <button class="btn btn-flat" type="button" hx-post="/user/order/{$invoice->order_id}/cancel" hx-swap="none"
-                                            hx-confirm="{if $paid_part !== null}已经用余额付的 {$paid_part} 元会退回余额。{/if}确定要取消这个订单吗？">取消订单</button>
+                                            hx-confirm="确定要取消这个订单吗？">取消订单</button>
                                 {/if}
                             </div>
                             <div class="card-inner">
@@ -50,7 +50,7 @@
                                         </tr>
                                         {foreach $invoice_content as $invoice_content_detail}
                                             <tr>
-                                                <td>{$invoice_content_detail->name}</td>
+                                                <td>{$invoice_content_detail->name|escape}</td>
                                                 <td>{$invoice_content_detail->price}</td>
                                             </tr>
                                         {/foreach}
@@ -68,18 +68,11 @@
                                     <div class="card-inner">
                                         <p class="card-heading">余额支付</p>
                                         <p><i class="icon icon-lg">attach_money</i>当前余额：<span class="shop-balance">{$user->money}</span> 元</p>
-                                        {if $returned > 0}
-                                            <p>付款后换掉现在的套餐，没用完的部分约 <span class="shop-balance">{$returned}</span> 元，退进余额{if $missing === null && $rest > 0}，可以直接抵这张账单{/if}</p>
-                                        {/if}
-                                        {if $missing !== null}
-                                            <p>{if $user->money > 0}剩下的没付完时可以取消订单，抵掉的退回余额。{/if}再<a href="/user/money">充值</a> {$missing} 元就能用余额一次付清。</p>
-                                        {/if}
-                                        <button class="btn btn-block btn-brand" type="button"{if $user->money <= 0 && $missing !== null} disabled{/if}
+                                        <button class="btn btn-block btn-brand" type="button"
                                                 hx-post="/user/invoice/pay_balance" hx-swap="none" hx-disabled-elt="this"
                                                 hx-vals='js:{
                                                     invoice_id: {$invoice->id},
-                                                    whole: {if $missing === null}1{else}0{/if},
-                                                }'>{if $missing === null}用余额支付 {$invoice->price} 元{elseif $user->money > 0}先用余额抵 {$money} 元，还差 {$rest} 元{else}余额不足{/if}</button>
+                                                }'>用余额支付</button>
                                     </div>
                                 </div>
                             </div>
@@ -112,5 +105,29 @@
 {include file='user/footer.tpl'}
 
 {if $awaits_payment}
-    <script>watchInvoice({$invoice->id});</script>
+<script>
+    const _invoiceStatusUrl = '/user/invoice/{$invoice->id}/status';
+    {literal}
+    (function () {
+        let checks = 0;
+        const maxChecks = 120;
+        const timer = setInterval(function () {
+            if (document.hidden) return;
+            if (++checks > maxChecks) {
+                clearInterval(timer);
+                return;
+            }
+            fetch(_invoiceStatusUrl, { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (data && data.waiting === false) {
+                        clearInterval(timer);
+                        window.location.reload();
+                    }
+                })
+                .catch(function () {});
+        }, 5000);
+    })();
+    {/literal}
+</script>
 {/if}

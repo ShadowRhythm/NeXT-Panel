@@ -1,4 +1,4 @@
-{include file='admin/header.tpl'}
+{include file='admin/header.tpl' page_title='订单列表' page_section='财务' page_subtitle='管理客户订单'}
 
 <div class="page-wrapper">
     <div class="modal modal-blur fade" id="search-gateway" tabindex="-1" role="dialog" aria-hidden="true">
@@ -36,7 +36,7 @@
     <div class="container-xl">
         <div class="page-header d-print-none">
             <div class="row align-items-center">
-                <div class="col">
+                <div class="col next-page-header-moved">
                     <h2 class="page-title">
                         <span class="home-title">订单列表</span>
                     </h2>

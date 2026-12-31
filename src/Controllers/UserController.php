@@ -206,10 +206,13 @@ final class UserController extends BaseController
             ? min(100.0, round($rolloverUsedBytes / $rolloverTotalBytes * 100, 1))
             : 0.0;
 
-        $hasActiveTabp = Order::where('user_id', (int) $this->user->id)
+        $activeTabpOrder = Order::where('user_id', (int) $this->user->id)
             ->where('product_type', 'tabp')
             ->where('status', 'activated')
-            ->exists();
+            ->orderByDesc('id')
+            ->first(['id', 'product_name']);
+        $hasActiveTabp = $activeTabpOrder !== null;
+        $activeTabpName = $hasActiveTabp ? trim((string) $activeTabpOrder->product_name) : '';
         $giftBreakdown = $hasActiveTabp
             ? TrafficRollover::calculateGiftTrafficBreakdown(
                 (int) $this->user->transfer_enable,
@@ -256,6 +259,7 @@ final class UserController extends BaseController
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('UniversalSub', $universalSub)
                 ->assign('clientData', json_encode($clientData['clients']))
+                ->assign('clientDataGroups', $clientData['clients'])
                 ->assign('platformIcons', json_encode($clientData['icons']))
                 ->assign('user_class', $this->user->class)
                 ->assign('user_money', $this->user->money)
@@ -263,6 +267,7 @@ final class UserController extends BaseController
                 ->assign('speed_limit', $this->user->node_speedlimit)
                 ->assign('rollover_enabled', $rolloverEnabled)
                 ->assign('rollover_has_active_tabp', $hasActiveTabp)
+                ->assign('active_tabp_name', $activeTabpName)
                 ->assign('rollover_total_bytes', $rolloverTotalBytes)
                 ->assign('rollover_total_text', Tools::autoBytes($rolloverTotalBytes))
                 ->assign('rollover_used_bytes', $rolloverUsedBytes)
