@@ -422,7 +422,7 @@
             var nav = document.querySelector('.next-sidebar');
             if (!nav) return;
             var scroller = nav.querySelector('.next-sidebar-scroll');
-            var groups = nav.querySelectorAll('.collapse[id]');
+            var groups = nav.querySelectorAll('.next-sidebar-nav .collapse[id]');
 
             var loadState = function () {
                 try {
@@ -475,12 +475,12 @@
             });
             if (bestLink) {
                 bestLink.classList.add('active');
-                var collapse = bestLink.closest('.collapse[id]');
-                while (collapse && nav.contains(collapse)) {
+                var collapse = bestLink.closest('.next-sidebar-nav .collapse[id]');
+                while (collapse && collapse.id !== 'sidebar-menu' && nav.contains(collapse)) {
                     collapse.classList.add('show');
                     var toggle = nav.querySelector('[href="#' + collapse.id + '"]');
                     if (toggle) toggle.setAttribute('aria-expanded', 'true');
-                    collapse = collapse.parentElement ? collapse.parentElement.closest('.collapse[id]') : null;
+                    collapse = collapse.parentElement ? collapse.parentElement.closest('.next-sidebar-nav .collapse[id]') : null;
                 }
             }
             if (scroller && typeof saved.scrollTop === 'number') {
