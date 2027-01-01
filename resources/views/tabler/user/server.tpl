@@ -27,6 +27,32 @@
         }
     }
 
+    .server-country-chip.btn-outline-secondary:not(.active):hover,
+    .server-country-chip.btn-outline-secondary:not(.active):focus-visible {
+        background-color: rgba(var(--tblr-primary-rgb), 0.08);
+        border-color: rgba(var(--tblr-primary-rgb), 0.55);
+        color: var(--tblr-body-color);
+    }
+
+    .server-country-chip.btn-outline-secondary:not(.active):hover .badge,
+    .server-country-chip.btn-outline-secondary:not(.active):focus-visible .badge {
+        background-color: rgba(var(--tblr-primary-rgb), 0.16) !important;
+        color: var(--tblr-primary) !important;
+    }
+
+    [data-bs-theme="dark"] .server-country-chip.btn-outline-secondary:not(.active):hover,
+    [data-bs-theme="dark"] .server-country-chip.btn-outline-secondary:not(.active):focus-visible {
+        background-color: rgba(var(--tblr-primary-rgb), 0.16);
+        border-color: rgba(var(--tblr-primary-rgb), 0.6);
+        color: #f1f5f9;
+    }
+
+    [data-bs-theme="dark"] .server-country-chip.btn-outline-secondary:not(.active):hover .badge,
+    [data-bs-theme="dark"] .server-country-chip.btn-outline-secondary:not(.active):focus-visible .badge {
+        background-color: rgba(var(--tblr-primary-rgb), 0.3) !important;
+        color: #ffffff !important;
+    }
+
     .server-country-chip.active .badge {
         background-color: rgba(255, 255, 255, 0.22) !important;
         color: #ffffff !important;
