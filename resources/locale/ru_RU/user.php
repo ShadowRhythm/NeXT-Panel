@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'В Shadowrocket / Loon / Quantumult X / v2rayN без группировки включены и узлы с высоким множителем. Рекомендуем «Обычные».',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => 'Свернуть',
 ];

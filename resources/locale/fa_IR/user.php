@@ -698,4 +698,5 @@ return [
     'node_choice_high_rate_tip' => 'در Shadowrocket / Loon / Quantumult X / v2rayN بدون انتخاب خودکار گروه، نودهای با ضریب بالا هم شامل می‌شوند. پیشنهاد می‌شود از «روزمره» استفاده کنید.',
     'node_choice_label_sep' => '، ',
     'node_choice_region_sep' => '، ',
+    'node_choice_collapse' => 'بستن',
 ];

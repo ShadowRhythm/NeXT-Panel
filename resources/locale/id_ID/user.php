@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'Pada Shadowrocket / Loon / Quantumult X / v2rayN tanpa grup otomatis, node rasio tinggi ikut masuk. Disarankan pakai "Harian".',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => 'Tutup',
 ];

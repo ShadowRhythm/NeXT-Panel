@@ -54,7 +54,12 @@
                     </select>
                 </div>
             {/if}
-            <button class="btn btn-sm btn-primary mt-1" type="submit">{trans key='user.node_choice_apply'}</button>
+            <button class="btn btn-sm btn-outline-secondary mt-1" type="button" data-bs-toggle="collapse" data-bs-target="#node-choice-custom" aria-controls="node-choice-custom">
+                <i class="ti ti-chevron-up me-1"></i>{trans key='user.node_choice_collapse'}
+            </button>
+            <noscript>
+                <button class="btn btn-sm btn-primary mt-1" type="submit">{trans key='user.node_choice_apply'}</button>
+            </noscript>
         </form>
     </div>
     {if $node_choice['is_empty']}

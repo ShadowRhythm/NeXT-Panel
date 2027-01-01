@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'In Shadowrocket / Loon / Quantumult X / v2rayN without rate-based groups, high-rate nodes are included. Consider using "Daily".',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => 'Collapse',
 ];

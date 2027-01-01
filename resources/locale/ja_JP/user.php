@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'Shadowrocket / Loon / Quantumult X / v2rayN でグループ自動選択がない場合、高倍率ノードも含まれます。「日常」の使用をおすすめします。',
     'node_choice_label_sep' => '、',
     'node_choice_region_sep' => '、',
+    'node_choice_collapse' => '折りたたむ',
 ];

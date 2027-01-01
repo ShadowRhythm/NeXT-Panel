@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'في Shadowrocket / Loon / Quantumult X / v2rayN بدون مجموعات تلقائية يتم تضمين العقد عالية المعامل. يُنصح باستخدام «يومي».',
     'node_choice_label_sep' => '، ',
     'node_choice_region_sep' => '، ',
+    'node_choice_collapse' => 'طي',
 ];

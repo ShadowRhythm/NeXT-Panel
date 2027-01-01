@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'Trên Shadowrocket / Loon / Quantumult X / v2rayN không có nhóm tự chọn, máy chủ hệ số cao vẫn nằm trong danh sách. Nên dùng "Hàng ngày".',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => 'Thu gọn',
 ];

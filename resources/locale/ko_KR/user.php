@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'Shadowrocket / Loon / Quantumult X / v2rayN에서 그룹 자동 선택이 없으면 고배율 노드도 포함됩니다. "일상" 사용을 권장합니다.',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => '접기',
 ];

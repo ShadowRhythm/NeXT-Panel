@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'Shadowrocket / Loon / Quantumult X / v2rayN 若无分组自动挑节点时，高倍节点也在内，建议使用「日常」。',
     'node_choice_label_sep' => '，',
     'node_choice_region_sep' => '、',
+    'node_choice_collapse' => '收起',
 ];

@@ -697,4 +697,5 @@ return [
     'node_choice_high_rate_tip' => 'No Shadowrocket / Loon / Quantumult X / v2rayN sem grupos automáticos, nós de taxa alta são incluídos. Recomendamos "Diário".',
     'node_choice_label_sep' => ', ',
     'node_choice_region_sep' => ', ',
+    'node_choice_collapse' => 'Recolher',
 ];
