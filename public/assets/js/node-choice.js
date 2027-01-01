@@ -38,16 +38,12 @@
             .replace(/\{sub\}/g, subWithOnly);
     }
 
-    function setButtonState(el, active, isMaterial) {
+    function setButtonState(el, active) {
         if (!el) {
             return;
         }
-        if (isMaterial) {
-            el.classList.toggle('btn-brand', active);
-        } else {
-            el.classList.toggle('btn-primary', active);
-            el.classList.toggle('btn-outline-secondary', !active);
-        }
+        el.classList.toggle('btn-primary', active);
+        el.classList.toggle('btn-outline-secondary', !active);
         if (active) {
             el.setAttribute('aria-current', 'true');
         } else {
@@ -69,8 +65,6 @@
             return;
         }
 
-        var theme = root.getAttribute('data-theme') || 'tabler';
-        var isMaterial = theme === 'material';
         var baseSub = root.getAttribute('data-sub-base-root') || '';
         var form = root.querySelector('form');
         var rateSelect = document.getElementById('node-choice-rate');
@@ -79,15 +73,12 @@
         var dailyBtn = root.querySelector('[data-node-choice-daily]');
         var customBtn = root.querySelector('[data-node-choice-custom-btn]');
         var customCollapse = document.getElementById('node-choice-custom');
-        var detailsEl = isMaterial ? root.querySelector('details') : null;
         var statusEl = root.querySelector('[data-node-choice-status]');
         var buckets = Array.isArray(data.buckets) ? data.buckets : [];
         var i18n = data.i18n || {};
         var textEmpty = i18n.empty || '没有符合条件的节点，放宽一点再试。';
-        var textEmptyShort = i18n.empty_short || '没有符合条件的节点。';
         var textBackToAll = i18n.back_to_all || '改回全部';
         var textStatus = i18n.status || '下面的复制和一键导入都按当前筛选生成：%label%，共 %count% 个。节点有增减，更新订阅会跟着变。';
-        var textStatusShort = i18n.status_short || '下方复制和一键导入按当前筛选生成：%label%，共 %count% 个。';
         var textFewHint = i18n.few_hint || '（当前少于 3 个，建议适当放宽）';
         var labelSep = typeof i18n.label_sep === 'string' ? i18n.label_sep : '，';
         var regionSep = typeof i18n.region_sep === 'string' ? i18n.region_sep : '、';
@@ -131,12 +122,6 @@
         }
 
         function closeCustomPanel() {
-            if (isMaterial) {
-                if (detailsEl) {
-                    detailsEl.removeAttribute('open');
-                }
-                return;
-            }
             if (!customCollapse) {
                 return;
             }
@@ -190,11 +175,8 @@
             statusEl.textContent = '';
 
             if (isEmpty) {
-                statusEl.style.display = '';
-                statusEl.className = isMaterial ? 'text-red' : 'small text-danger mt-2 mb-0';
-                statusEl.appendChild(
-                    document.createTextNode(isMaterial ? textEmptyShort : textEmpty)
-                );
+                statusEl.className = 'small text-danger mt-2 mb-0';
+                statusEl.appendChild(document.createTextNode(textEmpty));
                 var backLink = document.createElement('a');
                 backLink.href = '/user#node-choice';
                 backLink.setAttribute('data-node-choice-preset', '');
@@ -204,20 +186,15 @@
             }
 
             if (isAll) {
-                statusEl.className = isMaterial ? 'text-black-hint' : 'small text-secondary mt-2 mb-0 d-none';
-                if (isMaterial) {
-                    statusEl.style.display = 'none';
-                }
+                statusEl.className = 'small text-secondary mt-2 mb-0 d-none';
                 return;
             }
 
-            statusEl.style.display = '';
-            statusEl.className = isMaterial ? 'text-black-hint' : 'small text-secondary mt-2 mb-0';
-            var template = isMaterial ? textStatusShort : textStatus;
-            var text = template
+            statusEl.className = 'small text-secondary mt-2 mb-0';
+            var text = textStatus
                 .replace('%label%', label)
                 .replace('%count%', String(chosenCount));
-            if (!isMaterial && chosenCount < 3) {
+            if (chosenCount < 3) {
                 text += textFewHint;
             }
             statusEl.textContent = text;
@@ -276,9 +253,9 @@
             }
             var label = labelParts.join(labelSep);
 
-            setButtonState(allBtn, isAll, isMaterial);
-            setButtonState(dailyBtn, isDailyChosen, isMaterial);
-            if (!isMaterial && customBtn) {
+            setButtonState(allBtn, isAll);
+            setButtonState(dailyBtn, isDailyChosen);
+            if (customBtn) {
                 customBtn.classList.toggle('btn-primary', isPicked);
                 customBtn.classList.toggle('btn-outline-secondary', !isPicked);
             }
