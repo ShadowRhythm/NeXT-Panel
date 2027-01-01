@@ -385,7 +385,7 @@ final class QuantumultX extends Base
             $link->token = Tools::genSubToken();
             $link->save();
         }
-        $sub_url = Config::getSubUrl() . '/sub/' . $link->token . '/qx';
+        $sub_url = Config::getSubUrl() . '/sub/' . $link->token . '/qx' . Subscribe::getActiveFilterSuffix();
         $server_remote[] = "{$sub_url}, tag=" . Config::getAppName() . ', update-interval=86400, opt-parser=false, enabled=true';
         $sections[] = implode(PHP_EOL, $server_remote);
 

@@ -13,6 +13,8 @@ final class Json extends Base
     {
         $sub_url = Subscribe::getUniversalSubLink($user);
 
+        $onlySuffix = Subscribe::getActiveFilterSuffix();
+
         return json_encode([
             'version' => 4,
             'sub_name' => Config::getAppName(),
@@ -24,8 +26,8 @@ final class Json extends Base
             'used_upload_traffic' => $user->u,
             'used_download_traffic' => $user->d,
             'sub_url' => [
-                'sing-box' => $sub_url . '/singbox',
-                'clash' => $sub_url . '/clash',
+                'sing-box' => $sub_url . '/singbox' . $onlySuffix,
+                'clash' => $sub_url . '/clash' . $onlySuffix,
             ],
         ]);
     }

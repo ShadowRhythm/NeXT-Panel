@@ -171,7 +171,7 @@ final class Only implements Stringable
 
             $country = ServerController::resolveNodeCountry((string) ($node->name ?? ''));
             $code = (string) ($country['code'] ?? '');
-            $name = (string) ($country['name'] ?? $code);
+            $name = (string) ($country['label'] ?? $code);
             if ($code !== '' && preg_match('/^[A-Z]{2}$/D', $code) === 1) {
                 if (! isset($regionMap[$code])) {
                     $regionMap[$code] = [

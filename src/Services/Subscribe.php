@@ -145,6 +145,11 @@ final class Subscribe
         })->values();
     }
 
+    public static function getActiveFilterSuffix(): string
+    {
+        return self::$activeFilter !== null ? self::$activeFilter->querySuffix() : '';
+    }
+
     public static function getContent($user, string $type, ?Only $only = null): string
     {
         self::$activeFilter = $only;
