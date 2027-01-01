@@ -53,9 +53,14 @@ final class ClientConfig
             foreach ($client['platforms'] as $platform => $data) {
                 $format = (string) ($client['format'] ?? '');
                 $subUrlForClient = $sub . ($format !== '' ? '/' . $format : '') . $onlySuffix;
-                $importTemplate = (string) ($data['importUrl'] ?? $client['importUrl'] ?? '');
+                $rawImportTemplate = (string) ($data['importUrl'] ?? $client['importUrl'] ?? '');
+                $importTemplate = $rawImportTemplate;
                 if ($format !== '') {
                     $importTemplate = str_replace('{sub}/' . $format, $subUrlForClient, $importTemplate);
+                }
+                $resolvedImportTemplate = str_replace('{name}', rawurlencode($name), $rawImportTemplate);
+                if ($format !== '') {
+                    $resolvedImportTemplate = str_replace('{sub}/' . $format, '{sub_format}', $resolvedImportTemplate);
                 }
                 $defaultDescription = $data['desc'] ?? $client['description'];
                 $descKey = self::CLIENT_DESC_KEYS[$client['name']] ?? null;
@@ -71,6 +76,7 @@ final class ClientConfig
                         [$sub . $onlySuffix, rawurlencode($name), base64_encode($subUrlForClient)],
                         $importTemplate
                     ),
+                    'importTemplate' => $resolvedImportTemplate,
                     'downloadUrl' => $data['storeUrl'] ??
                         (isset($data['ext']) ? ($r2 ? '/user' : '') . '/clients/' . ($data['file'] ?? str_replace(' ', '.', $client['name'])) . ".{$data['ext']}" : ($data['url'] ?? '')),
                     'isAppStore' => isset($data['storeUrl']),

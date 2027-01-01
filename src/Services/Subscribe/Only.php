@@ -162,6 +162,7 @@ final class Only implements Stringable
         $total = $nodes->count();
         $regionMap = [];
         $rateCounts = [];
+        $buckets = [];
         $dailyCount = 0;
         $hasHighRates = false;
         $chosenCount = 0;
@@ -181,17 +182,28 @@ final class Only implements Stringable
             $country = ServerController::resolveNodeCountry((string) ($node->name ?? ''));
             $code = (string) ($country['code'] ?? '');
             $name = (string) ($country['label'] ?? $code);
-            if ($code !== '' && preg_match('/^[A-Z]{2}$/D', $code) === 1) {
-                if (! isset($regionMap[$code])) {
-                    $regionMap[$code] = [
-                        'value' => $code,
-                        'text' => $name !== '' ? $name : $code,
+            $validCode = ($code !== '' && preg_match('/^[A-Z]{2}$/D', $code) === 1) ? $code : '';
+            if ($validCode !== '') {
+                if (! isset($regionMap[$validCode])) {
+                    $regionMap[$validCode] = [
+                        'value' => $validCode,
+                        'text' => $name !== '' ? $name : $validCode,
                         'count' => 0,
-                        'is_chosen' => in_array($code, $this->regions, true),
+                        'is_chosen' => in_array($validCode, $this->regions, true),
                     ];
                 }
-                $regionMap[$code]['count']++;
+                $regionMap[$validCode]['count']++;
             }
+
+            $bucketKey = $validCode . '|' . $rateKey;
+            if (! isset($buckets[$bucketKey])) {
+                $buckets[$bucketKey] = [
+                    'c' => $validCode,
+                    'r' => $rate,
+                    'n' => 0,
+                ];
+            }
+            $buckets[$bucketKey]['n']++;
 
             if ($this->matches($node)) {
                 $chosenCount++;
@@ -260,8 +272,10 @@ final class Only implements Stringable
             'total' => $total,
             'chosen_count' => $chosenCount,
             'daily' => $daily,
+            'daily_rate' => $dailyEnabled ? $dailyRate : null,
             'regions' => $regions,
             'rates' => $rates,
+            'buckets' => array_values($buckets),
             'has_high_rates' => $hasHighRates,
             'label' => implode('，', $labelParts),
             'param' => $this->toParam(),

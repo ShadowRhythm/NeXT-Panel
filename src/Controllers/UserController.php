@@ -264,6 +264,10 @@ final class UserController extends BaseController
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('UniversalSub', $universalSub)
                 ->assign('node_choice', $nodeChoice)
+                ->assign(
+                    'node_choice_json',
+                    json_encode($nodeChoice, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)
+                )
                 ->assign('only_suffix', $onlySuffix)
                 ->assign('clientData', json_encode($clientData['clients']))
                 ->assign('clientDataGroups', $clientData['clients'])

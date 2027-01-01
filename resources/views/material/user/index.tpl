@@ -242,13 +242,13 @@
                                     <div class="tab-pane fade active in" id="sub_center_general">
                                         <p>
                                             <span class="icon icon-lg text-white">filter_1</span> 通用订阅，适用于所有客户端：
-                                            <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub|escape}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
+                                            <button type="button" class="copy btn-dl" data-sub-base="{$UniversalSub|escape}" data-clipboard-text="{$UniversalSub|escape}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
                                         </p>
                                         <hr>
                                         <p><span class="icon icon-lg text-white">filter_2</span> 指定格式的订阅：</p>
                                         <p>
                                             {function name=sub_format format='' title=''}
-                                                <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub|escape}/{$format}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> {$title}</button>
+                                                <button type="button" class="copy btn-dl" data-sub-base="{$UniversalSub|escape}/{$format}" data-clipboard-text="{$UniversalSub|escape}/{$format}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> {$title}</button>
                                             {/function}
                                             {sub_format format='surge' title='Surge'}
                                             {sub_format format='surfboard' title='Surfboard'}
@@ -288,8 +288,8 @@
                                                 {/if}
                                                 <p>
                                                     使用方式：
-                                                    <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub|escape}/{$client['format']}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
-                                                    <a class="btn-dl" href="{$client['importUrl']}"><i class="material-icons icon-sm">send</i> 一键添加订阅</a>
+                                                    <button type="button" class="copy btn-dl" data-sub-base="{$UniversalSub|escape}/{$client['format']}" data-clipboard-text="{$UniversalSub|escape}/{$client['format']}{$only_suffix|default:''|escape}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
+                                                    <a class="btn-dl" data-import-template="{$client['importTemplate']|escape}" data-sub-format="{$client['format']|escape}" href="{$client['importUrl']}"><i class="material-icons icon-sm">send</i> 一键添加订阅</a>
                                                 </p>
                                             {/foreach}
                                         </div>
