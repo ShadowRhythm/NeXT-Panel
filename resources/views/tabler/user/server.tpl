@@ -1,9 +1,5 @@
 {include file="user/header.tpl" page_title='user.server_title'|trans page_section='common.usage'|trans page_subtitle='user.server_subtitle'|trans}
 
-{if $total_server_count > 0}
-<link href="//{$config['jsdelivr_url']}/npm/flag-icons@7/css/flag-icons.min.css" rel="stylesheet"/>
-{/if}
-
 <style>
     .server-globe-wrap {
         width: 100%;
@@ -194,7 +190,7 @@
                                     {foreach $map_countries as $country}
                                         <button type="button" class="btn btn-sm btn-outline-secondary server-country-chip" data-country-key="{$country['key']|escape}">
                                             {if $country['code'] !== ''}
-                                                <span class="fi fi-{$country['code']|lower|escape} server-country-flag me-1" aria-hidden="true"></span>
+                                                <span class="flag flag-country-{$country['code']|lower|escape} flag-xs server-country-flag me-1" aria-hidden="true"></span>
                                             {/if}
                                             <span>{$country['label']|escape}</span>
                                             <span class="badge bg-blue-lt ms-1">{$country['count']}</span>
@@ -671,7 +667,7 @@
                         activeBadge.textContent = '';
                         if (selectedItem.code && /^[a-zA-Z]{2}$/.test(selectedItem.code)) {
                             const flagEl = document.createElement('span');
-                            flagEl.className = 'fi fi-' + selectedItem.code.toLowerCase() + ' server-country-flag me-1';
+                            flagEl.className = 'flag flag-country-' + selectedItem.code.toLowerCase() + ' flag-xs server-country-flag me-1';
                             flagEl.setAttribute('aria-hidden', 'true');
                             activeBadge.appendChild(flagEl);
                         }
