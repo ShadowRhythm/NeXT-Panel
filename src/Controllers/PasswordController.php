@@ -60,7 +60,7 @@ final class PasswordController extends BaseController
         }
 
         $rawEmail = $request->getParam('email');
-        $email = is_string($rawEmail) ? strtolower(trim($this->antiXss->xss_clean($rawEmail))) : '';
+        $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
 
         if ($email === '') {
             return ResponseHelper::error($response, I18n::trans('user.email_empty', $locale));

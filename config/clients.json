@@ -111,6 +111,10 @@
                     "saveName": "SFA.apk"
                 },
                 {
+                    "sourceName": "SFW-%tagName1%-x64.exe",
+                    "saveName": "SFW.exe"
+                },
+                {
                     "sourceName": "SFM-%tagName1%-Universal.pkg",
                     "saveName": "SFM.pkg"
                 }

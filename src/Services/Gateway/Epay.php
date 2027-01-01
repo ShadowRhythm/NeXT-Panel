@@ -21,27 +21,45 @@ use App\Services\I18n;
 use App\Services\View;
 use Exception;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use Throwable;
 use voku\helper\AntiXSS;
+use function array_flip;
+use function array_intersect_key;
+use function array_slice;
+use function curl_strerror;
+use function error_log;
 use function filter_var;
+use function gethostbynamel;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_numeric;
+use function is_scalar;
 use function is_string;
 use function json_decode;
-use function str_starts_with;
+use function json_encode;
 use function number_format;
 use function parse_url;
 use function round;
 use function rtrim;
+use function str_replace;
+use function str_starts_with;
 use function strtolower;
 use function strtoupper;
 use function trim;
+use const CURLOPT_FRESH_CONNECT;
+use const CURLOPT_RESOLVE;
 use const FILTER_VALIDATE_IP;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+use const PHP_URL_HOST;
+use const PHP_URL_PORT;
 use const PHP_URL_SCHEME;
 
 final class Epay extends Base
@@ -276,6 +294,20 @@ final class Epay extends Base
                     return $response->write('failed');
                 }
 
+                if (Config::obtain('epay_check_order')) {
+                    if ((int) $paylist->status !== 0) {
+                        return $response->write('success');
+                    }
+
+                    $gatewayTradeNo = is_string($params['trade_no'] ?? null) ? $params['trade_no'] : '';
+                    $confirmedMoney = $this->moneyReceived($out_trade_no, $gatewayTradeNo);
+                    if ($confirmedMoney === null) {
+                        return $response->write('failed');
+                    }
+
+                    $money = $confirmedMoney;
+                }
+
                 $expectedAmount = round((float) $paylist->total * 1.05, 2);
                 if ($money < $expectedAmount - 0.01) {
                     return $response->write('failed');
@@ -300,5 +332,103 @@ final class Epay extends Base
     protected static function ownsPayment(string $gateway): bool
     {
         return str_starts_with($gateway, self::_readableName() . ' ');
+    }
+
+    private function moneyReceived(string $trade_no, string $gateway_trade_no): ?float
+    {
+        $order = $this->askOrder(['out_trade_no' => $trade_no]);
+
+        if (is_array($order)
+            && ! self::isPaid($order, $trade_no)
+            && $gateway_trade_no !== ''
+            && ($order['trade_no'] ?? null) !== $gateway_trade_no
+        ) {
+            $other = $this->askOrder(['out_trade_no' => $trade_no, 'trade_no' => $gateway_trade_no]);
+            $order = is_array($other) ? $other : $order;
+        }
+
+        if (is_string($order)) {
+            error_log("EPay order check failed for {$trade_no}: {$order}");
+            return null;
+        }
+
+        if (self::isPaid($order, $trade_no)) {
+            return (float) $order['money'];
+        }
+
+        $said = (string) json_encode(
+            array_intersect_key($order, array_flip(['code', 'msg', 'out_trade_no', 'status', 'money'])),
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        );
+        $safeSaid = $this->epay['key'] !== '' ? str_replace($this->epay['key'], '***', $said) : $said;
+        error_log("EPay order check rejected for {$trade_no}: {$safeSaid}");
+
+        return null;
+    }
+
+    private static function isPaid(array $order, string $trade_no): bool
+    {
+        return in_array($order['code'] ?? null, [1, '1'], true)
+            && ($order['out_trade_no'] ?? null) === $trade_no
+            && in_array($order['status'] ?? null, [1, '1'], true)
+            && is_numeric($order['money'] ?? null);
+    }
+
+    private function askOrder(array $numbers): array|string
+    {
+        if ($this->epay['apiurl'] === '') {
+            return 'empty gateway url';
+        }
+        $url = $this->epay['apiurl'] . 'api.php';
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        if ($host === '') {
+            return 'invalid gateway host';
+        }
+        $port = parse_url($url, PHP_URL_PORT) ?: (strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https' ? 443 : 80);
+        $addresses = array_slice(gethostbynamel($host) ?: [], 0, 3);
+        $candidates = $addresses !== [] ? $addresses : [null];
+        $candidates[] = null;
+        $client = new Client();
+        $misses = [];
+
+        foreach ($candidates as $address) {
+            $curl = [
+                CURLOPT_FRESH_CONNECT => true,
+                CURLOPT_RESOLVE => $address === null
+                    ? ["-{$host}:{$port}", "-{$host}:443"]
+                    : ["{$host}:{$port}:{$address}", "{$host}:443:{$address}"],
+            ];
+
+            try {
+                $answer = $client->request('GET', $url, [
+                    'query' => [
+                        'act' => 'order',
+                        'pid' => trim($this->epay['partner']),
+                        'key' => $this->epay['key'],
+                        ...$numbers,
+                    ],
+                    'connect_timeout' => 2,
+                    'timeout' => 5,
+                    'http_errors' => false,
+                    'curl' => $curl,
+                ]);
+                $status = $answer->getStatusCode();
+                $order = $status === 200 ? json_decode((string) $answer->getBody(), true) : null;
+            } catch (Throwable $e) {
+                $errno = ($e instanceof ConnectException || $e instanceof RequestException)
+                    ? (int) ($e->getHandlerContext()['errno'] ?? 0)
+                    : 0;
+                $misses[] = $errno === 0 ? 'connection error' : (string) curl_strerror($errno);
+                continue;
+            }
+
+            if (is_array($order)) {
+                return $order;
+            }
+
+            $misses[] = $status === 200 ? 'invalid JSON' : "HTTP {$status}";
+        }
+
+        return implode(', ', $misses);
     }
 }

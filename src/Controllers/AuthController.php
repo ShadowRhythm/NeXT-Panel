@@ -124,7 +124,7 @@ final class AuthController extends BaseController
 
         $rememberMe = $request->getParam('remember_me') === 'true' ? 1 : 0;
         $rawEmail = $request->getParam('email');
-        $email = is_string($rawEmail) ? strtolower(trim($this->antiXss->xss_clean($rawEmail))) : '';
+        $email = is_string($rawEmail) ? strtolower(trim($rawEmail)) : '';
         $redir_cookie = Cookie::get('redir');
         $redir = ($redir_cookie !== null && $redir_cookie !== '') ? $this->antiXss->xss_clean($redir_cookie) : '/user';
         $redir = self::sanitizeRedir((string) $redir);

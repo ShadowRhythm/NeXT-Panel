@@ -28,7 +28,7 @@ final class CouponController extends BaseController
     public function check(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $locale = I18n::getCurrentLocale($this->user);
-        $coupon_raw = trim((string) $this->antiXss->xss_clean($request->getParam('coupon')));
+        $coupon_raw = trim((string) $request->getParam('coupon'));
         $product_id = trim((string) $this->antiXss->xss_clean($request->getParam('product_id')));
         $invalid_coupon_msg = I18n::trans('user.coupon_invalid', $locale);
 

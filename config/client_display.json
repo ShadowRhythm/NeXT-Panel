@@ -94,6 +94,19 @@
       }
     },
     {
+      "name": "SFW",
+      "description": "sing-box 官方 Windows 客户端",
+      "format": "singbox",
+      "githubUrl": "https://github.com/SagerNet/sing-box",
+      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
+      "platforms": {
+        "Windows": {
+          "ext": "exe",
+          "file": "SFW"
+        }
+      }
+    },
+    {
       "name": "SFM",
       "description": "sing-box 官方 Mac 客户端",
       "format": "singbox",

@@ -292,6 +292,15 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">回调前核对订单</label>
+                                            <div class="col">
+                                                <select id="epay_check_order" class="col form-select">
+                                                    <option value="0" {if ! ($settings['epay_check_order']|default:false)}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['epay_check_order']|default:false}selected{/if}>开启（向网关 api.php?act=order 反查）</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">支付宝</label>
                                             <div class="col">
                                                 <select id="epay_alipay" class="col form-select"

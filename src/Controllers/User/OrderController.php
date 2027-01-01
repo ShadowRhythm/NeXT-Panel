@@ -358,7 +358,7 @@ final class OrderController extends BaseController
 
     public function product(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $coupon_raw = trim((string) $this->antiXss->xss_clean($request->getParam('coupon')));
+        $coupon_raw = trim((string) $request->getParam('coupon'));
         $product_id = (int) $this->antiXss->xss_clean($request->getParam('product_id'));
         $auto_renew = $request->getParam('auto_renew');
         $auto_renew = ($auto_renew === 'true' || $auto_renew === '1' || $auto_renew === 1 || $auto_renew === true) ? 1 : 0;

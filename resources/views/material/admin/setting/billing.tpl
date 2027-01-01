@@ -50,6 +50,7 @@
     {include file='admin/setting/input.tpl' id='epay_pid' label='商户ID'}
     {include file='admin/setting/input.tpl' id='epay_key' label='商户Key'}
     {include file='admin/setting/input.tpl' id='epay_sign_type' label='签名方式'}
+    {include file='admin/setting/select.tpl' id='epay_check_order' label='回调前核对订单（向网关 api.php?act=order 反查）'}
     {include file='admin/setting/select.tpl' id='epay_alipay' label='支付宝'}
     {include file='admin/setting/select.tpl' id='epay_wechat' label='微信支付'}
     {include file='admin/setting/select.tpl' id='epay_qq' label='QQ钱包'}
