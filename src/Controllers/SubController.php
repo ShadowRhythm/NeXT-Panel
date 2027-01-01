@@ -10,6 +10,7 @@ use App\Models\SubscribeLog;
 use App\Services\I18n;
 use App\Services\RateLimit;
 use App\Services\Subscribe;
+use App\Services\Subscribe\Only;
 use App\Utils\ResponseHelper;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -73,7 +74,8 @@ final class SubController extends BaseController
         if ($user === null) {
             return ResponseHelper::error($response, $err_msg);
         }
-        $sub_info = Subscribe::getContent($user, $subtype);
+        $only = Only::of($request->getQueryParams()['only'] ?? null);
+        $sub_info = Subscribe::getContent($user, $subtype, $only);
 
         $content_type = match ($subtype) {
             'clash', 'stash' => 'application/yaml',

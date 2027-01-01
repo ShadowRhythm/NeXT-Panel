@@ -1,0 +1,270 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Subscribe;
+
+use App\Controllers\User\ServerController;
+use Illuminate\Support\Collection;
+use Stringable;
+use function abs;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function count;
+use function explode;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_string;
+use function min;
+use function number_format;
+use function preg_match;
+use function rtrim;
+use function sort;
+use function strlen;
+use function trim;
+use function usort;
+
+final class Only implements Stringable
+{
+    private const MAX_LENGTH = 500;
+    private const NOTHING = '-';
+    private const RATE_PATTERN = '\d{1,3}(?:\.\d{1,6})?';
+
+    /**
+     * @param list<string> $regions
+     */
+    private function __construct(
+        public readonly array $regions = [],
+        public readonly ?float $rate = null,
+        private readonly bool $isNothing = false
+    ) {
+    }
+
+    public function __toString(): string
+    {
+        return $this->toParam();
+    }
+
+    public static function of(mixed $value): self
+    {
+        $given = is_array($value) ? array_values($value) : [$value ?? ''];
+        $strings = [];
+        foreach ($given as $item) {
+            if (! is_string($item)) {
+                return new self([], null, true);
+            }
+            $trimmed = trim($item);
+            if ($trimmed !== '') {
+                $strings[] = $trimmed;
+            }
+        }
+
+        $text = implode('-', $strings);
+        if (strlen($text) > self::MAX_LENGTH) {
+            return new self([], null, true);
+        }
+
+        if ($text === '') {
+            return new self();
+        }
+
+        $words = array_unique(explode('-', $text));
+        $regions = [];
+        $rates = [];
+        $isNothing = false;
+
+        foreach ($words as $word) {
+            if (preg_match('/^[A-Z]{2}$/D', $word) === 1) {
+                $regions[] = $word;
+            } elseif (preg_match('/^(' . self::RATE_PATTERN . ')x$/D', $word, $match) === 1) {
+                $rates[] = (float) $match[1];
+            } else {
+                $isNothing = true;
+            }
+        }
+
+        sort($regions);
+
+        return new self($regions, $rates === [] ? null : min($rates), $isNothing);
+    }
+
+    public function isAll(): bool
+    {
+        return ! $this->isNothing && $this->regions === [] && $this->rate === null;
+    }
+
+    public function isNothing(): bool
+    {
+        return $this->isNothing;
+    }
+
+    public function toParam(): string
+    {
+        if ($this->isNothing) {
+            return self::NOTHING;
+        }
+
+        $parts = $this->regions;
+        if ($this->rate !== null) {
+            $parts[] = self::formatRate($this->rate) . 'x';
+        }
+
+        return implode('-', $parts);
+    }
+
+    public function querySuffix(): string
+    {
+        $param = $this->toParam();
+
+        return $param === '' ? '' : '?only=' . $param;
+    }
+
+    public function matches(object $node): bool
+    {
+        if ($this->isNothing) {
+            return false;
+        }
+
+        if ($this->rate !== null) {
+            $rate = (float) ($node->traffic_rate ?? 1);
+            if ($rate > $this->rate + 0.000001) {
+                return false;
+            }
+        }
+
+        if ($this->regions !== []) {
+            $code = (string) (ServerController::resolveNodeCountry((string) ($node->name ?? ''))['code'] ?? '');
+            if ($code === '' || ! in_array($code, $this->regions, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Build template-friendly summary for node_choice.tpl.
+     *
+     * @param Collection<int, object> $nodes
+     * @return array<string, mixed>
+     */
+    public function buildSummary(Collection $nodes): array
+    {
+        $total = $nodes->count();
+        $regionMap = [];
+        $rateCounts = [];
+        $dailyCount = 0;
+        $hasHighRates = false;
+        $chosenCount = 0;
+
+        foreach ($nodes as $node) {
+            $rate = (float) ($node->traffic_rate ?? 1);
+            $rateKey = self::formatRate($rate);
+            $rateCounts[$rateKey] = ($rateCounts[$rateKey] ?? 0) + 1;
+            if ($rate <= 1.000001) {
+                $dailyCount++;
+            } else {
+                $hasHighRates = true;
+            }
+
+            $country = ServerController::resolveNodeCountry((string) ($node->name ?? ''));
+            $code = (string) ($country['code'] ?? '');
+            $name = (string) ($country['name'] ?? $code);
+            if ($code !== '' && preg_match('/^[A-Z]{2}$/D', $code) === 1) {
+                if (! isset($regionMap[$code])) {
+                    $regionMap[$code] = [
+                        'value' => $code,
+                        'text' => $name !== '' ? $name : $code,
+                        'count' => 0,
+                        'is_chosen' => in_array($code, $this->regions, true),
+                    ];
+                }
+                $regionMap[$code]['count']++;
+            }
+
+            if ($this->matches($node)) {
+                $chosenCount++;
+            }
+        }
+
+        $regions = array_values($regionMap);
+        usort($regions, static function (array $a, array $b): int {
+            $cmp = $b['count'] <=> $a['count'];
+            return $cmp !== 0 ? $cmp : ($a['value'] <=> $b['value']);
+        });
+
+        // Build cumulative "≤ Xx" options sorted ascending
+        $rateThresholds = [];
+        foreach (array_keys($rateCounts) as $rk) {
+            $rateThresholds[] = (float) $rk;
+        }
+        sort($rateThresholds);
+        $rates = [];
+        if (count($rateThresholds) > 1) {
+            $cumulative = 0;
+            foreach ($rateThresholds as $threshold) {
+                $key = self::formatRate($threshold);
+                $cumulative += $rateCounts[$key];
+                $rates[] = [
+                    'value' => $key . 'x',
+                    'text' => '≤ ' . $key . 'x',
+                    'count' => $cumulative,
+                    'is_chosen' => $this->rate !== null && abs($this->rate - $threshold) < 0.000001,
+                ];
+            }
+        }
+
+        $isDailyChosen = ! $this->isNothing
+            && $this->regions === []
+            && $this->rate !== null
+            && abs($this->rate - 1.0) < 0.000001;
+
+        $daily = ($hasHighRates && $dailyCount > 0 && $dailyCount < $total)
+            ? [
+                'value' => '1x',
+                'text' => '≤ 1x',
+                'count' => $dailyCount,
+                'is_chosen' => $isDailyChosen,
+            ]
+            : null;
+
+        $labelParts = [];
+        if ($this->regions !== []) {
+            $regionNames = [];
+            foreach ($this->regions as $code) {
+                $regionNames[] = $regionMap[$code]['text'] ?? $code;
+            }
+            $labelParts[] = implode('、', $regionNames);
+        }
+        if ($this->rate !== null) {
+            $labelParts[] = '≤ ' . self::formatRate($this->rate) . 'x';
+        }
+
+        return [
+            'is_shown' => $total > 0 && (count($regions) > 1 || count($rates) > 1),
+            'is_all' => $this->isAll(),
+            'is_empty' => $this->isNothing || (! $this->isAll() && $chosenCount === 0),
+            'is_picked' => ! $this->isAll() && ! $isDailyChosen && ! $this->isNothing,
+            'total' => $total,
+            'chosen_count' => $chosenCount,
+            'daily' => $daily,
+            'regions' => $regions,
+            'rates' => $rates,
+            'has_high_rates' => $hasHighRates,
+            'label' => implode('，', $labelParts),
+            'param' => $this->toParam(),
+            'suffix' => $this->querySuffix(),
+        ];
+    }
+
+    private static function formatRate(float $rate): string
+    {
+        $str = number_format($rate, 6, '.', '');
+        $str = rtrim($str, '0');
+        $str = rtrim($str, '.');
+
+        return $str === '' ? '0' : $str;
+    }
+}

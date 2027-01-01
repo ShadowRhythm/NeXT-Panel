@@ -28,7 +28,7 @@ final class ClientConfig
 
     private static ?array $config = null;
 
-    public static function getClients(string $sub, string $name, bool $r2): array
+    public static function getClients(string $sub, string $name, bool $r2, string $onlySuffix = ''): array
     {
         if (self::$config === null) {
             $file = BASE_PATH . '/config/client_display.json';
@@ -51,7 +51,12 @@ final class ClientConfig
         $result = [];
         foreach (self::$config['clients'] as $client) {
             foreach ($client['platforms'] as $platform => $data) {
-                $subUrlForClient = $sub . ($client['format'] !== '' ? '/' . $client['format'] : '');
+                $format = (string) ($client['format'] ?? '');
+                $subUrlForClient = $sub . ($format !== '' ? '/' . $format : '') . $onlySuffix;
+                $importTemplate = (string) ($data['importUrl'] ?? $client['importUrl'] ?? '');
+                if ($format !== '') {
+                    $importTemplate = str_replace('{sub}/' . $format, $subUrlForClient, $importTemplate);
+                }
                 $defaultDescription = $data['desc'] ?? $client['description'];
                 $descKey = self::CLIENT_DESC_KEYS[$client['name']] ?? null;
                 $translated = ! isset($data['desc']) && $descKey !== null ? I18n::trans($descKey) : $defaultDescription;
@@ -59,12 +64,12 @@ final class ClientConfig
                 $result[$platform][] = [
                     'name' => $client['name'],
                     'description' => $description,
-                    'format' => $client['format'],
+                    'format' => $format,
                     'githubUrl' => $data['githubUrl'] ?? $client['githubUrl'] ?? '',
                     'importUrl' => str_replace(
                         ['{sub}', '{name}', '{sub_base64}'],
-                        [$sub, rawurlencode($name), base64_encode($subUrlForClient)],
-                        $data['importUrl'] ?? $client['importUrl'] ?? ''
+                        [$sub . $onlySuffix, rawurlencode($name), base64_encode($subUrlForClient)],
+                        $importTemplate
                     ),
                     'downloadUrl' => $data['storeUrl'] ??
                         (isset($data['ext']) ? ($r2 ? '/user' : '') . '/clients/' . ($data['file'] ?? str_replace(' ', '.', $client['name'])) . ".{$data['ext']}" : ($data['url'] ?? '')),

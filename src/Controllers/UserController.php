@@ -18,6 +18,7 @@ use App\Services\Config\ClientConfig;
 use App\Services\I18n;
 use App\Services\Reward;
 use App\Services\Subscribe;
+use App\Services\Subscribe\Only;
 use App\Services\TrafficRollover;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
@@ -185,11 +186,15 @@ final class UserController extends BaseController
         }
 
         $universalSub = Subscribe::getUniversalSubLink($this->user);
+        $only = Only::of($request->getQueryParams()['only'] ?? null);
+        $onlySuffix = $only->querySuffix();
+        $nodeChoice = $only->buildSummary(Subscribe::getUserNodes($this->user));
         $r2Enabled = (bool) Config::obtain('enable_r2_client_download');
         $clientData = ClientConfig::getClients(
             $universalSub,
             Config::getAppName(),
-            $r2Enabled
+            $r2Enabled,
+            $onlySuffix
         );
 
         $rolloverConfig = TrafficRollover::getConfig();
@@ -258,6 +263,8 @@ final class UserController extends BaseController
                 ->assign('monthly_traffic_unit', $monthly_traffic_unit)
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('UniversalSub', $universalSub)
+                ->assign('node_choice', $nodeChoice)
+                ->assign('only_suffix', $onlySuffix)
                 ->assign('clientData', json_encode($clientData['clients']))
                 ->assign('clientDataGroups', $clientData['clients'])
                 ->assign('platformIcons', json_encode($clientData['icons']))

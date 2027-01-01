@@ -587,6 +587,9 @@
                             <h3 class="card-title">{trans key='user.quick_setup'}</h3>
                         </div>
                         <div class="card-body">
+                            {if ! empty($node_choice['is_shown'])}
+                                {include file='user/node_choice.tpl'}
+                            {/if}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -614,55 +617,55 @@
                                     <div class="small text-secondary mb-2">{trans key='user.advanced_sub_desc'}</div>
                                     <div class="d-flex flex-wrap gap-2">
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/json">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/json{$only_suffix|escape}">
                                                 {trans key='user.json_format'}
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/json" data-title="{trans key='user.json_format'}" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/json{$only_suffix|escape}" data-title="{trans key='user.json_format'}" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/v2rayjson">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/v2rayjson{$only_suffix|escape}">
                                                 V2Ray JSON
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/v2rayjson" data-title="V2Ray JSON" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/v2rayjson{$only_suffix|escape}" data-title="V2Ray JSON" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
                                         {if $public_setting['enable_ss_sub']}
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/sip008">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/sip008{$only_suffix|escape}">
                                                 SIP008
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/sip008" data-title="SIP008" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/sip008{$only_suffix|escape}" data-title="SIP008" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/ss">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/ss{$only_suffix|escape}">
                                                 Shadowsocks
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/ss" data-title="Shadowsocks" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/ss{$only_suffix|escape}" data-title="Shadowsocks" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
                                         {/if}
                                         {if $public_setting['enable_v2_sub']}
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/v2ray">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/v2ray{$only_suffix|escape}">
                                                 V2Ray
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/v2ray" data-title="V2Ray" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/v2ray{$only_suffix|escape}" data-title="V2Ray" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
                                         {/if}
                                         {if $public_setting['enable_trojan_sub']}
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/trojan">
+                                            <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub|escape}/trojan{$only_suffix|escape}">
                                                 Trojan
                                             </button>
-                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/trojan" data-title="Trojan" title="{trans key='user.scan_qrcode'}">
+                                            <button class="btn btn-outline-secondary btn-qrcode" type="button" data-bs-toggle="modal" data-bs-target="#sub-qrcode-modal" data-url="{$UniversalSub|escape}/trojan{$only_suffix|escape}" data-title="Trojan" title="{trans key='user.scan_qrcode'}">
                                                 <i class="ti ti-qrcode"></i>
                                             </button>
                                         </div>
@@ -1593,6 +1596,7 @@
     window.APP_CONFIG = {
         enableR2Download: {if $config['enable_r2_client_download']}true{else}false{/if},
         universalSubUrl: "{$UniversalSub|escape:'javascript'}",
+        onlySuffix: "{$only_suffix|default:''|escape:'javascript'}",
         appName: "{$config['appName']|escape:'javascript'}",
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
         enableV2Sub: {if $public_setting['enable_v2_sub']}true{else}false{/if},
@@ -1819,8 +1823,9 @@
             downloadUrl = config.enableR2Download ? '/user' + downloadUrl : downloadUrl;
         }
         
-        const subUrl = config.universalSubUrl + '/' + client.format;
-        const confUrl = client.format === 'qx' ? config.universalSubUrl + '/' + client.format + '?type=conf' : null;
+        const suffix = config.onlySuffix || '';
+        const subUrl = config.universalSubUrl + '/' + client.format + suffix;
+        const confUrl = client.format === 'qx' ? config.universalSubUrl + '/' + client.format + '?type=conf' + (suffix ? '&' + suffix.slice(1) : '') : null;
         const importUrl = client.importUrl;
         const urls = { downloadUrl, subUrl, confUrl, importUrl };
         

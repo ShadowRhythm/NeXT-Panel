@@ -13,6 +13,7 @@ use App\Services\Subscribe\Clash;
 use App\Services\Subscribe\Hysteria2;
 use App\Services\Subscribe\Json;
 use App\Services\Subscribe\Loon;
+use App\Services\Subscribe\Only;
 use App\Services\Subscribe\QuantumultX;
 use App\Services\Subscribe\SingBox;
 use App\Services\Subscribe\SIP002;
@@ -57,6 +58,8 @@ final class Subscribe
         5 => 'A',
     ];
 
+    private static ?Only $activeFilter = null;
+
     public static function getUniversalSubLink($user): string
     {
         $userid = $user->id;
@@ -92,6 +95,11 @@ final class Subscribe
             ->get();
 
         $sorted = self::sortNodesByRegionPriority($nodes);
+
+        if (self::$activeFilter !== null && ! self::$activeFilter->isAll()) {
+            $filter = self::$activeFilter;
+            $sorted = $sorted->filter(static fn ($node): bool => $filter->matches($node))->values();
+        }
 
         if ($append_class_label) {
             foreach ($sorted as $node) {
@@ -137,9 +145,14 @@ final class Subscribe
         })->values();
     }
 
-    public static function getContent($user, string $type): string
+    public static function getContent($user, string $type, ?Only $only = null): string
     {
-        return self::getClient($type)->getContent($user);
+        self::$activeFilter = $only;
+        try {
+            return self::getClient($type)->getContent($user);
+        } finally {
+            self::$activeFilter = null;
+        }
     }
 
     public static function getClient(string $type): Json|SS|SIP002|V2Ray|Trojan|Clash|Stash|Loon|SIP008|SingBox|V2RayJson|QuantumultX|Hysteria2|AnyTLS|VLESS
