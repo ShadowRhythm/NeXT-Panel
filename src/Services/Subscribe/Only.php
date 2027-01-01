@@ -6,6 +6,7 @@ namespace App\Services\Subscribe;
 
 use App\Controllers\User\ServerController;
 use App\Models\Config;
+use App\Services\I18n;
 use Illuminate\Support\Collection;
 use Stringable;
 use function abs;
@@ -19,12 +20,15 @@ use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function mb_chr;
 use function min;
 use function number_format;
+use function ord;
 use function preg_match;
 use function rtrim;
 use function sort;
 use function strlen;
+use function strtolower;
 use function trim;
 use function usort;
 
@@ -187,6 +191,8 @@ final class Only implements Stringable
                 if (! isset($regionMap[$validCode])) {
                     $regionMap[$validCode] = [
                         'value' => $validCode,
+                        'code_lower' => strtolower($validCode),
+                        'flag' => self::countryCodeToFlagEmoji($validCode),
                         'text' => $name !== '' ? $name : $validCode,
                         'count' => 0,
                         'is_chosen' => in_array($validCode, $this->regions, true),
@@ -252,13 +258,16 @@ final class Only implements Stringable
             ]
             : null;
 
+        $regionSep = I18n::trans('user.node_choice_region_sep');
+        $labelSep = I18n::trans('user.node_choice_label_sep');
+
         $labelParts = [];
         if ($this->regions !== []) {
             $regionNames = [];
             foreach ($this->regions as $code) {
                 $regionNames[] = $regionMap[$code]['text'] ?? $code;
             }
-            $labelParts[] = implode('、', $regionNames);
+            $labelParts[] = implode($regionSep, $regionNames);
         }
         if ($this->rate !== null) {
             $labelParts[] = '≤ ' . self::formatRate($this->rate) . 'x';
@@ -277,10 +286,30 @@ final class Only implements Stringable
             'rates' => $rates,
             'buckets' => array_values($buckets),
             'has_high_rates' => $hasHighRates,
-            'label' => implode('，', $labelParts),
+            'label' => implode($labelSep, $labelParts),
             'param' => $this->toParam(),
             'suffix' => $this->querySuffix(),
+            'i18n' => [
+                'empty' => I18n::trans('user.node_choice_empty'),
+                'empty_short' => I18n::trans('user.node_choice_empty_short'),
+                'back_to_all' => I18n::trans('user.node_choice_back_to_all'),
+                'status' => I18n::trans('user.node_choice_status'),
+                'status_short' => I18n::trans('user.node_choice_status_short'),
+                'few_hint' => I18n::trans('user.node_choice_few_hint'),
+                'label_sep' => $labelSep,
+                'region_sep' => $regionSep,
+            ],
         ];
+    }
+
+    private static function countryCodeToFlagEmoji(string $code): string
+    {
+        if (preg_match('/^[A-Z]{2}$/D', $code) !== 1) {
+            return '';
+        }
+
+        return mb_chr(0x1F1E6 + (ord($code[0]) - 65), 'UTF-8')
+            . mb_chr(0x1F1E6 + (ord($code[1]) - 65), 'UTF-8');
     }
 
     private static function formatRate(float $rate): string

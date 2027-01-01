@@ -82,6 +82,15 @@
         var detailsEl = isMaterial ? root.querySelector('details') : null;
         var statusEl = root.querySelector('[data-node-choice-status]');
         var buckets = Array.isArray(data.buckets) ? data.buckets : [];
+        var i18n = data.i18n || {};
+        var textEmpty = i18n.empty || '没有符合条件的节点，放宽一点再试。';
+        var textEmptyShort = i18n.empty_short || '没有符合条件的节点。';
+        var textBackToAll = i18n.back_to_all || '改回全部';
+        var textStatus = i18n.status || '下面的复制和一键导入都按当前筛选生成：%label%，共 %count% 个。节点有增减，更新订阅会跟着变。';
+        var textStatusShort = i18n.status_short || '下方复制和一键导入按当前筛选生成：%label%，共 %count% 个。';
+        var textFewHint = i18n.few_hint || '（当前少于 3 个，建议适当放宽）';
+        var labelSep = typeof i18n.label_sep === 'string' ? i18n.label_sep : '，';
+        var regionSep = typeof i18n.region_sep === 'string' ? i18n.region_sep : '、';
         var dailyRate = typeof data.daily_rate === 'number' ? data.daily_rate : null;
         var dailyValue = data.daily && data.daily.value ? String(data.daily.value) : '';
 
@@ -184,16 +193,12 @@
                 statusEl.style.display = '';
                 statusEl.className = isMaterial ? 'text-red' : 'small text-danger mt-2 mb-0';
                 statusEl.appendChild(
-                    document.createTextNode(
-                        isMaterial
-                            ? '没有符合条件的节点。'
-                            : '没有符合条件的节点，放宽一点再试。'
-                    )
+                    document.createTextNode(isMaterial ? textEmptyShort : textEmpty)
                 );
                 var backLink = document.createElement('a');
                 backLink.href = '/user#node-choice';
                 backLink.setAttribute('data-node-choice-preset', '');
-                backLink.textContent = '改回全部';
+                backLink.textContent = textBackToAll;
                 statusEl.appendChild(backLink);
                 return;
             }
@@ -208,14 +213,13 @@
 
             statusEl.style.display = '';
             statusEl.className = isMaterial ? 'text-black-hint' : 'small text-secondary mt-2 mb-0';
-            var text = isMaterial
-                ? '下方复制和一键导入按当前筛选生成：' + label + '，共 ' + chosenCount + ' 个。'
-                : '下面的复制和一键导入都按当前筛选生成：' +
-                  label +
-                  '，共 ' +
-                  chosenCount +
-                  ' 个。节点有增减，更新订阅会跟着变。' +
-                  (chosenCount < 3 ? '（当前少于 3 个，建议适当放宽）' : '');
+            var template = isMaterial ? textStatusShort : textStatus;
+            var text = template
+                .replace('%label%', label)
+                .replace('%count%', String(chosenCount));
+            if (!isMaterial && chosenCount < 3) {
+                text += textFewHint;
+            }
             statusEl.textContent = text;
         }
 
@@ -264,13 +268,13 @@
                         .map(function (code) {
                             return regionNames[code] || code;
                         })
-                        .join('、')
+                        .join(regionSep)
                 );
             }
             if (rate !== null) {
                 labelParts.push('≤ ' + formatRate(rate) + 'x');
             }
-            var label = labelParts.join('，');
+            var label = labelParts.join(labelSep);
 
             setButtonState(allBtn, isAll, isMaterial);
             setButtonState(dailyBtn, isDailyChosen, isMaterial);

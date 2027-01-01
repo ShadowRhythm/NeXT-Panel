@@ -16,6 +16,7 @@
     <link href="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/css/tabler.min.css" rel="stylesheet"/>
     {/if}
     <link href="//{$config['jsdelivr_url']}/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" rel="stylesheet"/>
+    <link href="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/css/tabler-flags.min.css" rel="stylesheet"/>
     <link href="/assets/css/tabler-modern.css?v=10" rel="stylesheet"/>
     <!-- JS files -->
     <script src="/assets/js/fuck.min.js"></script>
