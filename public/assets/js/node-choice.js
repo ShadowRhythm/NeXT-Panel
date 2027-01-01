@@ -2,6 +2,69 @@
     'use strict';
 
     var EPS = 0.000001;
+    var STORAGE_KEY = 'next_node_choice_only';
+
+    function loadStoredParam() {
+        try {
+            return window.localStorage ? (window.localStorage.getItem(STORAGE_KEY) || '').trim() : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function saveStoredParam(param) {
+        try {
+            if (!window.localStorage) {
+                return;
+            }
+            if (param) {
+                window.localStorage.setItem(STORAGE_KEY, param);
+            } else {
+                window.localStorage.removeItem(STORAGE_KEY);
+            }
+        } catch (e) {
+            // Ignore storage errors (private mode / quota)
+        }
+    }
+
+    function parseParam(raw) {
+        if (!raw || raw.length > 500) {
+            return null;
+        }
+        var tokens = String(raw).trim().split('-');
+        var regions = [];
+        var rates = [];
+        var seen = {};
+        for (var i = 0; i < tokens.length; i++) {
+            var token = tokens[i];
+            if (!token || seen[token]) {
+                continue;
+            }
+            seen[token] = true;
+            if (/^[A-Z]{2}$/.test(token)) {
+                regions.push(token);
+            } else if (/^(\d{1,3}(?:\.\d{1,6})?)x$/.test(token)) {
+                rates.push(parseFloat(token.slice(0, -1)));
+            } else {
+                return null;
+            }
+        }
+        regions.sort();
+        var rate = rates.length > 0 ? Math.min.apply(null, rates) : null;
+        if (regions.length === 0 && rate === null) {
+            return null;
+        }
+        return { regions: regions, rate: rate };
+    }
+
+    function hasOnlyQueryParam() {
+        try {
+            var url = new URL(window.location.href);
+            return url.searchParams.has('only') || url.searchParams.has('only[]');
+        } catch (e) {
+            return /[?&]only(?:\[\])?=/.test(window.location.search || '');
+        }
+    }
 
     function formatRate(rate) {
         var str = Number(rate).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
@@ -269,6 +332,9 @@
             renderStatus(isAll, isEmpty, label, chosenCount);
             updateSubscriptionUrls(suffix);
             updateBrowserUrl(param);
+            if (!opts.skipSave) {
+                saveStoredParam(isAll ? '' : param);
+            }
         }
 
         function readFormSelection() {
@@ -326,11 +392,34 @@
                 applySelection(sel.regions, sel.rate, { closeCustom: false });
             });
         }
+
+        // Restore saved preference when opening /user without an explicit ?only= query param
+        if (hasOnlyQueryParam()) {
+            if (!data.is_all && !data.is_empty && data.param) {
+                saveStoredParam(String(data.param));
+            }
+        } else {
+            var stored = parseParam(loadStoredParam());
+            if (stored) {
+                var validRegions = stored.regions.filter(function (code) {
+                    return Object.prototype.hasOwnProperty.call(regionNames, code);
+                });
+                if (
+                    (validRegions.length > 0 || stored.rate !== null) &&
+                    countMatches(validRegions, stored.rate) > 0
+                ) {
+                    syncFormControls(validRegions, stored.rate);
+                    applySelection(validRegions, stored.rate, { closeCustom: false, skipSave: true });
+                } else {
+                    saveStoredParam('');
+                }
+            }
+        }
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initNodeChoice);
-    } else {
+    if (document.readyState === 'complete') {
         initNodeChoice();
+    } else {
+        document.addEventListener('DOMContentLoaded', initNodeChoice);
     }
 })();

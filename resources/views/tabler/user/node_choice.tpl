@@ -79,5 +79,5 @@
         </div>
     {/if}
     <script type="application/json" id="node-choice-data">{$node_choice_json|default:'{}' nofilter}</script>
-    <script src="/assets/js/node-choice.js?v=3" defer></script>
+    <script src="/assets/js/node-choice.js?v=4" defer></script>
 </div>
