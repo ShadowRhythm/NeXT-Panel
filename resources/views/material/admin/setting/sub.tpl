@@ -8,6 +8,7 @@
     {include file='admin/setting/select.tpl' id='enable_trojan_sub' label='Enable Trojan Subscription'}
     {include file='admin/setting/select.tpl' id='enable_forced_replacement' label='修改账户登录密码时重置订阅地址'}
     {include file='admin/setting/input.tpl' id='subscribe_update_interval' label='客户端自动更新订阅的间隔（小时）'}
+    {include file='admin/setting/input.tpl' id='subscribe_daily_rate' label='订阅筛选「日常」最大倍率（支持小数，填 0 隐藏）'}
 </div>
 
 {include file='admin/setting/footer.tpl' url='/admin/setting/sub'}

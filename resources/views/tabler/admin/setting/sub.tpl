@@ -150,6 +150,15 @@
                                                 </select>
                                             </div>
                                         </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">订阅筛选「日常」最大倍率</label>
+                                            <div class="col">
+                                                <input id="subscribe_daily_rate" type="number" step="any" min="0" class="form-control"
+                                                       placeholder="1"
+                                                       value="{$settings['subscribe_daily_rate']|default:'1'|escape}">
+                                                <small class="text-muted">支持小数（如 0.5、1、1.5、2）；填 0 则隐藏首页「日常」快捷按钮</small>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

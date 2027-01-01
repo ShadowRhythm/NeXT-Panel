@@ -2196,6 +2196,15 @@
         "mark": "Clash Meta TCP并发"
     },
     {
+        "item": "subscribe_daily_rate",
+        "value": "1",
+        "class": "subscribe",
+        "is_public": 0,
+        "type": "string",
+        "default": "1",
+        "mark": "订阅筛选「日常」最大倍率（支持小数如 0.5 / 1.5；填 0 隐藏快捷按钮）"
+    },
+    {
         "item": "enable_rate_limit",
         "value": "1",
         "class": "system",

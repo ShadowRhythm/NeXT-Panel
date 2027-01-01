@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Controllers\User\ServerController;
+use App\Models\Config;
 use Illuminate\Support\Collection;
 use Stringable;
 use function abs;
@@ -16,6 +17,7 @@ use function explode;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_numeric;
 use function is_string;
 use function min;
 use function number_format;
@@ -152,6 +154,11 @@ final class Only implements Stringable
      */
     public function buildSummary(Collection $nodes): array
     {
+        $rawDailyRate = trim((string) Config::obtain('subscribe_daily_rate'));
+        $dailyRate = ($rawDailyRate !== '' && is_numeric($rawDailyRate)) ? (float) $rawDailyRate : 1.0;
+        $dailyEnabled = $dailyRate > 0.0;
+        $dailyKey = $dailyEnabled ? self::formatRate($dailyRate) : '';
+
         $total = $nodes->count();
         $regionMap = [];
         $rateCounts = [];
@@ -163,10 +170,12 @@ final class Only implements Stringable
             $rate = (float) ($node->traffic_rate ?? 1);
             $rateKey = self::formatRate($rate);
             $rateCounts[$rateKey] = ($rateCounts[$rateKey] ?? 0) + 1;
-            if ($rate <= 1.000001) {
-                $dailyCount++;
-            } else {
-                $hasHighRates = true;
+            if ($dailyEnabled) {
+                if ($rate <= $dailyRate + 0.000001) {
+                    $dailyCount++;
+                } else {
+                    $hasHighRates = true;
+                }
             }
 
             $country = ServerController::resolveNodeCountry((string) ($node->name ?? ''));
@@ -216,15 +225,16 @@ final class Only implements Stringable
             }
         }
 
-        $isDailyChosen = ! $this->isNothing
+        $isDailyChosen = $dailyEnabled
+            && ! $this->isNothing
             && $this->regions === []
             && $this->rate !== null
-            && abs($this->rate - 1.0) < 0.000001;
+            && abs($this->rate - $dailyRate) < 0.000001;
 
-        $daily = ($hasHighRates && $dailyCount > 0 && $dailyCount < $total)
+        $daily = ($dailyEnabled && $hasHighRates && $dailyCount > 0 && $dailyCount < $total)
             ? [
-                'value' => '1x',
-                'text' => '≤ 1x',
+                'value' => $dailyKey . 'x',
+                'text' => '≤ ' . $dailyKey . 'x',
                 'count' => $dailyCount,
                 'is_chosen' => $isDailyChosen,
             ]
